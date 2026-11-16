@@ -16,11 +16,14 @@ import {
   RuntimeMovingPlatform,
   RuntimeMushroom,
   RuntimePowerUp,
+  RuntimeRainCoconut,
+  RuntimeShockwave,
   RuntimeToucan,
   RuntimeUpdraft,
   RuntimeVine,
 } from './renderer';
 import {
+  BossStyle,
   GameState,
   GHOST_FRAME_SECONDS,
   GhostRun,
@@ -57,6 +60,30 @@ const BOSS_HURT_TIME = 0.35;
 /** After a stomp, head landings only bounce off for this long (no chain stomps). */
 const BOSS_STOMP_GUARD = 1.2;
 const BOSS_SPEEDUP_PER_HIT = 0.1;
+const SHOCKWAVE_SPEED = 360;
+const SHOCKWAVE_HEIGHT = 26;
+const RAIN_FALL_HEIGHT = 560;
+
+type BossAttack = 'banana' | 'fist' | 'leap' | 'charge' | 'rain';
+
+/** Attack order per style; storm bosses switch to the second list at half health. */
+const BOSS_PATTERNS: Record<BossStyle, { normal: BossAttack[]; phase2?: BossAttack[] }> = {
+  // Easy: readable throws and hops
+  thrower: { normal: ['banana', 'leap', 'banana', 'fist'] },
+  // Medium: charges and shockwave landings
+  brawler: { normal: ['charge', 'leap', 'banana', 'leap', 'fist'] },
+  // Hard: brawler moves, then coconut rain in phase 2
+  storm: {
+    normal: ['leap', 'charge', 'banana', 'leap', 'fist'],
+    phase2: ['rain', 'leap', 'charge', 'rain', 'leap', 'fist'],
+  },
+};
+
+const STYLE_BY_CATEGORY: Record<'easy' | 'medium' | 'hard', BossStyle> = {
+  easy: 'thrower',
+  medium: 'brawler',
+  hard: 'storm',
+};
 
 // Power-ups
 const MAGNET_DURATION = 10;
@@ -147,6 +174,8 @@ export class PlatformerEngine {
   private vineCooldown = 0;
   private boss: RuntimeGorillaBoss | null = null;
   private bossBananas: RuntimeBossBanana[] = [];
+  private shockwaves: RuntimeShockwave[] = [];
+  private rainCoconuts: RuntimeRainCoconut[] = [];
   private particles: Particle[] = [];
   private floatingTexts: FloatingText[] = [];
 
@@ -544,6 +573,8 @@ export class PlatformerEngine {
     this.vineCooldown = 0;
 
     this.bossBananas = [];
+    this.shockwaves = [];
+    this.rainCoconuts = [];
     if (this.stage.boss) {
       const b = this.stage.boss;
       this.boss = {
@@ -574,6 +605,8 @@ export class PlatformerEngine {
         scaleY: 1,
         defeatAnimTimer: 0,
         stompGuard: 0,
+        style: STYLE_BY_CATEGORY[categoryOf(idx).id],
+        phase2: false,
       };
     } else {
       this.boss = null;
@@ -684,6 +717,7 @@ export class PlatformerEngine {
     this.updateCoconuts(dt);
     this.updateGorillaBoss(dt);
     this.updateBossBananas(dt);
+    this.updateBossHazards(dt);
 
     // 6. Power-up timers & banana magnet, then Collectibles, Checkpoint, Goal
     this.updatePowerUps(dt);
@@ -1096,17 +1130,31 @@ export class PlatformerEngine {
       if (boss.timer >= idleDuration) {
         boss.timer = 0;
         boss.vx = 0;
-        boss.attackCounter += 1;
         boss.shotsFired = 0;
-        const slot = boss.attackCounter % 3;
-        if (slot === 1) {
+        const pattern = BOSS_PATTERNS[boss.style];
+        const cycle = boss.phase2 && pattern.phase2 ? pattern.phase2 : pattern.normal;
+        let attack = cycle[boss.attackCounter % cycle.length];
+        boss.attackCounter += 1;
+        // Up close, throwing makes no sense: punch instead.
+        if (attack === 'banana' && dist < 150) attack = 'fist';
+        if (attack === 'banana') {
           boss.state = 'bananaWindup';
           boss.scaleX = 0.9;
           boss.scaleY = 1.12;
-        } else if (slot === 2 || dist < 180) {
+        } else if (attack === 'fist') {
           boss.state = 'fistWindup';
           boss.scaleX = 1.16;
           boss.scaleY = 0.88;
+          soundFX.playBossRoar();
+        } else if (attack === 'charge') {
+          boss.state = 'chargeWindup';
+          boss.scaleX = 1.2;
+          boss.scaleY = 0.84;
+          soundFX.playBossRoar();
+        } else if (attack === 'rain') {
+          boss.state = 'rainWindup';
+          boss.scaleX = 0.84;
+          boss.scaleY = 1.24;
           soundFX.playBossRoar();
         } else {
           boss.state = 'leapWindup';
@@ -1137,6 +1185,12 @@ export class PlatformerEngine {
         boss.scaleY = 0.86;
         soundFX.playBananaThrow();
       }
+      if (boss.shotsFired === 2 && boss.style === 'thrower' && enraged && boss.timer >= 0.3 / spd) {
+        // Thrower's enraged volley: a third, flatter banana
+        boss.shotsFired = 3;
+        this.spawnBossBanana(bcx + boss.facing * 30, boss.floorY - 40, boss.facing * 470 * spd, -40, 140);
+        soundFX.playBananaThrow();
+      }
       if (boss.shotsFired === 1 && (enraged || boss.maxHp >= 4) && boss.timer >= 0.16 / spd) {
         boss.shotsFired = 2;
         this.spawnBossBanana(
@@ -1148,7 +1202,7 @@ export class PlatformerEngine {
         );
         soundFX.playBananaThrow();
       }
-      if (boss.timer >= 0.36 / spd) {
+      if (boss.timer >= (boss.style === 'thrower' && enraged ? 0.44 : 0.36) / spd) {
         boss.state = 'idle';
         boss.timer = 0;
       }
@@ -1252,9 +1306,51 @@ export class PlatformerEngine {
         boss.state = 'idle';
         // After an escape leap the boss attacks almost at once.
         boss.timer = boss.stompGuard > 0 ? 0.3 : 0;
+        // Brawler and storm bosses send shockwaves both ways (not after an escape leap).
+        if (boss.style !== 'thrower' && boss.stompGuard <= 0) {
+          for (const dir of [-1, 1] as const) {
+            this.shockwaves.push({
+              x: boss.x + boss.w / 2 + dir * (boss.w / 2),
+              floorY: boss.floorY,
+              dir,
+              speed: SHOCKWAVE_SPEED * Math.max(1, spd),
+              age: 0,
+            });
+          }
+        }
         this.shakeIntensity = Math.max(this.shakeIntensity, 8.5);
         this.spawnBurst(boss.x + boss.w / 2, boss.floorY, 14, '#CBD5E1', 'circle', 220);
         soundFX.playBossSlam();
+      }
+    } else if (boss.state === 'rainWindup') {
+      boss.facing = mcx >= bcx ? 1 : -1;
+      if (boss.timer >= 0.5 / spd) {
+        boss.state = 'rain';
+        boss.timer = 0;
+        this.shakeIntensity = Math.max(this.shakeIntensity, 7);
+        soundFX.playBossSlam();
+        // One drop on the monkey, the rest spread over the arena; staggered timing.
+        const count = 5;
+        const span = boss.arenaMaxX - boss.arenaMinX;
+        const xs = [mcx];
+        for (let i = 0; i < count - 1; i++) {
+          xs.push(boss.arenaMinX + span * ((i + 0.5 + Math.random() * 0.4) / (count - 1)));
+        }
+        xs.forEach((x, i) => {
+          this.rainCoconuts.push({
+            x: Math.round(x),
+            y: boss.floorY - RAIN_FALL_HEIGHT,
+            vy: 0,
+            floorY: boss.floorY,
+            warn: 0.85 + i * 0.22,
+            rotation: Math.random() * Math.PI,
+          });
+        });
+      }
+    } else if (boss.state === 'rain') {
+      if (boss.timer >= 0.6 / spd) {
+        boss.state = 'idle';
+        boss.timer = 0;
       }
     } else if (boss.state === 'hurt') {
       if (boss.y + boss.h < boss.floorY) {
@@ -1309,6 +1405,8 @@ export class PlatformerEngine {
           boss.hp = 0;
           boss.alive = false;
           boss.defeatAnimTimer = 0.85;
+          this.shockwaves = [];
+          this.rainCoconuts = [];
           for (const bb of this.bossBananas) {
             if (bb.active) {
               bb.active = false;
@@ -1322,6 +1420,20 @@ export class PlatformerEngine {
           boss.state = 'hurt';
           boss.timer = 0;
           boss.vx = 0;
+          // Storm bosses get a second, harder phase at half health.
+          if (boss.style === 'storm' && !boss.phase2 && boss.hp <= Math.ceil(boss.maxHp / 2)) {
+            boss.phase2 = true;
+            boss.attackCounter = 0;
+            this.floatingTexts.push({
+              x: bcx,
+              y: boss.y - 40,
+              vy: -40,
+              text: 'STORM PHASE!',
+              color: '#FCA5A5',
+              life: 1.4,
+              maxLife: 1.4,
+            });
+          }
           this.addScore(250, bcx, boss.y - 12, '#FDE047');
           this.spawnBurst(bcx, boss.y + 12, 16, '#FDBA74', 'star', 250);
           soundFX.playBossHit();
@@ -1329,6 +1441,44 @@ export class PlatformerEngine {
         this.emitHud(true);
       } else if (boss.state !== 'hurt') {
         this.damageMonkey(awayFromBoss, false);
+      }
+    }
+  }
+
+  /** Moves boss shockwaves and coconut rain, and hurts the monkey on contact. */
+  private updateBossHazards(dt: number): void {
+    const m = this.monkey;
+    const boss = this.boss;
+    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+      const sw = this.shockwaves[i];
+      sw.x += sw.dir * sw.speed * dt;
+      sw.age += dt;
+      const hit: Rect = { x: sw.x - 16, y: sw.floorY - SHOCKWAVE_HEIGHT, w: 32, h: SHOCKWAVE_HEIGHT };
+      if (rectsOverlap(m, hit)) this.damageMonkey(sw.dir, false);
+      const minX = boss ? boss.arenaMinX - 60 : 0;
+      const maxX = boss ? boss.arenaMaxX + 60 : this.stage.width;
+      if (sw.x < minX || sw.x > maxX || sw.age > 4) this.shockwaves.splice(i, 1);
+    }
+    for (let i = this.rainCoconuts.length - 1; i >= 0; i--) {
+      const rc = this.rainCoconuts[i];
+      if (rc.warn > 0) {
+        rc.warn -= dt;
+        continue;
+      }
+      rc.vy = Math.min(MAX_FALL_SPEED * 1.2, rc.vy + GRAVITY * dt);
+      rc.y += rc.vy * dt;
+      rc.rotation += dt * 6;
+      if (rectsOverlap(m, { x: rc.x - 14, y: rc.y - 14, w: 28, h: 28 })) {
+        this.damageMonkey(m.x + m.w / 2 < rc.x ? -1 : 1, false);
+        this.spawnBurst(rc.x, rc.y, 10, '#A16207', 'circle', 200);
+        this.rainCoconuts.splice(i, 1);
+        continue;
+      }
+      if (rc.y >= rc.floorY - 12) {
+        this.spawnBurst(rc.x, rc.floorY - 6, 9, '#A16207', 'circle', 180);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 3);
+        soundFX.playCrumble();
+        this.rainCoconuts.splice(i, 1);
       }
     }
   }
@@ -1870,6 +2020,8 @@ export class PlatformerEngine {
       },
       boss: this.boss,
       bossBananas: this.bossBananas,
+      shockwaves: this.shockwaves,
+      rainCoconuts: this.rainCoconuts,
       particles: this.particles,
       floatingTexts: this.floatingTexts,
       goalCleared: this.goalCleared,

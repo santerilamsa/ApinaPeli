@@ -1,4 +1,4 @@
-import { PowerUpKind, StageDefinition } from './types';
+import { BossStyle, PowerUpKind, StageDefinition } from './types';
 
 export interface RuntimeMovingPlatform {
   baseX: number;
@@ -157,7 +157,9 @@ export interface RuntimeGorillaBoss {
     | 'charge'
     | 'leapWindup'
     | 'leap'
-    | 'hurt';
+    | 'hurt'
+    | 'rainWindup'
+    | 'rain';
   timer: number;
   attackCounter: number;
   shotsFired: number;
@@ -167,6 +169,29 @@ export interface RuntimeGorillaBoss {
   defeatAnimTimer: number;
   /** After a stomp: head hits don't count (they just bounce the monkey off). */
   stompGuard: number;
+  style: BossStyle;
+  /** Storm bosses switch to a harder attack set at half health. */
+  phase2: boolean;
+}
+
+/** Ground shockwave from a boss landing; jump over it. */
+export interface RuntimeShockwave {
+  x: number;
+  floorY: number;
+  dir: 1 | -1;
+  speed: number;
+  age: number;
+}
+
+/** Coconut dropped by a storm boss: a warning marker first, then it falls. */
+export interface RuntimeRainCoconut {
+  x: number;
+  y: number;
+  vy: number;
+  floorY: number;
+  /** Seconds left before it starts to fall (warning marker shown meanwhile). */
+  warn: number;
+  rotation: number;
 }
 
 export interface RuntimeVine {
@@ -241,6 +266,8 @@ export interface RenderWorldState {
   effects: MonkeyEffects;
   boss: RuntimeGorillaBoss | null;
   bossBananas: RuntimeBossBanana[];
+  shockwaves: RuntimeShockwave[];
+  rainCoconuts: RuntimeRainCoconut[];
   particles: Particle[];
   floatingTexts: FloatingText[];
   goalCleared: boolean;
@@ -370,6 +397,10 @@ export function renderGameWorld(
   if (world.boss && (world.boss.alive || world.boss.defeatAnimTimer > 0)) {
     drawGorillaBoss(ctx, world.boss, worldTime);
   }
+
+  // Boss shockwaves and coconut rain (warning markers on the ground first)
+  for (const sw of world.shockwaves) drawShockwave(ctx, sw, worldTime);
+  for (const rc of world.rainCoconuts) drawRainCoconut(ctx, rc, worldTime);
 
   // Gorilla Boss Banana Projectiles
   for (const bb of world.bossBananas) {
@@ -980,6 +1011,68 @@ function drawMonkeyEffectsFront(
   const a = time * 1.6;
   ctx.arc(cx, cy, r - 5, a, a + 0.7);
   ctx.stroke();
+  ctx.restore();
+}
+
+function drawShockwave(ctx: CanvasRenderingContext2D, sw: RuntimeShockwave, time: number): void {
+  const h = 26;
+  ctx.save();
+  ctx.translate(sw.x, sw.floorY);
+  ctx.scale(sw.dir, 1);
+  // Curling wave of dust and energy, leading edge to the front
+  const flicker = 0.75 + Math.sin(time * 40 + sw.x * 0.05) * 0.15;
+  const grad = ctx.createLinearGradient(-46, 0, 14, 0);
+  grad.addColorStop(0, 'rgba(251, 146, 60, 0)');
+  grad.addColorStop(0.6, `rgba(251, 146, 60, ${0.55 * flicker})`);
+  grad.addColorStop(1, `rgba(254, 243, 199, ${0.95 * flicker})`);
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(-46, 0);
+  ctx.quadraticCurveTo(-10, -h * 0.4, 6, -h);
+  ctx.quadraticCurveTo(16, -h * 0.55, 14, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 247, 237, 0.9)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-6, -h * 0.55);
+  ctx.quadraticCurveTo(4, -h, 12, -h * 0.35);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawRainCoconut(ctx: CanvasRenderingContext2D, rc: RuntimeRainCoconut, time: number): void {
+  // Ground marker: grows and blinks faster as the drop gets close
+  const urgency = rc.warn > 0 ? 1 - Math.min(1, rc.warn / 0.9) : 1;
+  ctx.save();
+  ctx.globalAlpha = 0.35 + 0.45 * urgency * (0.6 + 0.4 * Math.sin(time * (10 + urgency * 20)));
+  ctx.fillStyle = '#EF4444';
+  ctx.beginPath();
+  ctx.ellipse(rc.x, rc.floorY - 2, 12 + 14 * urgency, 4 + 2 * urgency, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  if (rc.warn > 0) return;
+  // The falling coconut
+  ctx.save();
+  ctx.translate(rc.x, rc.y);
+  ctx.rotate(rc.rotation);
+  ctx.fillStyle = '#78350F';
+  ctx.strokeStyle = '#451A03';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#FDE68A';
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * 13, Math.sin(a) * 13);
+    ctx.lineTo(Math.cos(a + 0.18) * 20, Math.sin(a + 0.18) * 20);
+    ctx.lineTo(Math.cos(a + 0.36) * 13, Math.sin(a + 0.36) * 13);
+    ctx.fill();
+  }
   ctx.restore();
 }
 

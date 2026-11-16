@@ -124,6 +124,12 @@ export interface RollingCoconutSpawn {
   speed: number;
 }
 
+/**
+ * How a boss fights. Set by the stage's category:
+ * Easy = thrower, Medium = brawler, Hard = storm (with a second phase).
+ */
+export type BossStyle = 'thrower' | 'brawler' | 'storm';
+
 export type BossVariant = 'forest' | 'moss' | 'ember' | 'jade' | 'silverback';
 
 export interface GorillaBossSpawn {
