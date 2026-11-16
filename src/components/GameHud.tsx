@@ -138,7 +138,7 @@ export function GameHud({
       </div>
 
       {/* Mobile / Touch Controls (hidden on desktop mouse screens) */}
-      <div className="pointer-events-auto flex items-end justify-between md:hidden pb-2">
+      <div className="pointer-events-auto flex items-end justify-between desktop:hidden pb-2">
         <div className="flex items-center gap-3">
           <button
             type="button"

@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* Wide screen with a mouse/trackpad. Touch devices never match, whatever the
+   orientation, so a phone turned sideways keeps its on-screen controls. */
+@custom-variant desktop (@media (min-width: 48rem) and (pointer: fine));
+
 @layer base {
   :root {
     --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
