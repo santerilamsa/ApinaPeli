@@ -11,6 +11,16 @@ import { TitleScreen } from './components/TitleScreen';
 import { soundFX } from './game/audio';
 import { PlatformerEngine } from './game/engine';
 import { STAGES } from './game/levels';
+import {
+  getStageRecord,
+  isStageUnlocked,
+  loadProgress,
+  nextStageToPlay,
+  Progress,
+  recordStageClear,
+  saveProgress,
+  StageRecord,
+} from './game/progress';
 import { GameState, HudSnapshot, StageSummary } from './game/types';
 
 const BEST_SCORE_KEY = 'canopy_dash_best_score_v1';
@@ -38,7 +48,10 @@ export default function App() {
   const engineRef = useRef<PlatformerEngine | null>(null);
 
   const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
-  const [selectedStage, setSelectedStage] = useState<number>(0);
+  const [progress, setProgress] = useState<Progress>(() => loadProgress());
+  // The saved record as it was before the latest clear, so the modal can mark newly earned stars.
+  const [recordBeforeClear, setRecordBeforeClear] = useState<StageRecord | null>(null);
+  const [selectedStage, setSelectedStage] = useState<number>(() => nextStageToPlay(loadProgress()));
   const [bestScore, setBestScore] = useState<number>(() => readStoredBestScore());
   const [muted, setMuted] = useState<boolean>(false);
   const [summary, setSummary] = useState<StageSummary | null>(null);
@@ -66,11 +79,25 @@ export default function App() {
   const selectedStageRef = useRef<number>(selectedStage);
   selectedStageRef.current = selectedStage;
 
+  // Engine callbacks are registered once, so they read the latest progress through a ref.
+  const progressRef = useRef<Progress>(progress);
+  progressRef.current = progress;
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
     const initialBest = readStoredBestScore();
+
+    const recordClear = (stageSummary: StageSummary) => {
+      const before = progressRef.current;
+      const after = recordStageClear(before, stageSummary);
+      progressRef.current = after;
+      saveProgress(after);
+      setRecordBeforeClear(getStageRecord(before, stageSummary.stageIndex));
+      setProgress(after);
+    };
+
     const engine = new PlatformerEngine(
       canvas,
       {
@@ -82,10 +109,12 @@ export default function App() {
           setBestScore((prev) => (nextHud.bestScore > prev ? nextHud.bestScore : prev));
         },
         onStageClear: (stageSummary) => {
+          recordClear(stageSummary);
           setSummary(stageSummary);
           setBestScore((prev) => (stageSummary.score > prev ? stageSummary.score : prev));
         },
         onVictory: (stageSummary) => {
+          recordClear(stageSummary);
           setSummary(stageSummary);
           setBestScore((prev) => (stageSummary.score > prev ? stageSummary.score : prev));
         },
@@ -117,6 +146,7 @@ export default function App() {
   }, []);
 
   const handleStart = useCallback((stageIdx: number) => {
+    if (!isStageUnlocked(progressRef.current, stageIdx)) return;
     setSummary(null);
     engineRef.current?.startNewGame(stageIdx);
   }, []);
@@ -146,6 +176,7 @@ export default function App() {
 
   const handleBackToTitle = useCallback(() => {
     setSummary(null);
+    setSelectedStage(nextStageToPlay(progressRef.current));
     engineRef.current?.returnToTitle();
   }, []);
 
@@ -236,6 +267,7 @@ export default function App() {
       {gameState === 'TITLE_MENU' && (
         <TitleScreen
           bestScore={bestScore}
+          progress={progress}
           selectedStage={selectedStage}
           onSelectStage={setSelectedStage}
           onStart={handleStart}
@@ -259,6 +291,7 @@ export default function App() {
       <GameModal
         gameState={gameState}
         summary={summary}
+        recordBeforeClear={recordBeforeClear}
         bestScore={bestScore}
         onResume={handleResume}
         onRestartStage={handleRestartStage}

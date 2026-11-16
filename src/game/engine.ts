@@ -64,6 +64,8 @@ export class PlatformerEngine {
   private score = 0;
   private bestScore = 0;
   private hearts = MAX_HEARTS;
+  private stageStartScore = 0;
+  private hitsThisStage = 0;
   private bananasCollected = 0;
   private checkpointReached = false;
   private goalCleared = false;
@@ -316,6 +318,8 @@ export class PlatformerEngine {
       this.score = 0;
       this.hearts = MAX_HEARTS;
     }
+    this.stageStartScore = this.score;
+    this.hitsThisStage = 0;
 
     this.monkey = this.createMonkey(this.stage.spawn.x, this.stage.spawn.y);
 
@@ -1356,9 +1360,11 @@ export class PlatformerEngine {
           stageIndex: this.stageIndex,
           stageName: this.stage.name,
           score: this.score,
+          stageScore: this.score - this.stageStartScore,
           bananasCollected: this.bananasCollected,
           bananasTotal: this.bananas.length,
           heartsRemaining: this.hearts,
+          hitsTaken: this.hitsThisStage,
           elapsedSeconds: Math.floor(this.elapsedSeconds),
         };
 
@@ -1380,6 +1386,7 @@ export class PlatformerEngine {
     if (!fellInPit && m.invulnTimer > 0) return;
 
     this.hearts -= 1;
+    this.hitsThisStage += 1;
     this.hitstopTimer = 0.06;
     this.shakeIntensity = 11;
     soundFX.playHurt();
@@ -1398,9 +1405,11 @@ export class PlatformerEngine {
         stageIndex: this.stageIndex,
         stageName: this.stage.name,
         score: this.score,
+        stageScore: this.score - this.stageStartScore,
         bananasCollected: this.bananasCollected,
         bananasTotal: this.bananas.length,
         heartsRemaining: 0,
+        hitsTaken: this.hitsThisStage,
         elapsedSeconds: Math.floor(this.elapsedSeconds),
       });
       return;

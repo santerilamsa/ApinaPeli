@@ -170,9 +170,14 @@ export interface HudSnapshot {
 export interface StageSummary {
   stageIndex: number;
   stageName: string;
+  /** Total run score (carries over between stages). */
   score: number;
+  /** Points earned in this stage alone. */
+  stageScore: number;
   bananasCollected: number;
   bananasTotal: number;
   heartsRemaining: number;
+  /** Times the monkey was hurt in this stage (pit falls included). */
+  hitsTaken: number;
   elapsedSeconds: number;
 }

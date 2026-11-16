@@ -1,10 +1,19 @@
 import { useState } from 'react';
-import { Volume2, VolumeX } from 'lucide-react';
+import { Lock, Star, Volume2, VolumeX } from 'lucide-react';
 import { STAGES } from '../game/levels';
+import {
+  getStageRecord,
+  isStageUnlocked,
+  MAX_STARS,
+  Progress,
+  totalStars,
+} from '../game/progress';
 import { PWAInstallButton } from './PWAInstallButton';
+import { StarRow } from './StarRow';
 
 interface TitleScreenProps {
   bestScore: number;
+  progress: Progress;
   selectedStage: number;
   onSelectStage: (idx: number) => void;
   onStart: (stageIdx: number) => void;
@@ -14,6 +23,7 @@ interface TitleScreenProps {
 
 export function TitleScreen({
   bestScore,
+  progress,
   selectedStage,
   onSelectStage,
   onStart,
@@ -21,6 +31,9 @@ export function TitleScreen({
   onToggleMute,
 }: TitleScreenProps) {
   const [imgFailed, setImgFailed] = useState(false);
+  const selectedRecord = getStageRecord(progress, selectedStage);
+  const selectedUnlocked = isStageUnlocked(progress, selectedStage);
+  const starsEarned = totalStars(progress);
 
   return (
     <div className="relative h-dvh w-full overflow-hidden bg-[#0B1D13] text-[#F7F9F2]">
@@ -133,30 +146,86 @@ export function TitleScreen({
             >
               {STAGES.map((st, idx) => {
                 const active = selectedStage === idx;
+                const unlocked = isStageUnlocked(progress, idx);
+                const rec = getStageRecord(progress, idx);
+                if (!unlocked) {
+                  return (
+                    <button
+                      key={st.id}
+                      type="button"
+                      disabled
+                      aria-label={`${idx + 1}. ${st.name} (locked: clear stage ${idx} first)`}
+                      className="flex min-h-[44px] cursor-not-allowed flex-col items-start justify-center rounded-lg px-3 py-1 text-sm font-semibold whitespace-nowrap shrink-0 text-[#D8E6D9]/45"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                        {idx + 1}. {st.name}
+                      </span>
+                    </button>
+                  );
+                }
                 return (
                   <button
                     key={st.id}
                     type="button"
                     onClick={() => onSelectStage(idx)}
-                    className={`min-h-[40px] rounded-lg px-3 py-1.5 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15] ${
+                    aria-pressed={active}
+                    className={`flex min-h-[44px] flex-col items-start justify-center rounded-lg px-3 py-1 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15] ${
                       active
                         ? 'bg-[#FACC15] text-[#0B1D13]'
                         : 'text-[#D8E6D9] hover:bg-[#193B27] hover:text-[#F7F9F2]'
                     }`}
                   >
-                    {idx + 1}. {st.name}
+                    <span>
+                      {idx + 1}. {st.name}
+                    </span>
+                    <StarRow
+                      earned={[rec.cleared, rec.allBananas, rec.noHit]}
+                      tone={active ? 'onYellow' : 'onDark'}
+                    />
                   </button>
                 );
               })}
             </div>
 
             {STAGES[selectedStage] && (
-              <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs font-medium text-[#C7DACB]">
-                <span className="font-semibold text-[#FACC15]">
-                  {STAGES[selectedStage].difficulty ?? 'Normal'}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>{STAGES[selectedStage].subtitle}</span>
+              <div className="mt-2.5 flex flex-col gap-1.5 text-xs font-medium text-[#C7DACB]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-[#FACC15]">
+                    {STAGES[selectedStage].difficulty ?? 'Normal'}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>{STAGES[selectedStage].subtitle}</span>
+                </div>
+                {selectedUnlocked && (
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className={selectedRecord.cleared ? 'text-[#FACC15]' : ''}>
+                      {selectedRecord.cleared ? '★' : '☆'} Clear
+                    </span>
+                    <span className={selectedRecord.allBananas ? 'text-[#FACC15]' : ''}>
+                      {selectedRecord.allBananas ? '★' : '☆'} All bananas
+                    </span>
+                    <span className={selectedRecord.noHit ? 'text-[#FACC15]' : ''}>
+                      {selectedRecord.noHit ? '★' : '☆'} No hits
+                    </span>
+                    {selectedRecord.bestScore > 0 && (
+                      <span>
+                        Best{' '}
+                        <span className="font-mono-tabular font-bold text-[#F7F9F2]">
+                          {selectedRecord.bestScore.toLocaleString()}
+                        </span>
+                        {selectedRecord.bestTime !== null && (
+                          <>
+                            {' · '}
+                            <span className="font-mono-tabular font-bold text-[#F7F9F2]">
+                              {selectedRecord.bestTime}s
+                            </span>
+                          </>
+                        )}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -171,15 +240,24 @@ export function TitleScreen({
               Start Game
             </button>
 
-            {bestScore > 0 && (
-              <div className="flex items-center gap-2.5 text-sm font-medium text-[#D8E6D9]">
-                <span>Best Score</span>
-                <span aria-hidden="true">·</span>
+            <div className="flex flex-col gap-1 text-sm font-medium text-[#D8E6D9]">
+              <div className="flex items-center gap-2" aria-label={`${starsEarned} of ${MAX_STARS} stars collected`}>
+                <Star className="h-4 w-4 fill-[#FACC15] text-[#FACC15]" aria-hidden="true" />
                 <span className="font-mono-tabular font-bold text-[#FACC15]">
-                  {bestScore.toLocaleString()}
+                  {starsEarned}/{MAX_STARS}
                 </span>
+                <span>stars</span>
               </div>
-            )}
+              {bestScore > 0 && (
+                <div className="flex items-center gap-2.5">
+                  <span>Best Score</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono-tabular font-bold text-[#FACC15]">
+                    {bestScore.toLocaleString()}
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

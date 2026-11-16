@@ -1,8 +1,12 @@
+import { StageRecord, starsForRun } from '../game/progress';
 import { GameState, StageSummary } from '../game/types';
+import { StarRow } from './StarRow';
 
 interface GameModalProps {
   gameState: GameState;
   summary: StageSummary | null;
+  /** Saved record for the stage before this clear; used to flag newly earned stars. */
+  recordBeforeClear: StageRecord | null;
   bestScore: number;
   onResume: () => void;
   onRestartStage: () => void;
@@ -14,6 +18,7 @@ interface GameModalProps {
 export function GameModal({
   gameState,
   summary,
+  recordBeforeClear,
   bestScore,
   onResume,
   onRestartStage,
@@ -48,12 +53,13 @@ export function GameModal({
 
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center bg-[#06110B]/76 p-5"
+      className="fixed inset-0 z-30 flex overflow-y-auto overscroll-contain [touch-action:pan-y] bg-[#06110B]/76 p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="game-modal-title"
     >
-      <div className="w-full max-w-md rounded-2xl border border-[#3C7A47]/60 bg-[#10261A] p-7 text-[#F7F9F2] shadow-2xl">
+      {/* m-auto centres the card but lets it scroll from the top when taller than a landscape phone screen. */}
+      <div className="m-auto w-full max-w-md rounded-2xl border border-[#3C7A47]/60 bg-[#10261A] p-7 text-[#F7F9F2] shadow-2xl">
         <h2
           id="game-modal-title"
           className={`font-display text-3xl font-extrabold tracking-tight ${
@@ -67,6 +73,44 @@ export function GameModal({
           {heading}
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-[#C7DACB]">{subtitle}</p>
+
+        {/* Stars earned on this clear; newly earned ones pop in. */}
+        {summary && (isStageClear || isVictory) && (() => {
+          const run = starsForRun(summary);
+          const before = recordBeforeClear;
+          const earned: [boolean, boolean, boolean] = [run.cleared, run.allBananas, run.noHit];
+          const fresh: [boolean, boolean, boolean] = [
+            run.cleared && !before?.cleared,
+            run.allBananas && !before?.allBananas,
+            run.noHit && !before?.noHit,
+          ];
+          const newCount = fresh.filter(Boolean).length;
+          const newBest = before !== null && before.bestScore > 0 && summary.stageScore > before.bestScore;
+          const criteria: [string, boolean][] = [
+            ['Clear', run.cleared],
+            ['All bananas', run.allBananas],
+            ['No hits', run.noHit],
+          ];
+          return (
+            <div className="mt-5 flex flex-col items-center gap-2 text-[#F7F9F2]">
+              <StarRow earned={earned} fresh={fresh} size="lg" />
+              <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs font-medium text-[#9CB8A3]">
+                {criteria.map(([label, ok]) => (
+                  <span key={label} className={ok ? 'text-[#FACC15]' : ''}>
+                    {ok ? '★' : '☆'} {label}
+                  </span>
+                ))}
+              </div>
+              {(newCount > 0 || newBest) && (
+                <div className="text-xs font-semibold text-[#6EE7B7]">
+                  {[newCount > 0 && `+${newCount} new star${newCount > 1 ? 's' : ''}`, newBest && 'New stage best!']
+                    .filter(Boolean)
+                    .join(' · ')}
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Summary Metrics for Clear / Victory / Game Over */}
         {summary && !isPaused && (
