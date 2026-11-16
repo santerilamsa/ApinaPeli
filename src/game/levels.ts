@@ -191,6 +191,13 @@ export const STAGES: StageDefinition[] = [
       { x: 4340, y: 355 },
       { x: 4410, y: 355, bunch: true },
     ],
+    // Power-ups on solid ground, clear of enemy patrols: magnet near the start,
+    // speed around the first checkpoint, shield at the edge of the boss arena
+    powerUps: [
+      { x: 350, y: 558, kind: 'magnet' },
+      { x: 1840, y: 518, kind: 'speed' },
+      { x: 4735, y: 398, kind: 'shield' },
+    ],
     boss: {
       name: 'Meadow Brute',
       variant: 'forest',
@@ -296,6 +303,13 @@ export const STAGES: StageDefinition[] = [
       { x: 4510, y: 365 },
       { x: 4740, y: 345, bunch: true },
     ],
+    // Power-ups on solid ground, clear of enemy patrols: magnet near the start,
+    // speed around the first checkpoint, shield at the edge of the boss arena
+    powerUps: [
+      { x: 280, y: 578, kind: 'magnet' },
+      { x: 2090, y: 498, kind: 'speed' },
+      { x: 5060, y: 348, kind: 'shield' },
+    ],
     boss: {
       name: 'Lagoon Chieftain',
       variant: 'jade',
@@ -375,6 +389,13 @@ export const STAGES: StageDefinition[] = [
       { x: 2760, y: 425 },
       { x: 2990, y: 475 },
       { x: 3045, y: 440, bunch: true },
+    ],
+    // Power-ups on solid ground, clear of enemy patrols: magnet near the start,
+    // speed around the first checkpoint, shield at the edge of the boss arena
+    powerUps: [
+      { x: 410, y: 558, kind: 'magnet' },
+      { x: 1820, y: 478, kind: 'speed' },
+      { x: 3255, y: 378, kind: 'shield' },
     ],
     boss: {
       name: 'Canopy Brute',
@@ -466,6 +487,13 @@ export const STAGES: StageDefinition[] = [
       { x: 3095, y: 415 },
       { x: 3330, y: 385 },
       { x: 3395, y: 385, bunch: true },
+    ],
+    // Power-ups on solid ground, clear of enemy patrols: magnet near the start,
+    // speed around the first checkpoint, shield at the edge of the boss arena
+    powerUps: [
+      { x: 370, y: 558, kind: 'magnet' },
+      { x: 2325, y: 488, kind: 'speed' },
+      { x: 3665, y: 338, kind: 'shield' },
     ],
     boss: {
       name: 'Mossback Titan',
@@ -560,6 +588,13 @@ export const STAGES: StageDefinition[] = [
       { x: 3575, y: 275 },
       { x: 3825, y: 230, bunch: true },
     ],
+    // Power-ups on solid ground, clear of enemy patrols: magnet near the start,
+    // speed around the first checkpoint, shield at the edge of the boss arena
+    powerUps: [
+      { x: 340, y: 608, kind: 'magnet' },
+      { x: 2155, y: 428, kind: 'speed' },
+      { x: 4015, y: 258, kind: 'shield' },
+    ],
     boss: {
       name: 'Crimson Ape',
       variant: 'ember',
@@ -648,6 +683,13 @@ export const STAGES: StageDefinition[] = [
       { x: 3465, y: 265, bunch: true },
       { x: 3656, y: 315 },
       { x: 3821, y: 300, bunch: true },
+    ],
+    // Power-ups on solid ground, clear of enemy patrols: magnet near the start,
+    // speed around the first checkpoint, shield at the edge of the boss arena
+    powerUps: [
+      { x: 355, y: 598, kind: 'magnet' },
+      { x: 2135, y: 428, kind: 'speed' },
+      { x: 4370, y: 298, kind: 'shield' },
     ],
     boss: {
       name: 'Lagoon Warden',
@@ -744,6 +786,13 @@ export const STAGES: StageDefinition[] = [
       { x: 3470, y: 285, bunch: true },
       { x: 3810, y: 325 },
       { x: 4040, y: 255, bunch: true },
+    ],
+    // Power-ups on solid ground, clear of enemy patrols: magnet near the start,
+    // speed around the first checkpoint, shield at the edge of the boss arena
+    powerUps: [
+      { x: 325, y: 608, kind: 'magnet' },
+      { x: 2060, y: 478, kind: 'speed' },
+      { x: 4345, y: 218, kind: 'shield' },
     ],
     boss: {
       name: 'Silverback King',

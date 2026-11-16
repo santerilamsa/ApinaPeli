@@ -1,8 +1,10 @@
-import { Trophy } from 'lucide-react';
+import { Timer, Trophy } from 'lucide-react';
 import { StageRecord, starsForRun } from '../game/progress';
+import { formatTrialTime } from '../game/timeTrials';
 import { GameState, StageSummary } from '../game/types';
 import { leaderboardEnabled } from '../lib/leaderboard';
 import { LeaderboardSubmit } from './LeaderboardSubmit';
+import { TrialSubmit } from './TrialSubmit';
 import { StarRow } from './StarRow';
 
 interface GameModalProps {
@@ -10,6 +12,8 @@ interface GameModalProps {
   summary: StageSummary | null;
   /** Saved record for the stage before this clear; used to flag newly earned stars. */
   recordBeforeClear: StageRecord | null;
+  /** Time trial: the stage's best time before this run (null if first run). */
+  trialPrevBestMs: number | null;
   bestScore: number;
   onResume: () => void;
   onRestartStage: () => void;
@@ -24,6 +28,7 @@ export function GameModal({
   gameState,
   summary,
   recordBeforeClear,
+  trialPrevBestMs,
   bestScore,
   onResume,
   onRestartStage,
@@ -40,8 +45,18 @@ export function GameModal({
   const isStageClear = gameState === 'STAGE_CLEAR';
   const isVictory = gameState === 'VICTORY';
   const isGameOver = gameState === 'GAME_OVER';
+  const isTrialClear = gameState === 'TRIAL_CLEAR';
+  const inTrial = Boolean(summary?.timeTrial);
+  const newRecord =
+    isTrialClear && summary !== null && (trialPrevBestMs === null || summary.timeMs < trialPrevBestMs);
 
-  const heading = isPaused
+  const heading = isTrialClear
+    ? newRecord
+      ? trialPrevBestMs === null
+        ? 'Time Set!'
+        : 'New Record!'
+      : 'Time Trial Done'
+    : isPaused
     ? 'Game Paused'
     : isStageClear
       ? 'Stage Clear'
@@ -49,7 +64,11 @@ export function GameModal({
         ? 'Crown Totem Claimed'
         : 'Out of Hearts';
 
-  const subtitle = isPaused
+  const subtitle = isTrialClear
+    ? `${summary?.stageName ?? 'Stage'} · ${
+        newRecord ? 'your ghost will race this run next time.' : 'race your ghost again to beat it.'
+      }`
+    : isPaused
     ? 'Catch your breath in the canopy before leaping back in.'
     : isStageClear
       ? `You cleared ${summary?.stageName ?? 'this stage'}.`
@@ -69,7 +88,7 @@ export function GameModal({
         <h2
           id="game-modal-title"
           className={`font-display text-3xl font-extrabold tracking-tight ${
-            isVictory || isStageClear
+            isVictory || isStageClear || isTrialClear
               ? 'text-[#FACC15]'
               : isGameOver
                 ? 'text-[#FB7185]'
@@ -79,6 +98,31 @@ export function GameModal({
           {heading}
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-[#C7DACB]">{subtitle}</p>
+
+        {isTrialClear && summary && (
+          <div className="mt-5 flex flex-col items-center gap-1 text-center">
+            <div className="flex items-center gap-2 font-mono-tabular text-4xl font-bold text-[#F7F9F2]">
+              <Timer className="h-7 w-7 text-[#FACC15]" aria-hidden="true" />
+              {formatTrialTime(summary.timeMs)}
+            </div>
+            {trialPrevBestMs !== null && (
+              <div className="font-mono-tabular text-sm font-semibold">
+                {summary.timeMs < trialPrevBestMs ? (
+                  <span className="text-[#6EE7B7]">
+                    −{formatTrialTime(trialPrevBestMs - summary.timeMs)} faster than your best
+                  </span>
+                ) : (
+                  <span className="text-[#FB7185]">
+                    +{formatTrialTime(summary.timeMs - trialPrevBestMs)} behind your best (
+                    {formatTrialTime(trialPrevBestMs)})
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {leaderboardEnabled && summary && isTrialClear && <TrialSubmit summary={summary} />}
 
         {/* Stars earned on this clear; newly earned ones pop in. */}
         {summary && (isStageClear || isVictory) && (() => {
@@ -123,7 +167,7 @@ export function GameModal({
         )}
 
         {/* Summary Metrics for Clear / Victory / Game Over */}
-        {summary && !isPaused && (
+        {summary && !isPaused && !inTrial && (
           <div className="mt-6 grid grid-cols-3 gap-3 border-y border-[#F7F9F2]/12 py-4">
             <div>
               <div className="text-xs font-medium text-[#9CB8A3]">Score</div>
@@ -146,7 +190,7 @@ export function GameModal({
           </div>
         )}
 
-        {!isPaused && bestScore > 0 && (
+        {!isPaused && !inTrial && bestScore > 0 && (
           <div className="mt-4 flex items-center justify-between text-xs font-medium text-[#B7CEBC]">
             <span>Best Score</span>
             <span className="font-mono-tabular font-bold text-[#FACC15]">
@@ -164,6 +208,17 @@ export function GameModal({
               className="min-h-[46px] w-full rounded-xl bg-[#FACC15] px-5 py-2.5 font-display text-base font-bold text-[#0B1D13] transition-colors duration-150 hover:bg-[#FDE047] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F7F9F2]"
             >
               Resume
+            </button>
+          )}
+
+          {isTrialClear && (
+            <button
+              type="button"
+              onClick={onRestartStage}
+              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#FACC15] px-5 py-2.5 font-display text-base font-bold text-[#0B1D13] transition-colors duration-150 hover:bg-[#FDE047] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F7F9F2]"
+            >
+              <Timer className="h-4 w-4" aria-hidden="true" />
+              Race Again
             </button>
           )}
 
@@ -197,11 +252,11 @@ export function GameModal({
                   : 'border border-[#F7F9F2]/20 bg-[#193B27] text-[#F7F9F2] hover:bg-[#224E35]'
               }`}
             >
-              Restart Stage
+              {inTrial ? 'Retry Time Trial' : 'Restart Stage'}
             </button>
           )}
 
-          {onOpenLeaderboard && (isStageClear || isVictory) && (
+          {onOpenLeaderboard && (isStageClear || isVictory || isTrialClear) && (
             <button
               type="button"
               onClick={onOpenLeaderboard}

@@ -80,6 +80,61 @@ export async function fetchTopScores(stageIndex: number, max = 10): Promise<Lead
   });
 }
 
+// --- Time trial leaderboard ---
+// timetrials/stage-{index}/times/{uid} = { name, timeMs, updatedAt }; lower is better.
+
+const trialPath = (stageIndex: number) => `timetrials/stage-${stageIndex}/times`;
+
+export interface TrialEntry {
+  uid: string;
+  name: string;
+  timeMs: number;
+}
+
+export interface TrialSubmitResult {
+  rank: number;
+  bestMs: number;
+  improved: boolean;
+}
+
+/** Saves a time trial result, keeping the player's fastest time. */
+export async function submitTrialTime(
+  stageIndex: number,
+  name: string,
+  timeMs: number
+): Promise<TrialSubmitResult> {
+  const [{ db }, { uid }] = await Promise.all([getFirebase(), ensurePlayer()]);
+  const { doc, runTransaction, serverTimestamp, collection, query, where, getCountFromServer } =
+    await import('firebase/firestore');
+
+  const ref = doc(db, trialPath(stageIndex), uid);
+  const { bestMs, improved } = await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    const prev = snap.exists() ? (snap.data() as { timeMs: number }) : null;
+    const better = !prev || timeMs < prev.timeMs;
+    const next = { name, timeMs: better ? timeMs : prev.timeMs, updatedAt: serverTimestamp() };
+    tx.set(ref, next);
+    return { bestMs: next.timeMs, improved: better };
+  });
+
+  const faster = await getCountFromServer(
+    query(collection(db, trialPath(stageIndex)), where('timeMs', '<', bestMs))
+  );
+  return { rank: faster.data().count + 1, bestMs, improved };
+}
+
+export async function fetchTopTimes(stageIndex: number, max = 10): Promise<TrialEntry[]> {
+  const { db } = await getFirebase();
+  const { collection, query, orderBy, limit, getDocs } = await import('firebase/firestore');
+  const snap = await getDocs(
+    query(collection(db, trialPath(stageIndex)), orderBy('timeMs', 'asc'), limit(max))
+  );
+  return snap.docs.map((d) => {
+    const data = d.data() as { name: string; timeMs: number };
+    return { uid: d.id, name: data.name, timeMs: data.timeMs };
+  });
+}
+
 // --- Nickname (kept on this device) ---
 
 const NICKNAME_KEY = 'canopy_dash_nickname_v1';

@@ -2,6 +2,7 @@ import { soundFX } from './audio';
 import { STAGES } from './levels';
 import {
   FloatingText,
+  MAGNET_RADIUS,
   MonkeyActor,
   Particle,
   renderGameWorld,
@@ -14,11 +15,20 @@ import {
   RuntimeGorillaBoss,
   RuntimeMovingPlatform,
   RuntimeMushroom,
+  RuntimePowerUp,
   RuntimeToucan,
   RuntimeUpdraft,
   RuntimeVine,
 } from './renderer';
-import { GameState, HudSnapshot, StageDefinition, StageSummary } from './types';
+import {
+  GameState,
+  GHOST_FRAME_SECONDS,
+  GhostRun,
+  HudSnapshot,
+  PowerUpKind,
+  StageDefinition,
+  StageSummary,
+} from './types';
 
 const GRAVITY = 1950;
 const MAX_FALL_SPEED = 980;
@@ -33,6 +43,20 @@ const COYOTE_TIME = 0.115;
 const JUMP_BUFFER_TIME = 0.125;
 const MAX_HEARTS = 3;
 const PARTICLE_POOL_SIZE = 140;
+
+// Power-ups
+const MAGNET_DURATION = 10;
+const SPEED_DURATION = 8;
+const SPEED_RUN_MULT = 1.45;
+const SPEED_ACCEL_MULT = 1.35;
+const MAGNET_PULL_SPEED = 560;
+/** Timed power-ups blink for this many seconds before running out. */
+const POWER_UP_WARNING = 2;
+const POWER_UP_LABEL: Record<PowerUpKind, { text: string; color: string }> = {
+  magnet: { text: 'MAGNET!', color: '#FDA4AF' },
+  shield: { text: 'SHIELD!', color: '#7DD3FC' },
+  speed: { text: 'SPEED!', color: '#FCD34D' },
+};
 
 interface Rect {
   x: number;
@@ -93,6 +117,17 @@ export class PlatformerEngine {
   private updrafts: RuntimeUpdraft[] = [];
   private coconuts: RuntimeCoconut[] = [];
   private checkpoints: RuntimeCheckpoint[] = [];
+  private powerUps: RuntimePowerUp[] = [];
+  private magnetTimer = 0;
+  private speedTimer = 0;
+  private shieldActive = false;
+
+  // Time trial: the run is recorded for a ghost, and an earlier best run is replayed.
+  private timeTrial = false;
+  private ghostToBeat: GhostRun | null = null;
+  private recordedFrames: number[] = [];
+  private recordAccum = 0;
+  private ghostActor: MonkeyActor | null = null;
   private activeRespawn: { x: number; y: number } = { x: 0, y: 0 };
   private attachedVine: RuntimeVine | null = null;
   private vineCooldown = 0;
@@ -235,11 +270,30 @@ export class PlatformerEngine {
 
   public startNewGame(startStageIndex = 0): void {
     soundFX.unlock();
+    this.timeTrial = false;
+    this.ghostToBeat = null;
     this.score = 0;
     this.hearts = MAX_HEARTS;
     this.loadStage(startStageIndex, true);
     this.setGameState('PLAYING');
     this.startLoop();
+  }
+
+  /** One stage against the clock, racing the ghost of the best run (if any). */
+  public startTimeTrial(stageIndex: number, ghost: GhostRun | null): void {
+    soundFX.unlock();
+    this.timeTrial = true;
+    this.ghostToBeat = ghost && ghost.stageIndex === stageIndex && ghost.frames.length >= 3 ? ghost : null;
+    this.score = 0;
+    this.hearts = MAX_HEARTS;
+    this.loadStage(stageIndex, true);
+    this.setGameState('PLAYING');
+    this.startLoop();
+  }
+
+  /** A new best was saved during this session: race it on the next retry. */
+  public setGhostToBeat(ghost: GhostRun | null): void {
+    if (this.timeTrial) this.ghostToBeat = ghost;
   }
 
   public restartCurrentStage(): void {
@@ -279,6 +333,8 @@ export class PlatformerEngine {
 
   public returnToTitle(): void {
     this.clearInputs();
+    this.timeTrial = false;
+    this.ghostToBeat = null;
     this.loadStage(0, false);
     this.setGameState('TITLE_MENU');
   }
@@ -429,6 +485,21 @@ export class PlatformerEngine {
       rotation: 0,
     }));
 
+    this.powerUps = (this.stage.powerUps ?? []).map((pu, i) => ({
+      x: pu.x,
+      y: pu.y,
+      kind: pu.kind,
+      collected: false,
+      bobOffset: i * 0.7,
+    }));
+    this.magnetTimer = 0;
+    this.speedTimer = 0;
+    this.shieldActive = false;
+
+    this.recordedFrames = [];
+    this.recordAccum = GHOST_FRAME_SECONDS; // record the very first frame
+    this.ghostActor = null;
+
     const cpList = this.stage.checkpoints && this.stage.checkpoints.length > 0
       ? this.stage.checkpoints
       : [this.stage.checkpoint];
@@ -574,6 +645,7 @@ export class PlatformerEngine {
     this.updateVines(dt);
     this.updateMonkey(dt);
     this.updateUpdrafts(dt);
+    if (this.timeTrial) this.updateGhost(dt);
 
     // 5. Update Enemies, Coconuts & Boss
     this.updateBeetles(dt);
@@ -582,7 +654,8 @@ export class PlatformerEngine {
     this.updateGorillaBoss(dt);
     this.updateBossBananas(dt);
 
-    // 6. Check Collectibles, Checkpoint, Goal
+    // 6. Power-up timers & banana magnet, then Collectibles, Checkpoint, Goal
+    this.updatePowerUps(dt);
     this.checkCollectiblesAndObjectives();
 
     // 7. Update Particles & Floating Texts
@@ -663,13 +736,15 @@ export class PlatformerEngine {
 
     // Horizontal acceleration
     const moveDir = (this.heldRight ? 1 : 0) - (this.heldLeft ? 1 : 0);
-    const accel = m.grounded ? MOVE_ACCEL_GROUND : MOVE_ACCEL_AIR;
+    const boosted = this.speedTimer > 0;
+    const accel = (m.grounded ? MOVE_ACCEL_GROUND : MOVE_ACCEL_AIR) * (boosted ? SPEED_ACCEL_MULT : 1);
+    const maxRun = MAX_RUN_SPEED * (boosted ? SPEED_RUN_MULT : 1);
 
     if (moveDir !== 0) {
       m.facing = moveDir as 1 | -1;
       m.vx += moveDir * accel * dt;
-      if (Math.abs(m.vx) > MAX_RUN_SPEED) {
-        m.vx = Math.sign(m.vx) * MAX_RUN_SPEED;
+      if (Math.abs(m.vx) > maxRun) {
+        m.vx = Math.sign(m.vx) * maxRun;
       }
     } else {
       const friction = m.grounded ? GROUND_FRICTION : GROUND_FRICTION * 0.45;
@@ -1335,6 +1410,15 @@ export class PlatformerEngine {
       }
     }
 
+    // Power-ups
+    for (const pu of this.powerUps) {
+      if (pu.collected) continue;
+      if (Math.hypot(mcx - pu.x, mcy - pu.y) < 34) {
+        pu.collected = true;
+        this.activatePowerUp(pu.kind, pu.x, pu.y);
+      }
+    }
+
     // Checkpoints (supports 1 or more checkpoints per long stage)
     for (const cp of this.checkpoints) {
       if (cp.reached) continue;
@@ -1357,6 +1441,12 @@ export class PlatformerEngine {
       if (Math.abs(mcx - g.x) < 38 && Math.abs(m.y + m.h - g.y) < 88) {
         this.goalCleared = true;
         this.clearInputs();
+
+        if (this.timeTrial) {
+          this.finishTimeTrial();
+          return;
+        }
+
         const heartBonus = this.hearts * 200;
         this.score += 500 + heartBonus;
         if (this.score > this.bestScore) {
@@ -1374,6 +1464,8 @@ export class PlatformerEngine {
           heartsRemaining: this.hearts,
           hitsTaken: this.hitsThisStage,
           elapsedSeconds: Math.floor(this.elapsedSeconds),
+          timeMs: Math.round(this.elapsedSeconds * 1000),
+          timeTrial: false,
         };
 
         if (this.stageIndex + 1 < STAGES.length) {
@@ -1389,9 +1481,143 @@ export class PlatformerEngine {
     }
   }
 
+  /** Records this run and moves the ghost along the best run's path. */
+  private updateGhost(dt: number): void {
+    const m = this.monkey;
+    this.recordAccum += dt;
+    while (this.recordAccum >= GHOST_FRAME_SECONDS) {
+      this.recordAccum -= GHOST_FRAME_SECONDS;
+      // Cap at 10 minutes of frames so a stuck run cannot grow without limit.
+      if (this.recordedFrames.length < 3 * 30 * 600) {
+        this.recordedFrames.push(Math.round(m.x), Math.round(m.y), m.facing);
+      }
+    }
+
+    const ghost = this.ghostToBeat;
+    if (!ghost) return;
+    const f = ghost.frames;
+    const count = f.length / 3;
+    const pos = this.elapsedSeconds / GHOST_FRAME_SECONDS;
+    const i = Math.min(Math.floor(pos), count - 1);
+    const j = Math.min(i + 1, count - 1);
+    const t = Math.min(1, pos - i);
+    const x = f[i * 3] + (f[j * 3] - f[i * 3]) * t;
+    const y = f[i * 3 + 1] + (f[j * 3 + 1] - f[i * 3 + 1]) * t;
+    const finished = pos >= count - 1;
+
+    if (!this.ghostActor) this.ghostActor = this.createMonkey(x, y);
+    const g = this.ghostActor;
+    const vx = (x - g.x) / Math.max(dt, 1e-3);
+    const vy = (y - g.y) / Math.max(dt, 1e-3);
+    g.x = x;
+    g.y = y;
+    g.vx = finished ? 0 : vx;
+    g.vy = finished ? 0 : vy;
+    g.facing = f[i * 3 + 2] < 0 ? -1 : 1;
+    // Rough "on the ground" guess so the run cycle animates on flat stretches.
+    g.grounded = Math.abs(vy) < 40;
+    if (g.grounded && Math.abs(vx) > 25) g.runCycle += dt * (Math.abs(vx) / 28);
+  }
+
+  private finishTimeTrial(): void {
+    const timeMs = Math.round(this.elapsedSeconds * 1000);
+    // Final frame so the ghost ends exactly at the goal.
+    this.recordedFrames.push(Math.round(this.monkey.x), Math.round(this.monkey.y), this.monkey.facing);
+    this.spawnBurst(this.stage.goal.x, this.stage.goal.y - 48, 30, '#FDE047', 'star', 320);
+    soundFX.playStageClear();
+    this.setGameState('TRIAL_CLEAR');
+    this.callbacks.onStageClear({
+      stageIndex: this.stageIndex,
+      stageName: this.stage.name,
+      score: this.score,
+      stageScore: this.score - this.stageStartScore,
+      bananasCollected: this.bananasCollected,
+      bananasTotal: this.bananas.length,
+      heartsRemaining: this.hearts,
+      hitsTaken: this.hitsThisStage,
+      elapsedSeconds: Math.floor(this.elapsedSeconds),
+      timeMs,
+      timeTrial: true,
+      ghost: { stageIndex: this.stageIndex, timeMs, frames: this.recordedFrames },
+    });
+  }
+
+  private activatePowerUp(kind: PowerUpKind, x: number, y: number): void {
+    if (kind === 'magnet') this.magnetTimer = MAGNET_DURATION;
+    else if (kind === 'speed') this.speedTimer = SPEED_DURATION;
+    else this.shieldActive = true;
+
+    const label = POWER_UP_LABEL[kind];
+    this.floatingTexts.push({
+      x,
+      y: y - 24,
+      vy: -46,
+      text: label.text,
+      color: label.color,
+      life: 1.1,
+      maxLife: 1.1,
+    });
+    this.spawnBurst(x, y, 22, label.color, 'star', 260);
+    soundFX.playPowerUp(kind);
+    this.emitHud(true);
+  }
+
+  /** Counts down timed power-ups and pulls nearby bananas in while the magnet is on. */
+  private updatePowerUps(dt: number): void {
+    if (this.magnetTimer > 0) {
+      this.magnetTimer = Math.max(0, this.magnetTimer - dt);
+      if (this.magnetTimer === 0) soundFX.playPowerDown();
+    }
+    if (this.speedTimer > 0) {
+      this.speedTimer = Math.max(0, this.speedTimer - dt);
+      if (this.speedTimer === 0) soundFX.playPowerDown();
+    }
+
+    if (this.magnetTimer > 0) {
+      const m = this.monkey;
+      const mcx = m.x + m.w / 2;
+      const mcy = m.y + m.h / 2;
+      for (const b of this.bananas) {
+        if (b.collected) continue;
+        const dx = mcx - b.x;
+        const dy = mcy - b.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > MAGNET_RADIUS || dist < 1) continue;
+        // Faster the closer it gets, so it snaps in rather than orbiting.
+        const step = Math.min(dist, (MAGNET_PULL_SPEED + (MAGNET_RADIUS - dist) * 3) * dt);
+        b.x += (dx / dist) * step;
+        b.y += (dy / dist) * step;
+      }
+    }
+  }
+
   private damageMonkey(knockDir: number, fellInPit: boolean): void {
     const m = this.monkey;
     if (!fellInPit && m.invulnTimer > 0) return;
+
+    // A shield takes the hit instead: no heart lost, and it does not count
+    // against the "no hits" star. Pits still hurt.
+    if (!fellInPit && this.shieldActive) {
+      this.shieldActive = false;
+      m.invulnTimer = 1.1;
+      m.vy = -300;
+      m.vx = (knockDir !== 0 ? knockDir : -m.facing) * 180;
+      this.attachedVine = null;
+      this.shakeIntensity = 6;
+      this.spawnBurst(m.x + m.w / 2, m.y + m.h / 2, 20, '#7DD3FC', 'star', 300);
+      this.floatingTexts.push({
+        x: m.x + m.w / 2,
+        y: m.y - 14,
+        vy: -50,
+        text: 'BLOCKED!',
+        color: '#7DD3FC',
+        life: 0.9,
+        maxLife: 0.9,
+      });
+      soundFX.playShieldBreak();
+      this.emitHud(true);
+      return;
+    }
 
     this.hearts -= 1;
     this.hitsThisStage += 1;
@@ -1419,6 +1645,8 @@ export class PlatformerEngine {
         heartsRemaining: 0,
         hitsTaken: this.hitsThisStage,
         elapsedSeconds: Math.floor(this.elapsedSeconds),
+        timeMs: Math.round(this.elapsedSeconds * 1000),
+        timeTrial: this.timeTrial,
       });
       return;
     }
@@ -1525,7 +1753,11 @@ export class PlatformerEngine {
     const bossActive = Boolean(this.boss && this.boss.engaged && this.boss.alive);
     const bossHp = this.boss ? this.boss.hp : 0;
     const bossMaxHp = this.boss ? this.boss.maxHp : 0;
-    const hash = `${this.score}|${this.bestScore}|${this.hearts}|${this.bananasCollected}|${this.stageIndex}|${this.checkpointReached}|${Math.floor(this.elapsedSeconds)}|${bossActive}|${bossHp}`;
+    const magnetSeconds = Math.ceil(this.magnetTimer);
+    const speedSeconds = Math.ceil(this.speedTimer);
+    // In time trial the clock updates every 0.1 s; otherwise once a second.
+    const clockTick = this.timeTrial ? Math.floor(this.elapsedSeconds * 10) : Math.floor(this.elapsedSeconds);
+    const hash = `${this.score}|${this.bestScore}|${this.hearts}|${this.bananasCollected}|${this.stageIndex}|${this.checkpointReached}|${clockTick}|${bossActive}|${bossHp}|${magnetSeconds}|${speedSeconds}|${this.shieldActive}|${this.timeTrial}`;
     if (!force && hash === this.lastHudHash) return;
     this.lastHudHash = hash;
     this.callbacks.onHudUpdate({
@@ -1543,6 +1775,12 @@ export class PlatformerEngine {
       bossName: bossActive && this.boss ? this.boss.name : null,
       bossHp,
       bossMaxHp,
+      magnetSeconds,
+      speedSeconds,
+      shield: this.shieldActive,
+      timeTrial: this.timeTrial,
+      trialMs: Math.floor(this.elapsedSeconds * 10) * 100,
+      trialBestMs: this.ghostToBeat ? this.ghostToBeat.timeMs : null,
     });
   }
 
@@ -1565,6 +1803,16 @@ export class PlatformerEngine {
       updrafts: this.updrafts,
       coconuts: this.coconuts,
       checkpoints: this.checkpoints,
+      powerUps: this.powerUps,
+      ghost: this.timeTrial ? this.ghostActor : null,
+      effects: {
+        shield: this.shieldActive,
+        magnet: this.magnetTimer > 0,
+        speed: this.speedTimer > 0,
+        fading:
+          (this.magnetTimer > 0 && this.magnetTimer < POWER_UP_WARNING) ||
+          (this.speedTimer > 0 && this.speedTimer < POWER_UP_WARNING),
+      },
       boss: this.boss,
       bossBananas: this.bossBananas,
       particles: this.particles,

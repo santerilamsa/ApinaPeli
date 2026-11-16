@@ -131,6 +131,25 @@ class SoundEngine {
     this.tone(783.99, 783.99, 0.24, 'sine', 0.14, 0.16);
   }
 
+  /** Rising sparkle when grabbing a power-up; each kind has its own top note. */
+  public playPowerUp(kind: 'magnet' | 'shield' | 'speed'): void {
+    const top = kind === 'magnet' ? 1046.5 : kind === 'shield' ? 880 : 1318.51;
+    this.tone(392, 784, 0.16, 'triangle', 0.12, 0);
+    this.tone(587.33, top, 0.2, 'sine', 0.13, 0.07);
+    this.tone(top, top * 1.01, 0.26, 'sine', 0.1, 0.16);
+  }
+
+  /** Glassy pop when the shield takes a hit instead of the monkey. */
+  public playShieldBreak(): void {
+    this.tone(1400, 520, 0.16, 'triangle', 0.12, 0);
+    this.tone(900, 300, 0.22, 'sine', 0.1, 0.03);
+  }
+
+  /** Soft descending blip when a timed power-up runs out. */
+  public playPowerDown(): void {
+    this.tone(660, 330, 0.18, 'sine', 0.08);
+  }
+
   public playHurt(): void {
     this.tone(260, 110, 0.18, 'sawtooth', 0.12, 0);
     this.tone(180, 75, 0.22, 'square', 0.09, 0.05);

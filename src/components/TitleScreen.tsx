@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { Lock, Star, Trophy, UserRound, Volume2, VolumeX } from 'lucide-react';
+import { Lock, Star, Timer, Trophy, UserRound, Volume2, VolumeX } from 'lucide-react';
+import type { PlayMode } from '../App';
 import type { AccountState } from '../lib/account';
+import { formatTrialTime, TrialBests } from '../game/timeTrials';
 import { STAGES } from '../game/levels';
 import {
   getStageRecord,
@@ -18,6 +20,10 @@ interface TitleScreenProps {
   selectedStage: number;
   onSelectStage: (idx: number) => void;
   onStart: (stageIdx: number) => void;
+  mode: PlayMode;
+  onModeChange: (mode: PlayMode) => void;
+  trialBests: TrialBests;
+  onStartTrial: (stageIdx: number) => void;
   muted: boolean;
   onToggleMute: () => void;
   /** Present only when the online leaderboard is configured. */
@@ -33,6 +39,10 @@ export function TitleScreen({
   selectedStage,
   onSelectStage,
   onStart,
+  mode,
+  onModeChange,
+  trialBests,
+  onStartTrial,
   muted,
   onToggleMute,
   onOpenLeaderboard,
@@ -43,6 +53,22 @@ export function TitleScreen({
   const selectedRecord = getStageRecord(progress, selectedStage);
   const selectedUnlocked = isStageUnlocked(progress, selectedStage);
   const starsEarned = totalStars(progress);
+
+  // Time trial: a stage is open once it has been cleared in adventure mode.
+  const trial = mode === 'trial';
+  const playable = (idx: number) =>
+    trial ? getStageRecord(progress, idx).cleared : isStageUnlocked(progress, idx);
+  const clearedStages = STAGES.map((_, i) => i).filter((i) => getStageRecord(progress, i).cleared);
+  const selectedPlayable = playable(selectedStage);
+  const selectedTrialBest = trialBests[selectedStage];
+
+  const switchMode = (next: PlayMode) => {
+    if (next === mode) return;
+    if (next === 'trial' && !getStageRecord(progress, selectedStage).cleared && clearedStages.length) {
+      onSelectStage(clearedStages[clearedStages.length - 1]);
+    }
+    onModeChange(next);
+  };
 
   return (
     <div className="relative h-dvh w-full overflow-hidden bg-[#0B1D13] text-[#F7F9F2]">
@@ -146,6 +172,39 @@ export function TitleScreen({
             Swing from jungle vines, ride rising wind updrafts, leap over rolling coconuts, and challenge each stage's gorilla guardian.
           </p>
 
+          {/* Mode switch: Adventure (stars, unlocks) or Time Trial (race the clock and your ghost) */}
+          <div
+            className="mb-3 inline-grid grid-cols-2 gap-1 rounded-xl border border-[#F7F9F2]/15 bg-[#0B1D13]/75 p-1"
+            role="tablist"
+            aria-label="Game mode"
+          >
+            {(
+              [
+                ['adventure', 'Adventure', Star],
+                ['trial', 'Time Trial', Timer],
+              ] as const
+            ).map(([m, label, Icon]) => {
+              const disabled = m === 'trial' && clearedStages.length === 0;
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === m}
+                  disabled={disabled}
+                  title={disabled ? 'Clear a stage to unlock its time trial' : undefined}
+                  onClick={() => switchMode(m)}
+                  className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-4 text-sm font-semibold whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40 ${
+                    mode === m ? 'bg-[#F7F9F2] text-[#0B1D13]' : 'text-[#D8E6D9] hover:bg-[#193B27]'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+
           {/* Clean Stage Selector Segmented Buttons */}
           <div className="mb-5">
             <div
@@ -155,15 +214,20 @@ export function TitleScreen({
             >
               {STAGES.map((st, idx) => {
                 const active = selectedStage === idx;
-                const unlocked = isStageUnlocked(progress, idx);
+                const unlocked = playable(idx);
                 const rec = getStageRecord(progress, idx);
+                const best = trialBests[idx];
                 if (!unlocked) {
                   return (
                     <button
                       key={st.id}
                       type="button"
                       disabled
-                      aria-label={`${idx + 1}. ${st.name} (locked: clear stage ${idx} first)`}
+                      aria-label={
+                        trial
+                          ? `${idx + 1}. ${st.name} (time trial locked: clear this stage first)`
+                          : `${idx + 1}. ${st.name} (locked: clear stage ${idx} first)`
+                      }
                       className="flex min-h-[44px] cursor-not-allowed flex-col items-start justify-center rounded-lg px-3 py-1 text-sm font-semibold whitespace-nowrap shrink-0 text-[#D8E6D9]/45"
                     >
                       <span className="flex items-center gap-1.5">
@@ -188,10 +252,18 @@ export function TitleScreen({
                     <span>
                       {idx + 1}. {st.name}
                     </span>
-                    <StarRow
-                      earned={[rec.cleared, rec.allBananas, rec.noHit]}
-                      tone={active ? 'onYellow' : 'onDark'}
-                    />
+                    {trial ? (
+                      <span
+                        className={`font-mono-tabular text-xs ${active ? 'text-[#0B1D13]' : 'text-[#9CB8A3]'}`}
+                      >
+                        {best ? formatTrialTime(best.timeMs) : '–:––.––'}
+                      </span>
+                    ) : (
+                      <StarRow
+                        earned={[rec.cleared, rec.allBananas, rec.noHit]}
+                        tone={active ? 'onYellow' : 'onDark'}
+                      />
+                    )}
                   </button>
                 );
               })}
@@ -206,7 +278,22 @@ export function TitleScreen({
                   <span aria-hidden="true">·</span>
                   <span>{STAGES[selectedStage].subtitle}</span>
                 </div>
-                {selectedUnlocked && (
+                {trial && selectedPlayable && (
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    {selectedTrialBest ? (
+                      <span>
+                        Best time{' '}
+                        <span className="font-mono-tabular font-bold text-[#F7F9F2]">
+                          {formatTrialTime(selectedTrialBest.timeMs)}
+                        </span>
+                        {' · race your ghost to beat it'}
+                      </span>
+                    ) : (
+                      <span>No time yet. Your best run comes back as a ghost to race.</span>
+                    )}
+                  </div>
+                )}
+                {!trial && selectedUnlocked && (
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className={selectedRecord.cleared ? 'text-[#FACC15]' : ''}>
                       {selectedRecord.cleared ? '★' : '☆'} Clear
@@ -243,10 +330,12 @@ export function TitleScreen({
           <div className="flex flex-wrap items-center gap-5">
             <button
               type="button"
-              onClick={() => onStart(selectedStage)}
-              className="min-h-[48px] rounded-xl bg-[#FACC15] px-8 py-3 font-display text-lg font-bold text-[#0B1D13] shadow-lg transition-transform duration-150 hover:-translate-y-0.5 hover:bg-[#FDE047] active:translate-y-0 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F7F9F2]"
+              onClick={() => (trial ? onStartTrial(selectedStage) : onStart(selectedStage))}
+              disabled={!selectedPlayable}
+              className="flex min-h-[48px] items-center gap-2 rounded-xl bg-[#FACC15] px-8 py-3 font-display text-lg font-bold text-[#0B1D13] shadow-lg transition-transform duration-150 hover:-translate-y-0.5 hover:bg-[#FDE047] active:translate-y-0 disabled:opacity-50 disabled:hover:translate-y-0 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F7F9F2]"
             >
-              Start Game
+              {trial && <Timer className="h-5 w-5" aria-hidden="true" />}
+              {trial ? 'Start Time Trial' : 'Start Game'}
             </button>
 
             {onOpenLeaderboard && (

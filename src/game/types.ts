@@ -4,7 +4,21 @@ export type GameState =
   | 'PAUSED'
   | 'STAGE_CLEAR'
   | 'VICTORY'
-  | 'GAME_OVER';
+  | 'GAME_OVER'
+  /** Finished a stage in time trial mode. */
+  | 'TRIAL_CLEAR';
+
+/**
+ * A recorded run, replayed as the ghost monkey in time trial.
+ * frames holds [x, y, facing, x, y, facing, ...] sampled every GHOST_FRAME_SECONDS.
+ */
+export interface GhostRun {
+  stageIndex: number;
+  timeMs: number;
+  frames: number[];
+}
+
+export const GHOST_FRAME_SECONDS = 1 / 30;
 
 export type StageThemeId = 'meadow' | 'canopy' | 'ruins' | 'sunset' | 'lagoon' | 'moonlit';
 
@@ -124,6 +138,14 @@ export interface GorillaBossSpawn {
   speedScale?: number;
 }
 
+export type PowerUpKind = 'magnet' | 'shield' | 'speed';
+
+export interface PowerUpSpawn {
+  x: number;
+  y: number;
+  kind: PowerUpKind;
+}
+
 export interface StageDefinition {
   id: number;
   name: string;
@@ -147,6 +169,7 @@ export interface StageDefinition {
   vines?: SwingingVineSpawn[];
   updrafts?: UpdraftSpawn[];
   coconuts?: RollingCoconutSpawn[];
+  powerUps?: PowerUpSpawn[];
   boss?: GorillaBossSpawn;
 }
 
@@ -165,6 +188,14 @@ export interface HudSnapshot {
   bossName: string | null;
   bossHp: number;
   bossMaxHp: number;
+  /** Seconds left on timed power-ups (0 = off), and whether a shield is up. */
+  magnetSeconds: number;
+  speedSeconds: number;
+  shield: boolean;
+  /** Time trial: running clock (ms, updated every 0.1 s) and the time to beat. */
+  timeTrial: boolean;
+  trialMs: number;
+  trialBestMs: number | null;
 }
 
 export interface StageSummary {
@@ -180,4 +211,10 @@ export interface StageSummary {
   /** Times the monkey was hurt in this stage (pit falls included). */
   hitsTaken: number;
   elapsedSeconds: number;
+  /** Precise stage time in milliseconds. */
+  timeMs: number;
+  /** True when this run was a time trial. */
+  timeTrial: boolean;
+  /** The recorded run (time trial clears only). */
+  ghost?: GhostRun;
 }

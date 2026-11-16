@@ -1,5 +1,61 @@
-import { ChevronLeft, ChevronRight, ArrowUp, Pause, Volume2, VolumeX } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ArrowUp, Magnet, Pause, Shield, Timer, Volume2, VolumeX, Zap } from 'lucide-react';
+import { formatTrialTime } from '../game/timeTrials';
 import { HudSnapshot } from '../game/types';
+
+/** Small chips for the power-ups that are on right now. */
+function PowerUpBadges({ hud }: { hud: HudSnapshot }) {
+  const badges = [
+    hud.magnetSeconds > 0 && {
+      key: 'magnet',
+      Icon: Magnet,
+      label: `${hud.magnetSeconds}s`,
+      aria: `Magnet, ${hud.magnetSeconds} seconds left`,
+      tone: 'border-[#FB7185]/60 text-[#FDA4AF]',
+      warn: hud.magnetSeconds <= 2,
+    },
+    hud.speedSeconds > 0 && {
+      key: 'speed',
+      Icon: Zap,
+      label: `${hud.speedSeconds}s`,
+      aria: `Speed boost, ${hud.speedSeconds} seconds left`,
+      tone: 'border-[#F59E0B]/60 text-[#FCD34D]',
+      warn: hud.speedSeconds <= 2,
+    },
+    hud.shield && {
+      key: 'shield',
+      Icon: Shield,
+      label: 'Shield',
+      aria: 'Shield ready: blocks one hit',
+      tone: 'border-[#38BDF8]/60 text-[#7DD3FC]',
+      warn: false,
+    },
+  ].filter(Boolean) as {
+    key: string;
+    Icon: typeof Magnet;
+    label: string;
+    aria: string;
+    tone: string;
+    warn: boolean;
+  }[];
+
+  if (badges.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-2" role="status" aria-live="polite">
+      {badges.map(({ key, Icon, label, aria, tone, warn }) => (
+        <span
+          key={key}
+          aria-label={aria}
+          className={`flex items-center gap-1.5 rounded-lg border bg-[#0B1D13]/88 px-2.5 py-1 text-xs font-bold shadow-md ${tone} ${
+            warn ? 'animate-pulse' : ''
+          }`}
+        >
+          <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="font-mono-tabular">{label}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
 
 interface GameHudProps {
   hud: HudSnapshot;
@@ -20,7 +76,8 @@ export function GameHud({
     <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-4 sm:p-5">
       {/* Top Perimeter Status Clusters (<15% viewport height, no backdrop-filter over canvas) */}
       <div className="flex items-start justify-between gap-4">
-        {/* Top-Left: Hearts, Bananas, Score */}
+        {/* Top-Left: Hearts, Bananas, Score, then active power-ups */}
+        <div className="flex flex-col items-start gap-2">
         <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[#3C7A47]/50 bg-[#0B1D13]/88 px-4 py-2.5 text-sm shadow-md">
           {/* Hearts */}
           <div className="flex items-center gap-1.5" aria-label={`Hearts: ${hud.hearts} of ${hud.maxHearts}`}>
@@ -73,9 +130,33 @@ export function GameHud({
           </div>
         </div>
 
-        {/* Top-Center: Clean Unboxed Stage Indicator & Boss Health Bar */}
-        <div className="hidden md:flex flex-col items-center gap-2">
-          <div className="flex flex-col items-center rounded-xl border border-[#3C7A47]/40 bg-[#0B1D13]/82 px-4 py-2 text-center shadow-md">
+        <PowerUpBadges hud={hud} />
+        </div>
+
+        {/* Top-Center: stage indicator (time trial: the clock, shown on phones too) and boss health */}
+        <div className={`${hud.timeTrial ? 'flex' : 'hidden md:flex'} flex-col items-center gap-2`}>
+          {hud.timeTrial && (
+            <div
+              className="flex flex-col items-center rounded-xl border border-[#F7F9F2]/30 bg-[#0B1D13]/90 px-4 py-1.5 text-center shadow-md"
+              role="timer"
+              aria-label={`Time ${formatTrialTime(hud.trialMs)}`}
+            >
+              <span className="flex items-center gap-1.5 font-mono-tabular text-xl font-bold text-[#F7F9F2]">
+                <Timer className="h-4 w-4 text-[#FACC15]" aria-hidden="true" />
+                {formatTrialTime(hud.trialMs).slice(0, -1)}
+              </span>
+              {hud.trialBestMs !== null && (
+                <span
+                  className={`font-mono-tabular text-xs font-semibold ${
+                    hud.trialMs <= hud.trialBestMs ? 'text-[#6EE7B7]' : 'text-[#FB7185]'
+                  }`}
+                >
+                  Best {formatTrialTime(hud.trialBestMs)}
+                </span>
+              )}
+            </div>
+          )}
+          <div className={`${hud.timeTrial ? 'hidden' : 'flex'} flex-col items-center rounded-xl border border-[#3C7A47]/40 bg-[#0B1D13]/82 px-4 py-2 text-center shadow-md`}>
             <div className="flex items-center gap-2 text-sm font-semibold text-[#F7F9F2]">
               <span>Stage {hud.stageIndex + 1}/{hud.stageCount}</span>
               <span aria-hidden="true">·</span>
@@ -90,7 +171,7 @@ export function GameHud({
 
           {hud.bossName && (
             <div
-              className="flex flex-col items-center gap-1.5 rounded-xl border border-[#FB7185]/45 bg-[#0B1D13]/90 px-4 py-2 shadow-lg"
+              className={`${hud.timeTrial ? 'hidden md:flex' : 'flex'} flex-col items-center gap-1.5 rounded-xl border border-[#FB7185]/45 bg-[#0B1D13]/90 px-4 py-2 shadow-lg`}
               aria-label={`${hud.bossName} HP ${hud.bossHp} of ${hud.bossMaxHp}`}
             >
               <div className="flex items-center gap-3 text-xs font-bold tracking-wide text-[#F7F9F2]">

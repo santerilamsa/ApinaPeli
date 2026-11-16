@@ -1,33 +1,53 @@
 import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Pencil, Trophy, UserRound, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pencil, Star, Timer, Trophy, UserRound, X } from 'lucide-react';
+import type { LeaderboardBoard } from '../App';
 import { STAGES } from '../game/levels';
+import { formatTrialTime } from '../game/timeTrials';
 import type { AccountState } from '../lib/account';
-import {
-  fetchTopScores,
-  getMyUid,
-  LeaderboardEntry,
-  loadNickname,
-  saveNickname,
-} from '../lib/leaderboard';
+import { fetchTopScores, fetchTopTimes, getMyUid, loadNickname, saveNickname } from '../lib/leaderboard';
 import { NicknameForm } from './NicknameForm';
 
 interface LeaderboardPanelProps {
   stageIndex: number;
+  /** Which list: best scores (adventure) or fastest times (time trial). */
+  board: LeaderboardBoard;
   onStageChange: (idx: number) => void;
+  onBoardChange: (board: LeaderboardBoard) => void;
   onClose: () => void;
   account: AccountState;
   /** Present only when accounts are configured. */
   onOpenAccount?: () => void;
 }
 
-type Load =
-  | { kind: 'loading' }
-  | { kind: 'ready'; entries: LeaderboardEntry[] }
-  | { kind: 'error' };
+/** One row, already formatted for the chosen board. */
+interface Row {
+  uid: string;
+  name: string;
+  main: string;
+  detail?: string;
+}
+
+type Load = { kind: 'loading' } | { kind: 'ready'; rows: Row[] } | { kind: 'error' };
+
+async function loadRows(board: LeaderboardBoard, stageIndex: number): Promise<Row[]> {
+  if (board === 'time') {
+    const times = await fetchTopTimes(stageIndex);
+    return times.map((t) => ({ uid: t.uid, name: t.name, main: formatTrialTime(t.timeMs) }));
+  }
+  const scores = await fetchTopScores(stageIndex);
+  return scores.map((e) => ({
+    uid: e.uid,
+    name: e.name,
+    main: e.score.toLocaleString(),
+    detail: `${e.time}s`,
+  }));
+}
 
 export function LeaderboardPanel({
   stageIndex,
+  board,
   onStageChange,
+  onBoardChange,
   onClose,
   account,
   onOpenAccount,
@@ -48,13 +68,13 @@ export function LeaderboardPanel({
   useEffect(() => {
     let cancelled = false;
     setLoad({ kind: 'loading' });
-    fetchTopScores(stageIndex)
-      .then((entries) => !cancelled && setLoad({ kind: 'ready', entries }))
+    loadRows(board, stageIndex)
+      .then((rows) => !cancelled && setLoad({ kind: 'ready', rows }))
       .catch(() => !cancelled && setLoad({ kind: 'error' }));
     return () => {
       cancelled = true;
     };
-  }, [stageIndex, reloadKey]);
+  }, [board, stageIndex, reloadKey]);
 
   const stage = STAGES[stageIndex];
   const iconBtn =
@@ -77,6 +97,30 @@ export function LeaderboardPanel({
           <button type="button" onClick={onClose} aria-label="Close leaderboard" className={iconBtn}>
             <X className="h-5 w-5" />
           </button>
+        </div>
+
+        {/* Board switch: best scores or fastest time trial runs */}
+        <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-[#0B1D13]/70 p-1" role="tablist" aria-label="Leaderboard type">
+          {(
+            [
+              ['score', 'Score', Star],
+              ['time', 'Time Trial', Timer],
+            ] as const
+          ).map(([b, label, Icon]) => (
+            <button
+              key={b}
+              type="button"
+              role="tab"
+              aria-selected={board === b}
+              onClick={() => onBoardChange(b)}
+              className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-sm font-semibold ${
+                board === b ? 'bg-[#FACC15] text-[#0B1D13]' : 'text-[#D8E6D9] hover:bg-[#193B27]'
+              }`}
+            >
+              <Icon className="h-4 w-4" aria-hidden="true" />
+              {label}
+            </button>
+          ))}
         </div>
 
         {/* Stage switcher */}
@@ -122,12 +166,14 @@ export function LeaderboardPanel({
               </button>
             </div>
           )}
-          {load.kind === 'ready' && load.entries.length === 0 && (
-            <p className="py-8 text-center text-sm text-[#9CB8A3]">No scores yet. Be the first!</p>
+          {load.kind === 'ready' && load.rows.length === 0 && (
+            <p className="py-8 text-center text-sm text-[#9CB8A3]">
+              {board === 'time' ? 'No times yet. Set the first one!' : 'No scores yet. Be the first!'}
+            </p>
           )}
-          {load.kind === 'ready' && load.entries.length > 0 && (
+          {load.kind === 'ready' && load.rows.length > 0 && (
             <ol className="flex flex-col gap-1">
-              {load.entries.map((e, i) => {
+              {load.rows.map((e, i) => {
                 const mine = e.uid === myUid;
                 return (
                   <li
@@ -147,9 +193,11 @@ export function LeaderboardPanel({
                       {e.name}
                       {mine && <span className="ml-1.5 text-xs font-medium text-[#FACC15]">(you)</span>}
                     </span>
-                    <span className="shrink-0 font-mono-tabular text-xs text-[#9CB8A3]">{e.time}s</span>
+                    {e.detail && (
+                      <span className="shrink-0 font-mono-tabular text-xs text-[#9CB8A3]">{e.detail}</span>
+                    )}
                     <span className="w-16 shrink-0 text-right font-mono-tabular font-bold text-[#F7F9F2]">
-                      {e.score.toLocaleString()}
+                      {e.main}
                     </span>
                   </li>
                 );
@@ -187,7 +235,9 @@ export function LeaderboardPanel({
             </div>
           )}
           <p className="mt-2 text-xs text-[#9CB8A3]">
-            Clear a stage to post your best score for it. A new nickname shows up on your next clear.
+            {board === 'time'
+              ? 'Finish a time trial to post your fastest time. A new nickname shows up on your next run.'
+              : 'Clear a stage to post your best score for it. A new nickname shows up on your next clear.'}
           </p>
           {onOpenAccount && account.kind === 'guest' && (
             <button

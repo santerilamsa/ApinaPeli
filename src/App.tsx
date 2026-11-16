@@ -25,6 +25,7 @@ import {
   saveProgress,
   StageRecord,
 } from './game/progress';
+import { loadTrialBests, recordTrialRun, TrialBests } from './game/timeTrials';
 import { GameState, HudSnapshot, StageSummary } from './game/types';
 import {
   AccountState,
@@ -38,7 +39,13 @@ import { leaderboardEnabled, loadNickname, NICKNAME_EVENT, saveNickname } from '
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
 
 /** Overlay panel shown above the title screen or the stage clear modal. */
-type Panel = { kind: 'leaderboard'; stage: number } | { kind: 'account' } | null;
+type Panel =
+  | { kind: 'leaderboard'; stage: number; board: LeaderboardBoard }
+  | { kind: 'account' }
+  | null;
+
+export type LeaderboardBoard = 'score' | 'time';
+export type PlayMode = 'adventure' | 'trial';
 
 const BEST_SCORE_KEY = 'canopy_dash_best_score_v1';
 
@@ -88,6 +95,12 @@ export default function App() {
     bossName: null,
     bossHp: 0,
     bossMaxHp: 0,
+    magnetSeconds: 0,
+    speedSeconds: 0,
+    shield: false,
+    timeTrial: false,
+    trialMs: 0,
+    trialBestMs: null,
   });
 
   const gameStateRef = useRef<GameState>(gameState);
@@ -97,6 +110,16 @@ export default function App() {
   selectedStageRef.current = selectedStage;
 
   const [panel, setPanel] = useState<Panel>(null);
+
+  // Time trial
+  const [mode, setMode] = useState<PlayMode>('adventure');
+  const modeRef = useRef<PlayMode>(mode);
+  modeRef.current = mode;
+  const [trialBests, setTrialBests] = useState<TrialBests>(() => loadTrialBests());
+  const trialBestsRef = useRef<TrialBests>(trialBests);
+  trialBestsRef.current = trialBests;
+  // Best time before the run that just finished, so the result screen can compare.
+  const [trialPrevBestMs, setTrialPrevBestMs] = useState<number | null>(null);
   const panelOpenRef = useRef(false);
   panelOpenRef.current = panel !== null;
 
@@ -139,6 +162,21 @@ export default function App() {
           setBestScore((prev) => (nextHud.bestScore > prev ? nextHud.bestScore : prev));
         },
         onStageClear: (stageSummary) => {
+          if (stageSummary.timeTrial) {
+            // Time trials don't award stars or score; they keep the fastest run.
+            const prev = trialBestsRef.current[stageSummary.stageIndex];
+            setTrialPrevBestMs(prev ? prev.timeMs : null);
+            if (stageSummary.ghost) {
+              const { bests, improved } = recordTrialRun(trialBestsRef.current, stageSummary.ghost);
+              if (improved) {
+                trialBestsRef.current = bests;
+                setTrialBests(bests);
+                engineRef.current?.setGhostToBeat(stageSummary.ghost);
+              }
+            }
+            setSummary(stageSummary);
+            return;
+          }
           recordClear(stageSummary);
           setSummary(stageSummary);
           setBestScore((prev) => (stageSummary.score > prev ? stageSummary.score : prev));
@@ -261,6 +299,13 @@ export default function App() {
     engineRef.current?.startNewGame(stageIdx);
   }, []);
 
+  /** Time trials open per stage once it has been cleared in adventure mode. */
+  const handleStartTrial = useCallback((stageIdx: number) => {
+    if (!getStageRecord(progressRef.current, stageIdx).cleared) return;
+    setSummary(null);
+    engineRef.current?.startTimeTrial(stageIdx, trialBestsRef.current[stageIdx] ?? null);
+  }, []);
+
   const handlePause = useCallback(() => {
     engineRef.current?.pause();
   }, []);
@@ -321,8 +366,14 @@ export default function App() {
 
       if (current === 'TITLE_MENU') {
         if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
-          handleStart(selectedStageRef.current);
+          if (modeRef.current === 'trial') handleStartTrial(selectedStageRef.current);
+          else handleStart(selectedStageRef.current);
         }
+        return;
+      }
+
+      if (current === 'TRIAL_CLEAR' && !e.repeat) {
+        if (e.code === 'Enter' || e.code === 'Space') handleRestartStage();
         return;
       }
 
@@ -373,7 +424,7 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [handleNextStage, handlePlayAgain, handleRestartStage, handleStart, handleToggleMute]);
+  }, [handleNextStage, handlePlayAgain, handleRestartStage, handleStart, handleStartTrial, handleToggleMute]);
 
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-[#0B1D13] select-none">
@@ -393,10 +444,21 @@ export default function App() {
           selectedStage={selectedStage}
           onSelectStage={setSelectedStage}
           onStart={handleStart}
+          mode={mode}
+          onModeChange={setMode}
+          trialBests={trialBests}
+          onStartTrial={handleStartTrial}
           muted={muted}
           onToggleMute={handleToggleMute}
           onOpenLeaderboard={
-            leaderboardEnabled ? () => setPanel({ kind: 'leaderboard', stage: selectedStage }) : undefined
+            leaderboardEnabled
+              ? () =>
+                  setPanel({
+                    kind: 'leaderboard',
+                    stage: selectedStage,
+                    board: mode === 'trial' ? 'time' : 'score',
+                  })
+              : undefined
           }
           account={accountsEnabled ? account : undefined}
           onOpenAccount={accountsEnabled ? () => setPanel({ kind: 'account' }) : undefined}
@@ -419,6 +481,7 @@ export default function App() {
         gameState={gameState}
         summary={summary}
         recordBeforeClear={recordBeforeClear}
+        trialPrevBestMs={trialPrevBestMs}
         bestScore={bestScore}
         onResume={handleResume}
         onRestartStage={handleRestartStage}
@@ -427,7 +490,12 @@ export default function App() {
         onBackToTitle={handleBackToTitle}
         onOpenLeaderboard={
           leaderboardEnabled && summary
-            ? () => setPanel({ kind: 'leaderboard', stage: summary.stageIndex })
+            ? () =>
+                setPanel({
+                  kind: 'leaderboard',
+                  stage: summary.stageIndex,
+                  board: summary.timeTrial ? 'time' : 'score',
+                })
             : undefined
         }
       />
@@ -436,7 +504,9 @@ export default function App() {
       {panel?.kind === 'leaderboard' && (
         <LeaderboardPanel
           stageIndex={panel.stage}
-          onStageChange={(stage) => setPanel({ kind: 'leaderboard', stage })}
+          board={panel.board}
+          onStageChange={(stage) => setPanel({ ...panel, stage })}
+          onBoardChange={(board) => setPanel({ ...panel, board })}
           onClose={() => setPanel(null)}
           account={account}
           onOpenAccount={accountsEnabled ? () => setPanel({ kind: 'account' }) : undefined}

@@ -1,4 +1,4 @@
-import { StageDefinition } from './types';
+import { PowerUpKind, StageDefinition } from './types';
 
 export interface RuntimeMovingPlatform {
   baseX: number;
@@ -201,6 +201,25 @@ export interface RuntimeCheckpoint {
   reached: boolean;
 }
 
+export interface RuntimePowerUp {
+  x: number;
+  y: number;
+  kind: PowerUpKind;
+  collected: boolean;
+  bobOffset: number;
+}
+
+/** Power-up effects currently on the monkey, for drawing. */
+export interface MonkeyEffects {
+  shield: boolean;
+  magnet: boolean;
+  speed: boolean;
+  /** True in a timed power-up's last seconds, so its effect blinks as a warning. */
+  fading: boolean;
+}
+
+export const MAGNET_RADIUS = 210;
+
 export interface RenderWorldState {
   stage: StageDefinition;
   monkey: MonkeyActor;
@@ -214,6 +233,10 @@ export interface RenderWorldState {
   updrafts: RuntimeUpdraft[];
   coconuts: RuntimeCoconut[];
   checkpoints: RuntimeCheckpoint[];
+  powerUps: RuntimePowerUp[];
+  /** Time trial: the best run replayed as a see-through monkey. */
+  ghost: MonkeyActor | null;
+  effects: MonkeyEffects;
   boss: RuntimeGorillaBoss | null;
   bossBananas: RuntimeBossBanana[];
   particles: Particle[];
@@ -353,8 +376,24 @@ export function renderGameWorld(
     }
   }
 
-  // Monkey hero
+  // Power-up orbs
+  for (const pu of world.powerUps) {
+    if (!pu.collected) drawPowerUp(ctx, pu, worldTime + pu.bobOffset);
+  }
+
+  // Ghost of the best run (time trial), drawn faint and cool-tinted behind the player
+  if (world.ghost) {
+    ctx.save();
+    ctx.globalAlpha = 0.38;
+    ctx.filter = 'saturate(0.2) brightness(1.5) hue-rotate(160deg)';
+    drawMonkey(ctx, world.ghost, worldTime);
+    ctx.restore();
+  }
+
+  // Monkey hero, with power-up effects behind and in front
+  drawMonkeyEffectsBack(ctx, world.monkey, world.effects, worldTime);
   drawMonkey(ctx, world.monkey, worldTime);
+  drawMonkeyEffectsFront(ctx, world.monkey, world.effects, worldTime);
 
   // Pooled particles
   for (const pt of world.particles) {
@@ -751,6 +790,194 @@ function drawBanana(
   } else {
     drawSingleBananaShape(ctx, 0, 0, Math.sin(time * 2.5) * 0.14, 1.0);
   }
+  ctx.restore();
+}
+
+const POWER_UP_COLORS: Record<PowerUpKind, { core: string; rim: string; glow: string }> = {
+  magnet: { core: '#F43F5E', rim: '#FFE4E6', glow: 'rgba(244, 63, 94, 0.45)' },
+  shield: { core: '#38BDF8', rim: '#E0F2FE', glow: 'rgba(56, 189, 248, 0.45)' },
+  speed: { core: '#F59E0B', rim: '#FEF3C7', glow: 'rgba(245, 158, 11, 0.5)' },
+};
+
+/** A floating glass orb with the power-up's icon inside. */
+function drawPowerUp(ctx: CanvasRenderingContext2D, pu: RuntimePowerUp, time: number): void {
+  const c = POWER_UP_COLORS[pu.kind];
+  const bob = Math.sin(time * 3.4) * 5;
+  const pulse = 1 + Math.sin(time * 6) * 0.06;
+  ctx.save();
+  ctx.translate(pu.x, pu.y + bob);
+
+  const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 38);
+  glow.addColorStop(0, c.glow);
+  glow.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(0, 0, 38, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.scale(pulse, pulse);
+  // Orb body
+  const body = ctx.createRadialGradient(-5, -6, 2, 0, 0, 19);
+  body.addColorStop(0, c.rim);
+  body.addColorStop(0.35, c.core);
+  body.addColorStop(1, shade(c.core));
+  ctx.fillStyle = body;
+  ctx.strokeStyle = c.rim;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, 18, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  drawPowerUpIcon(ctx, pu.kind, '#FFFFFF');
+
+  // Glass highlight
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.beginPath();
+  ctx.ellipse(-7, -9, 5, 3, -0.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function shade(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.round(((n >> 16) & 255) * 0.55);
+  const g = Math.round(((n >> 8) & 255) * 0.55);
+  const b = Math.round((n & 255) * 0.55);
+  return `rgb(${r},${g},${b})`;
+}
+
+/** Icon centred on 0,0, about 20 px across. */
+function drawPowerUpIcon(ctx: CanvasRenderingContext2D, kind: PowerUpKind, color: string): void {
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.strokeStyle = color;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (kind === 'magnet') {
+    // Horseshoe magnet
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(-6, -8);
+    ctx.lineTo(-6, 1);
+    ctx.arc(0, 1, 6, Math.PI, 0, true);
+    ctx.lineTo(6, -8);
+    ctx.stroke();
+    ctx.fillStyle = '#FDE68A';
+    ctx.fillRect(-8.5, -10, 5, 4);
+    ctx.fillRect(3.5, -10, 5, 4);
+  } else if (kind === 'shield') {
+    ctx.beginPath();
+    ctx.moveTo(0, -10);
+    ctx.lineTo(8, -6.5);
+    ctx.quadraticCurveTo(8, 5, 0, 10);
+    ctx.quadraticCurveTo(-8, 5, -8, -6.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath();
+    ctx.moveTo(0, -5.5);
+    ctx.lineTo(4, -3.5);
+    ctx.quadraticCurveTo(4, 3, 0, 5.5);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    // Lightning bolt
+    ctx.beginPath();
+    ctx.moveTo(2.5, -11);
+    ctx.lineTo(-6.5, 1.5);
+    ctx.lineTo(-0.5, 1.5);
+    ctx.lineTo(-2.5, 11);
+    ctx.lineTo(6.5, -1.5);
+    ctx.lineTo(0.5, -1.5);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Effects drawn behind the monkey: magnet field rings and speed after-images. */
+function drawMonkeyEffectsBack(
+  ctx: CanvasRenderingContext2D,
+  m: MonkeyActor,
+  fx: MonkeyEffects,
+  time: number
+): void {
+  const cx = m.x + m.w / 2;
+  const cy = m.y + m.h / 2;
+  const blinkOff = fx.fading && Math.sin(time * 18) < 0;
+
+  if (fx.magnet && !blinkOff) {
+    ctx.save();
+    for (let i = 0; i < 2; i++) {
+      const t = (time * 0.9 + i * 0.5) % 1;
+      ctx.globalAlpha = (1 - t) * 0.35;
+      ctx.strokeStyle = '#FB7185';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 8]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, 30 + t * (MAGNET_RADIUS - 30), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  if (fx.speed && !blinkOff && Math.abs(m.vx) > 60) {
+    ctx.save();
+    const dir = Math.sign(m.vx);
+    for (let i = 1; i <= 3; i++) {
+      ctx.globalAlpha = 0.28 - i * 0.07;
+      ctx.fillStyle = '#F59E0B';
+      ctx.beginPath();
+      ctx.ellipse(cx - dir * i * 14, cy, m.w * 0.55, m.h * 0.45, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Wind streaks
+    ctx.globalAlpha = 0.6;
+    ctx.strokeStyle = '#FEF3C7';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i++) {
+      const y = m.y + 10 + i * 12;
+      const off = ((time * 260 + i * 37) % 30) * dir;
+      ctx.beginPath();
+      ctx.moveTo(cx - dir * (26 + off), y);
+      ctx.lineTo(cx - dir * (44 + off), y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+/** Effects drawn over the monkey: the shield bubble. */
+function drawMonkeyEffectsFront(
+  ctx: CanvasRenderingContext2D,
+  m: MonkeyActor,
+  fx: MonkeyEffects,
+  time: number
+): void {
+  if (!fx.shield) return;
+  const cx = m.x + m.w / 2;
+  const cy = m.y + m.h / 2;
+  const r = 34 + Math.sin(time * 5) * 1.5;
+  ctx.save();
+  const fill = ctx.createRadialGradient(cx - 8, cy - 10, 4, cx, cy, r);
+  fill.addColorStop(0, 'rgba(224, 242, 254, 0.08)');
+  fill.addColorStop(0.75, 'rgba(56, 189, 248, 0.16)');
+  fill.addColorStop(1, 'rgba(56, 189, 248, 0.42)');
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = 'rgba(186, 230, 253, 0.85)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  // Moving shine
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  const a = time * 1.6;
+  ctx.arc(cx, cy, r - 5, a, a + 0.7);
+  ctx.stroke();
   ctx.restore();
 }
 
