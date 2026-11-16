@@ -40,9 +40,16 @@ const JUMP_VELOCITY = -695;
 const DOUBLE_JUMP_VELOCITY = -615;
 const STOMP_BOUNCE_VELOCITY = -560;
 const COYOTE_TIME = 0.115;
-const JUMP_BUFFER_TIME = 0.125;
+const JUMP_BUFFER_TIME = 0.15; // a press shortly before landing still jumps
 const MAX_HEARTS = 3;
 const PARTICLE_POOL_SIZE = 140;
+
+// Camera zoom: every screen sees at least this much of the world, so a phone
+// (small CSS viewport, often smaller still on Android) is not zoomed in more
+// than another. Big screens stay at 1:1.
+const MIN_VIEW_WORLD_H = 540;
+const MIN_VIEW_WORLD_W = 760;
+const MIN_ZOOM = 0.5;
 
 // Power-ups
 const MAGNET_DURATION = 10;
@@ -182,8 +189,23 @@ export class PlatformerEngine {
     window.removeEventListener('orientationchange', this.handleResize);
   }
 
+  private dpr = 1;
+
+  /**
+   * Visible world size and the zoom that maps it onto the screen. Never shows
+   * more than the stage itself, so no empty space appears past its edges.
+   */
+  private view(): { w: number; h: number; zoom: number } {
+    const screenW = window.innerWidth;
+    const screenH = window.innerHeight;
+    let zoom = Math.min(1, screenH / MIN_VIEW_WORLD_H, screenW / MIN_VIEW_WORLD_W);
+    zoom = Math.max(zoom, MIN_ZOOM, screenH / this.stage.height, screenW / this.stage.width);
+    return { w: screenW / zoom, h: screenH / zoom, zoom };
+  }
+
   private handleResize = (): void => {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.dpr = dpr;
     const width = window.innerWidth;
     const height = window.innerHeight;
     this.canvas.width = Math.floor(width * dpr);
@@ -555,8 +577,7 @@ export class PlatformerEngine {
   }
 
   private snapCamera(): void {
-    const viewW = window.innerWidth;
-    const viewH = window.innerHeight;
+    const { w: viewW, h: viewH } = this.view();
     const targetX = this.monkey.x + this.monkey.w / 2 - viewW * 0.36;
     const targetY = this.monkey.y + this.monkey.h / 2 - viewH * 0.56;
     this.cameraX = Math.max(0, Math.min(this.stage.width - viewW, targetX));
@@ -663,8 +684,7 @@ export class PlatformerEngine {
     this.updateFloatingTexts(dt);
 
     // 8. Smooth Camera follow with velocity look-ahead
-    const viewW = window.innerWidth;
-    const viewH = window.innerHeight;
+    const { w: viewW, h: viewH } = this.view();
     const lookAhead = this.monkey.facing * 68;
     const targetCamX = Math.max(
       0,
@@ -1785,8 +1805,9 @@ export class PlatformerEngine {
   }
 
   private render(): void {
-    const viewW = window.innerWidth;
-    const viewH = window.innerHeight;
+    const { w: viewW, h: viewH, zoom } = this.view();
+    // Draw in world units; the transform scales them onto the screen.
+    this.ctx.setTransform(this.dpr * zoom, 0, 0, this.dpr * zoom, 0, 0);
     const shakeX = this.shakeIntensity > 0 ? (Math.random() - 0.5) * 2 * this.shakeIntensity : 0;
     const shakeY = this.shakeIntensity > 0 ? (Math.random() - 0.5) * 2 * this.shakeIntensity : 0;
 

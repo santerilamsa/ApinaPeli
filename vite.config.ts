@@ -21,13 +21,16 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'Canopy Dash',
-          short_name: 'Canopy Dash',
+          name: 'ApinaPeli',
+          short_name: 'ApinaPeli',
           description:
             'A tactile 2D jungle monkey platformer across sunlit canopies, mossy ruins, and gorilla boss arenas.',
           theme_color: '#0B1D13',
           background_color: '#0B1D13',
-          display: 'standalone',
+          // fullscreen hides the Android status bar (clock, battery). iOS treats it
+          // as standalone, which is what it already did.
+          display: 'fullscreen',
+          display_override: ['fullscreen', 'standalone'],
           orientation: 'any',
           start_url: '/',
           scope: '/',

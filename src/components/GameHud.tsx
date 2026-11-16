@@ -1,6 +1,83 @@
 import { ChevronLeft, ChevronRight, ArrowUp, Magnet, Pause, Shield, Timer, Volume2, VolumeX, Zap } from 'lucide-react';
+import { PointerEvent as ReactPointerEvent, ReactNode, useRef, useState } from 'react';
 import { formatTrialTime } from '../game/timeTrials';
 import { HudSnapshot } from '../game/types';
+
+type TouchControl = 'left' | 'right' | 'jump';
+
+/**
+ * An on-screen game button that holds while a finger is on it.
+ * - The finger is captured on press, so sliding a little (or off the edge)
+ *   does not release it; only lifting the finger or the system cancelling does.
+ * - The hit area is bigger than the drawn button (invisible padding).
+ * - No shrink-on-press: shrinking moved the edge out from under the finger,
+ *   which used to release the jump instantly and cut it to a tiny hop.
+ * - Long-press menus and focus are suppressed (they could cancel the touch on Android).
+ */
+function TouchButton({
+  control,
+  label,
+  onTouchInput,
+  children,
+}: {
+  control: TouchControl;
+  label: string;
+  onTouchInput: (control: TouchControl, pressed: boolean) => void;
+  children: ReactNode;
+}) {
+  const [pressed, setPressed] = useState(false);
+  const pointerId = useRef<number | null>(null);
+  const isJump = control === 'jump';
+
+  const release = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (pointerId.current !== e.pointerId) return;
+    pointerId.current = null;
+    setPressed(false);
+    onTouchInput(control, false);
+  };
+
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      tabIndex={-1}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        if (pointerId.current !== null) return; // already held by another finger
+        pointerId.current = e.pointerId;
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Capture unsupported: up/cancel still release.
+        }
+        setPressed(true);
+        onTouchInput(control, true);
+        if (isJump) navigator.vibrate?.(8); // light tick on Android; ignored on iPhone
+      }}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onLostPointerCapture={release}
+      onContextMenu={(e) => e.preventDefault()}
+      className="select-none p-2 [touch-action:none] [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]"
+    >
+      <span
+        className={`flex items-center justify-center rounded-2xl border shadow-lg transition-colors duration-75 ${
+          isJump ? 'h-[72px] w-[72px]' : 'h-16 w-16'
+        } ${
+          isJump
+            ? pressed
+              ? 'border-[#FEF08A] bg-[#FDE047] text-[#0B1D13]'
+              : 'border-[#FACC15]/60 bg-[#FACC15]/90 text-[#0B1D13]'
+            : pressed
+              ? 'border-[#FACC15] bg-[#FACC15] text-[#0B1D13]'
+              : 'border-[#F7F9F2]/25 bg-[#0B1D13]/80 text-[#F7F9F2]'
+        }`}
+      >
+        {children}
+      </span>
+    </button>
+  );
+}
 
 /** Small chips for the power-ups that are on right now. */
 function PowerUpBadges({ hud }: { hud: HudSnapshot }) {
@@ -219,43 +296,19 @@ export function GameHud({
       </div>
 
       {/* Mobile / Touch Controls (hidden on desktop mouse screens) */}
-      <div className="pointer-events-auto flex items-end justify-between desktop:hidden pb-2">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            aria-label="Move Left"
-            onPointerDown={() => onTouchInput('left', true)}
-            onPointerUp={() => onTouchInput('left', false)}
-            onPointerCancel={() => onTouchInput('left', false)}
-            onPointerLeave={() => onTouchInput('left', false)}
-            className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#F7F9F2]/25 bg-[#0B1D13]/80 text-[#F7F9F2] active:bg-[#FACC15] active:text-[#0B1D13]"
-          >
-            <ChevronLeft className="h-7 w-7" />
-          </button>
-          <button
-            type="button"
-            aria-label="Move Right"
-            onPointerDown={() => onTouchInput('right', true)}
-            onPointerUp={() => onTouchInput('right', false)}
-            onPointerCancel={() => onTouchInput('right', false)}
-            onPointerLeave={() => onTouchInput('right', false)}
-            className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#F7F9F2]/25 bg-[#0B1D13]/80 text-[#F7F9F2] active:bg-[#FACC15] active:text-[#0B1D13]"
-          >
-            <ChevronRight className="h-7 w-7" />
-          </button>
+      <div className="pointer-events-auto flex items-end justify-between desktop:hidden">
+        <div className="flex items-center">
+          <TouchButton control="left" label="Move Left" onTouchInput={onTouchInput}>
+            <ChevronLeft className="h-8 w-8" />
+          </TouchButton>
+          <TouchButton control="right" label="Move Right" onTouchInput={onTouchInput}>
+            <ChevronRight className="h-8 w-8" />
+          </TouchButton>
         </div>
 
-        <button
-          type="button"
-          aria-label="Jump"
-          onPointerDown={() => onTouchInput('jump', true)}
-          onPointerUp={() => onTouchInput('jump', false)}
-          onPointerCancel={() => onTouchInput('jump', false)}
-          onPointerLeave={() => onTouchInput('jump', false)}
-          className="flex h-16 w-16 items-center justify-center rounded-2xl border border-[#FACC15]/60 bg-[#FACC15]/90 text-[#0B1D13] shadow-lg active:scale-95"
-        >
-          <ArrowUp className="h-8 w-8 stroke-[2.5]" />
-        </button>
+        <TouchButton control="jump" label="Jump" onTouchInput={onTouchInput}>
+          <ArrowUp className="h-9 w-9 stroke-[2.5]" />
+        </TouchButton>
       </div>
     </div>
   );

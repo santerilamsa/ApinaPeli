@@ -67,6 +67,24 @@ function writeStoredBestScore(score: number): void {
   }
 }
 
+/**
+ * On touch devices played in a browser tab (not the installed app), go full
+ * screen so the status bar and address bar don't eat the view. Android Chrome
+ * supports this; iPhone Safari doesn't, and there it simply does nothing.
+ * Must run inside a tap handler.
+ */
+function enterFullscreenOnTouch(): void {
+  try {
+    const coarse = window.matchMedia('(pointer: coarse)').matches;
+    const installed = window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+    const el = document.documentElement;
+    if (!coarse || installed || document.fullscreenElement || !el.requestFullscreen) return;
+    el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+  } catch {
+    // Not supported: keep playing in the normal view.
+  }
+}
+
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<PlatformerEngine | null>(null);
@@ -295,6 +313,7 @@ export default function App() {
 
   const handleStart = useCallback((stageIdx: number) => {
     if (!isStageUnlocked(progressRef.current, stageIdx)) return;
+    enterFullscreenOnTouch();
     setSummary(null);
     engineRef.current?.startNewGame(stageIdx);
   }, []);
@@ -302,6 +321,7 @@ export default function App() {
   /** Time trials open per stage once it has been cleared in adventure mode. */
   const handleStartTrial = useCallback((stageIdx: number) => {
     if (!getStageRecord(progressRef.current, stageIdx).cleared) return;
+    enterFullscreenOnTouch();
     setSummary(null);
     engineRef.current?.startTimeTrial(stageIdx, trialBestsRef.current[stageIdx] ?? null);
   }, []);

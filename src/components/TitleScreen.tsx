@@ -129,7 +129,7 @@ export function TitleScreen({
               viewBox="0 0 420 156"
               className="w-full max-w-[390px] h-auto overflow-visible"
               role="img"
-              aria-label="Canopy Dash"
+              aria-label="ApinaPeli"
             >
               {/* Stylized Monkey Tail & Golden Banana Leaf Crest */}
               <path
@@ -152,7 +152,7 @@ export function TitleScreen({
                 fontSize="58"
                 letterSpacing="-1.5"
               >
-                Canopy
+                Apina
               </text>
               <text
                 x="14"
@@ -163,7 +163,7 @@ export function TitleScreen({
                 fontSize="58"
                 letterSpacing="-1.5"
               >
-                Dash
+                Peli
               </text>
             </svg>
           </div>
