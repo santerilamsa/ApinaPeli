@@ -21,8 +21,8 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'ApinaPeli',
-          short_name: 'ApinaPeli',
+          name: 'Apinarata',
+          short_name: 'Apinarata',
           description:
             'A tactile 2D jungle monkey platformer across sunlit canopies, mossy ruins, and gorilla boss arenas.',
           theme_color: '#0B1D13',

@@ -126,10 +126,10 @@ export function TitleScreen({
           {/* Bespoke Inline SVG Title Lockup */}
           <div className="mb-4">
             <svg
-              viewBox="0 0 420 156"
+              viewBox="0 0 420 104"
               className="w-full max-w-[390px] h-auto overflow-visible"
               role="img"
-              aria-label="ApinaPeli"
+              aria-label="Apinarata"
             >
               {/* Stylized Monkey Tail & Golden Banana Leaf Crest */}
               <path
@@ -143,27 +143,17 @@ export function TitleScreen({
                 d="M54 26 C 68 10, 92 12, 102 22 C 86 30, 68 32, 54 26 Z"
                 fill="#4ADE80"
               />
+              {/* One word on one line: "Apina" white, "rata" yellow */}
               <text
                 x="12"
                 y="88"
-                fill="#F7F9F2"
                 fontFamily="'Bricolage Grotesque', system-ui, sans-serif"
                 fontWeight="800"
                 fontSize="58"
                 letterSpacing="-1.5"
               >
-                Apina
-              </text>
-              <text
-                x="14"
-                y="144"
-                fill="#FACC15"
-                fontFamily="'Bricolage Grotesque', system-ui, sans-serif"
-                fontWeight="800"
-                fontSize="58"
-                letterSpacing="-1.5"
-              >
-                Peli
+                <tspan fill="#F7F9F2">Apina</tspan>
+                <tspan fill="#FACC15">rata</tspan>
               </text>
             </svg>
           </div>
