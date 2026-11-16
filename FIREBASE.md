@@ -7,11 +7,15 @@ asetukset on tehty.
 1. Mene osoitteeseen <https://console.firebase.google.com> ja kirjaudu Google-tilillä.
 2. **Create a project** → anna nimi (esim. `canopy-dash`) → Google Analytics voi olla pois päältä.
 
-## 2. Ota anonyymi kirjautuminen käyttöön
+## 2. Ota kirjautumistavat käyttöön
 1. Vasen valikko: **Build → Authentication** → **Get started**.
 2. Välilehti **Sign-in method** → **Anonymous** → **Enable** → **Save**.
+3. Samassa listassa **Add new provider → Email/Password** → kytke ylin
+   **Email/Password** päälle (älä *Email link*) → **Save**.
 
-Pelaaja saa näin automaattisesti tunnuksen ilman salasanaa.
+Pelaaja saa automaattisesti anonyymin tunnuksen. Kun hän luo tilin
+(sähköposti + salasana), sama tunnus säilyy, ja tähdet, avatut kentät, paras
+tulos ja nimimerkki tallentuvat pilveen.
 
 ## 3. Luo Firestore-tietokanta
 1. **Build → Firestore Database** → **Create database**.
@@ -25,6 +29,9 @@ Pelaaja saa näin automaattisesti tunnuksen ilman salasanaa.
 
 Säännöt sallivat jokaisen lukea tulostaulukon, mutta pelaaja voi kirjoittaa vain
 oman rivinsä, vain järkevillä arvoilla, eikä voi laskea omaa parasta tulostaan.
+Pilvitallennuksen (`players`) voi lukea ja kirjoittaa vain pelaaja itse.
+
+Kun `firestore.rules` muuttuu, liitä se uudelleen konsoliin ja paina **Publish**.
 
 ## 5. Hae web-sovelluksen asetukset
 1. Ratas-ikoni → **Project settings** → kohta **Your apps** → web-ikoni `</>`.
@@ -57,3 +64,11 @@ Käynnistä `npm run dev` uudelleen, jotta arvot luetaan.
 `leaderboards/stage-{n}/scores/{uid}` = `{ name, score, time, updatedAt }`
 - yksi rivi per pelaaja per kenttä, pelaajan paras kenttäpistemäärä
 - `n` on kentän järjestysnumero nollasta alkaen
+
+`players/{uid}` = `{ progress, bestScore, nickname, updatedAt }`
+- kirjautuneen pelaajan pilvitallennus; yhdistetään laitteen omaan
+  tallennukseen kirjautuessa (tähti jää, jos se on saatu kummassa tahansa)
+
+## Testitilien poisto
+Authentication → **Users** → rivin **⋮ → Delete account**. Poista samalla
+Firestoresta `players/{uid}` ja tarvittaessa tulostaulukkorivit.

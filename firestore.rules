@@ -1,6 +1,7 @@
 rules_version = '2';
 
-// Canopy Dash leaderboard rules. Paste into Firebase console -> Firestore -> Rules.
+// Canopy Dash rules (leaderboard + cloud save).
+// Paste into Firebase console -> Firestore -> Rules -> Publish.
 //
 // leaderboards/stage-{n}/scores/{uid}: one entry per player per stage.
 // Anyone may read. A signed-in (anonymous) player may only write their own
@@ -29,6 +30,24 @@ service cloud.firestore {
       allow create: if isOwner() && validEntry();
       allow update: if isOwner() && validEntry()
         && request.resource.data.score >= resource.data.score;
+      allow delete: if false;
+    }
+
+    // Cloud save: players/{uid} = { progress, bestScore, nickname, updatedAt }.
+    // Only the player themself can read or write it.
+    match /players/{uid} {
+      function validSave() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['progress', 'bestScore', 'nickname', 'updatedAt'])
+          && d.keys().hasAll(['progress', 'bestScore', 'nickname', 'updatedAt'])
+          && d.progress is map && d.progress.size() <= 20
+          && d.bestScore is int && d.bestScore >= 0 && d.bestScore <= 1000000
+          && (d.nickname == null || (d.nickname is string && d.nickname.size() <= 16))
+          && d.updatedAt == request.time;
+      }
+
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid && validSave();
       allow delete: if false;
     }
 

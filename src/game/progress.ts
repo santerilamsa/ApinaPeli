@@ -99,18 +99,47 @@ function sanitizeRecord(raw: unknown): StageRecord | null {
   };
 }
 
+/** Turns untrusted data (localStorage, cloud save) into a valid Progress. */
+export function sanitizeProgress(parsed: unknown): Progress {
+  if (!parsed || typeof parsed !== 'object') return {};
+  const out: Progress = {};
+  for (let i = 0; i < STAGES.length; i++) {
+    const rec = sanitizeRecord((parsed as Record<string, unknown>)[i]);
+    if (rec) out[i] = rec;
+  }
+  return out;
+}
+
+/**
+ * Combines two saves (e.g. this device and the cloud) without losing anything:
+ * a star earned in either counts, best score is the higher, best time the lower.
+ */
+export function mergeProgress(a: Progress, b: Progress): Progress {
+  const out: Progress = {};
+  for (let i = 0; i < STAGES.length; i++) {
+    if (!a[i] && !b[i]) continue;
+    const x = getStageRecord(a, i);
+    const y = getStageRecord(b, i);
+    const times = [x.bestTime, y.bestTime].filter((t): t is number => t !== null);
+    out[i] = {
+      cleared: x.cleared || y.cleared,
+      allBananas: x.allBananas || y.allBananas,
+      noHit: x.noHit || y.noHit,
+      bestScore: Math.max(x.bestScore, y.bestScore),
+      bestTime: times.length ? Math.min(...times) : null,
+    };
+  }
+  return out;
+}
+
+export function progressEquals(a: Progress, b: Progress): boolean {
+  return JSON.stringify(sanitizeProgress(a)) === JSON.stringify(sanitizeProgress(b));
+}
+
 export function loadProgress(): Progress {
   try {
     const raw = window.localStorage.getItem(PROGRESS_KEY);
-    if (!raw) return {};
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return {};
-    const out: Progress = {};
-    for (let i = 0; i < STAGES.length; i++) {
-      const rec = sanitizeRecord((parsed as Record<string, unknown>)[i]);
-      if (rec) out[i] = rec;
-    }
-    return out;
+    return raw ? sanitizeProgress(JSON.parse(raw)) : {};
   } catch {
     return {};
   }

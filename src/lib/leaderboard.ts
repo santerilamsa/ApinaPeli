@@ -1,25 +1,13 @@
 /**
- * Per-stage online leaderboard on Firebase (Firestore + anonymous auth).
+ * Per-stage online leaderboard on Firebase (Firestore + auth).
  *
  * Data: leaderboards/stage-{index}/scores/{uid} = { name, score, time, updatedAt }
  * One document per player per stage, holding that player's best stage score.
- * Security rules live in /firestore.rules.
- *
- * The Firebase SDK is loaded lazily on first use, so it does not slow down the
- * game's first load, and the whole feature switches off cleanly when the
- * VITE_FIREBASE_* variables are not set.
+ * Security rules live in /firestore.rules. Firebase setup is in ./firebase.ts.
  */
-import type { FirebaseApp } from 'firebase/app';
-import type { Firestore } from 'firebase/firestore';
+import { ensurePlayer, firebaseEnabled, getFirebase } from './firebase';
 
-const config = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
-};
-
-export const leaderboardEnabled = Boolean(config.apiKey && config.projectId && config.appId);
+export const leaderboardEnabled = firebaseEnabled;
 
 export interface LeaderboardEntry {
   uid: string;
@@ -35,57 +23,11 @@ export interface SubmitResult {
   improved: boolean;
 }
 
-interface Session {
-  db: Firestore;
-  uid: string;
-}
-
-let appPromise: Promise<{ app: FirebaseApp; db: Firestore }> | null = null;
-let sessionPromise: Promise<Session> | null = null;
-
-/** Firebase app + Firestore, without signing in. Enough for reading (rules allow public reads). */
-function getDb(): Promise<{ app: FirebaseApp; db: Firestore }> {
-  if (!leaderboardEnabled) {
-    return Promise.reject(new Error('Leaderboard is not configured'));
-  }
-  if (!appPromise) {
-    appPromise = Promise.all([import('firebase/app'), import('firebase/firestore')]).then(
-      ([{ initializeApp }, { getFirestore }]) => {
-        const app = initializeApp(config);
-        return { app, db: getFirestore(app) };
-      }
-    );
-  }
-  return appPromise;
-}
-
-/** Signed-in (anonymous) player; needed only for writing scores. */
-function getSession(): Promise<Session> {
-  if (!sessionPromise) {
-    sessionPromise = (async () => {
-      const [{ app, db }, { getAuth, signInAnonymously }] = await Promise.all([
-        getDb(),
-        import('firebase/auth'),
-      ]);
-      const auth = getAuth(app);
-      // Restores the same anonymous player across visits (stored in IndexedDB).
-      await auth.authStateReady();
-      const user = auth.currentUser ?? (await signInAnonymously(auth)).user;
-      return { db, uid: user.uid };
-    })();
-    // Let a failed attempt (e.g. offline) be retried later.
-    sessionPromise.catch(() => {
-      sessionPromise = null;
-    });
-  }
-  return sessionPromise;
-}
-
 const stagePath = (stageIndex: number) => `leaderboards/stage-${stageIndex}/scores`;
 
 export async function getMyUid(): Promise<string | null> {
   try {
-    return (await getSession()).uid;
+    return (await ensurePlayer()).uid;
   } catch {
     return null;
   }
@@ -101,7 +43,7 @@ export async function submitStageScore(
   score: number,
   time: number
 ): Promise<SubmitResult> {
-  const { db, uid } = await getSession();
+  const [{ db }, { uid }] = await Promise.all([getFirebase(), ensurePlayer()]);
   const { doc, runTransaction, serverTimestamp, collection, query, where, getCountFromServer } =
     await import('firebase/firestore');
 
@@ -127,7 +69,7 @@ export async function submitStageScore(
 }
 
 export async function fetchTopScores(stageIndex: number, max = 10): Promise<LeaderboardEntry[]> {
-  const { db } = await getDb();
+  const { db } = await getFirebase();
   const { collection, query, orderBy, limit, getDocs } = await import('firebase/firestore');
   const snap = await getDocs(
     query(collection(db, stagePath(stageIndex)), orderBy('score', 'desc'), limit(max))
@@ -157,10 +99,14 @@ export function loadNickname(): string | null {
   }
 }
 
-export function saveNickname(name: string): void {
+/** Fired on window when the player changes their nickname (App syncs it to the cloud save). */
+export const NICKNAME_EVENT = 'canopy-dash:nickname-change';
+
+export function saveNickname(name: string, opts: { silent?: boolean } = {}): void {
   try {
     window.localStorage.setItem(NICKNAME_KEY, name);
   } catch {
     // Ignore storage errors (private mode etc.)
   }
+  if (!opts.silent) window.dispatchEvent(new Event(NICKNAME_EVENT));
 }

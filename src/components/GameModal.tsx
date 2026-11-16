@@ -1,3 +1,4 @@
+import { Trophy } from 'lucide-react';
 import { StageRecord, starsForRun } from '../game/progress';
 import { GameState, StageSummary } from '../game/types';
 import { leaderboardEnabled } from '../lib/leaderboard';
@@ -15,6 +16,8 @@ interface GameModalProps {
   onNextStage: () => void;
   onPlayAgain: () => void;
   onBackToTitle: () => void;
+  /** Present only when the online leaderboard is configured. */
+  onOpenLeaderboard?: () => void;
 }
 
 export function GameModal({
@@ -27,6 +30,7 @@ export function GameModal({
   onNextStage,
   onPlayAgain,
   onBackToTitle,
+  onOpenLeaderboard,
 }: GameModalProps) {
   if (gameState === 'PLAYING' || gameState === 'TITLE_MENU') {
     return null;
@@ -194,6 +198,17 @@ export function GameModal({
               }`}
             >
               Restart Stage
+            </button>
+          )}
+
+          {onOpenLeaderboard && (isStageClear || isVictory) && (
+            <button
+              type="button"
+              onClick={onOpenLeaderboard}
+              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#F7F9F2]/20 bg-[#193B27] px-5 py-2.5 font-display text-base font-bold text-[#F7F9F2] transition-colors duration-150 hover:bg-[#224E35] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]"
+            >
+              <Trophy className="h-4 w-4 text-[#FACC15]" aria-hidden="true" />
+              Leaderboard
             </button>
           )}
 

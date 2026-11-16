@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Lock, Star, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { Lock, Star, Trophy, UserRound, Volume2, VolumeX } from 'lucide-react';
+import type { AccountState } from '../lib/account';
 import { STAGES } from '../game/levels';
 import {
   getStageRecord,
@@ -21,6 +22,9 @@ interface TitleScreenProps {
   onToggleMute: () => void;
   /** Present only when the online leaderboard is configured. */
   onOpenLeaderboard?: () => void;
+  /** Present only when accounts are configured. */
+  account?: AccountState;
+  onOpenAccount?: () => void;
 }
 
 export function TitleScreen({
@@ -32,6 +36,8 @@ export function TitleScreen({
   muted,
   onToggleMute,
   onOpenLeaderboard,
+  account,
+  onOpenAccount,
 }: TitleScreenProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const selectedRecord = getStageRecord(progress, selectedStage);
@@ -251,6 +257,20 @@ export function TitleScreen({
               >
                 <Trophy className="h-4 w-4 text-[#FACC15]" aria-hidden="true" />
                 Leaderboard
+              </button>
+            )}
+
+            {onOpenAccount && account && (
+              <button
+                type="button"
+                onClick={onOpenAccount}
+                className="flex min-h-[48px] items-center gap-2 rounded-xl border border-[#F7F9F2]/25 bg-[#0B1D13]/75 px-4 text-sm font-semibold text-[#F7F9F2] hover:bg-[#193B27] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]"
+              >
+                <UserRound
+                  className={`h-4 w-4 ${account.kind === 'member' ? 'text-[#6EE7B7]' : 'text-[#FACC15]'}`}
+                  aria-hidden="true"
+                />
+                {account.kind === 'member' ? 'Account' : 'Sign in'}
               </button>
             )}
 

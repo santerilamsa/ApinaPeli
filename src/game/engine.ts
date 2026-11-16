@@ -174,6 +174,14 @@ export class PlatformerEngine {
     this.heldJump = false;
   }
 
+  /** Lifts the all-time best (e.g. after loading a cloud save); never lowers it. */
+  public raiseBestScore(best: number): void {
+    if (best > this.bestScore) {
+      this.bestScore = best;
+      this.emitHud(true);
+    }
+  }
+
   public setTouchInput(control: 'left' | 'right' | 'jump', pressed: boolean): void {
     soundFX.unlock();
     if (control === 'left') this.heldLeft = pressed;

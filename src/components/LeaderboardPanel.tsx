@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Pencil, Trophy, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pencil, Trophy, UserRound, X } from 'lucide-react';
 import { STAGES } from '../game/levels';
+import type { AccountState } from '../lib/account';
 import {
   fetchTopScores,
   getMyUid,
@@ -14,6 +15,9 @@ interface LeaderboardPanelProps {
   stageIndex: number;
   onStageChange: (idx: number) => void;
   onClose: () => void;
+  account: AccountState;
+  /** Present only when accounts are configured. */
+  onOpenAccount?: () => void;
 }
 
 type Load =
@@ -21,16 +25,25 @@ type Load =
   | { kind: 'ready'; entries: LeaderboardEntry[] }
   | { kind: 'error' };
 
-export function LeaderboardPanel({ stageIndex, onStageChange, onClose }: LeaderboardPanelProps) {
+export function LeaderboardPanel({
+  stageIndex,
+  onStageChange,
+  onClose,
+  account,
+  onOpenAccount,
+}: LeaderboardPanelProps) {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [myUid, setMyUid] = useState<string | null>(null);
   const [nickname, setNickname] = useState<string | null>(() => loadNickname());
   const [editing, setEditing] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
+  // Re-read after signing in or out: the player's uid changes.
+  const accountKey = account.kind === 'member' ? account.uid : account.kind;
   useEffect(() => {
     getMyUid().then(setMyUid);
-  }, []);
+    setNickname(loadNickname());
+  }, [accountKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -176,6 +189,26 @@ export function LeaderboardPanel({ stageIndex, onStageChange, onClose }: Leaderb
           <p className="mt-2 text-xs text-[#9CB8A3]">
             Clear a stage to post your best score for it. A new nickname shows up on your next clear.
           </p>
+          {onOpenAccount && account.kind === 'guest' && (
+            <button
+              type="button"
+              onClick={onOpenAccount}
+              className="mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#FACC15]/40 bg-[#FACC15]/10 px-3 text-sm font-semibold text-[#FACC15] hover:bg-[#FACC15]/20"
+            >
+              <UserRound className="h-4 w-4" aria-hidden="true" />
+              Sign in to keep your scores on every device
+            </button>
+          )}
+          {onOpenAccount && account.kind === 'member' && (
+            <button
+              type="button"
+              onClick={onOpenAccount}
+              className="mt-3 flex min-h-[44px] w-full items-center gap-2 rounded-lg px-1 text-left text-xs text-[#9CB8A3] hover:text-[#F7F9F2]"
+            >
+              <UserRound className="h-4 w-4 shrink-0 text-[#6EE7B7]" aria-hidden="true" />
+              <span className="truncate">Signed in as {account.email}</span>
+            </button>
+          )}
         </div>
       </div>
     </div>

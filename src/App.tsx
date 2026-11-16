@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameHud } from './components/GameHud';
+import { AccountPanel } from './components/AccountPanel';
 import { GameModal } from './components/GameModal';
 import { LeaderboardPanel } from './components/LeaderboardPanel';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -16,14 +17,28 @@ import {
   getStageRecord,
   isStageUnlocked,
   loadProgress,
+  mergeProgress,
   nextStageToPlay,
   Progress,
+  progressEquals,
   recordStageClear,
   saveProgress,
   StageRecord,
 } from './game/progress';
 import { GameState, HudSnapshot, StageSummary } from './game/types';
-import { leaderboardEnabled } from './lib/leaderboard';
+import {
+  AccountState,
+  accountsEnabled,
+  loadCloudSave,
+  saveCloudSave,
+  watchAccount,
+} from './lib/account';
+import { leaderboardEnabled, loadNickname, NICKNAME_EVENT, saveNickname } from './lib/leaderboard';
+
+export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
+
+/** Overlay panel shown above the title screen or the stage clear modal. */
+type Panel = { kind: 'leaderboard'; stage: number } | { kind: 'account' } | null;
 
 const BEST_SCORE_KEY = 'canopy_dash_best_score_v1';
 
@@ -81,10 +96,17 @@ export default function App() {
   const selectedStageRef = useRef<number>(selectedStage);
   selectedStageRef.current = selectedStage;
 
-  // Stage shown in the leaderboard panel; null while the panel is closed.
-  const [leaderboardStage, setLeaderboardStage] = useState<number | null>(null);
-  const leaderboardOpenRef = useRef(false);
-  leaderboardOpenRef.current = leaderboardStage !== null;
+  const [panel, setPanel] = useState<Panel>(null);
+  const panelOpenRef = useRef(false);
+  panelOpenRef.current = panel !== null;
+
+  const [account, setAccount] = useState<AccountState>({ kind: accountsEnabled ? 'loading' : 'guest' });
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
+  const accountRef = useRef<AccountState>(account);
+  accountRef.current = account;
+
+  const bestScoreRef = useRef<number>(bestScore);
+  bestScoreRef.current = bestScore;
 
   // Engine callbacks are registered once, so they read the latest progress through a ref.
   const progressRef = useRef<Progress>(progress);
@@ -103,6 +125,7 @@ export default function App() {
       saveProgress(after);
       setRecordBeforeClear(getStageRecord(before, stageSummary.stageIndex));
       setProgress(after);
+      pushCloudSaveRef.current({ bestScore: Math.max(bestScoreRef.current, stageSummary.score) });
     };
 
     const engine = new PlatformerEngine(
@@ -146,6 +169,86 @@ export default function App() {
       writeStoredBestScore(bestScore);
     }
   }, [bestScore]);
+
+  // --- Cloud save (signed-in players only) ---
+
+  /** Uploads this device's progress, best score and nickname to the player's cloud save. */
+  const pushCloudSave = useCallback((overrides?: { bestScore?: number }) => {
+    const acc = accountRef.current;
+    if (acc.kind !== 'member') return;
+    setSyncStatus('syncing');
+    saveCloudSave(acc.uid, {
+      progress: progressRef.current,
+      bestScore: overrides?.bestScore ?? bestScoreRef.current,
+      nickname: loadNickname(),
+    })
+      .then(() => setSyncStatus('synced'))
+      .catch(() => setSyncStatus('error'));
+  }, []);
+  // The engine callbacks are created once, so they reach the latest version through a ref.
+  const pushCloudSaveRef = useRef(pushCloudSave);
+  pushCloudSaveRef.current = pushCloudSave;
+
+  /** On sign-in: merge this device and the cloud save, and keep the result on both. */
+  const syncWithCloud = useCallback(async (uid: string) => {
+    setSyncStatus('syncing');
+    try {
+      const cloud = await loadCloudSave(uid);
+      const acc = accountRef.current;
+      if (acc.kind !== 'member' || acc.uid !== uid) return;
+
+      const merged = mergeProgress(progressRef.current, cloud?.progress ?? {});
+      const best = Math.max(bestScoreRef.current, cloud?.bestScore ?? 0);
+      // The account's nickname wins, so it is the same on every device.
+      const nickname = cloud?.nickname ?? loadNickname();
+
+      progressRef.current = merged;
+      saveProgress(merged);
+      setProgress(merged);
+      setSelectedStage((sel) => (isStageUnlocked(merged, sel) ? sel : nextStageToPlay(merged)));
+      bestScoreRef.current = best;
+      setBestScore(best);
+      engineRef.current?.raiseBestScore(best);
+      if (nickname && nickname !== loadNickname()) saveNickname(nickname, { silent: true });
+
+      const changed =
+        !cloud ||
+        !progressEquals(cloud.progress, merged) ||
+        cloud.bestScore !== best ||
+        cloud.nickname !== nickname;
+      if (changed) {
+        await saveCloudSave(uid, { progress: merged, bestScore: best, nickname });
+      }
+      setSyncStatus('synced');
+    } catch {
+      setSyncStatus('error');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!accountsEnabled) return;
+    let syncedUid: string | null = null;
+    return watchAccount((state) => {
+      accountRef.current = state;
+      setAccount(state);
+      if (state.kind === 'member') {
+        if (state.uid !== syncedUid) {
+          syncedUid = state.uid;
+          void syncWithCloud(state.uid);
+        }
+      } else {
+        syncedUid = null;
+        setSyncStatus('idle');
+      }
+    });
+  }, [syncWithCloud]);
+
+  // A nickname change anywhere in the UI goes to the cloud save too.
+  useEffect(() => {
+    const onNickname = () => pushCloudSave();
+    window.addEventListener(NICKNAME_EVENT, onNickname);
+    return () => window.removeEventListener(NICKNAME_EVENT, onNickname);
+  }, [pushCloudSave]);
 
   const handleToggleMute = useCallback(() => {
     const nowMuted = soundFX.toggleMute();
@@ -198,8 +301,13 @@ export default function App() {
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      // Let text fields (leaderboard nickname) receive Space/Enter/M normally.
+      // Let text fields (nickname, email, password) receive Space/Enter/M normally.
       if (isTyping(e)) return;
+      // An open panel (leaderboard / account) takes the keyboard; Escape closes it.
+      if (panelOpenRef.current) {
+        if (e.code === 'Escape') setPanel(null);
+        return;
+      }
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
         e.preventDefault();
       }
@@ -212,10 +320,6 @@ export default function App() {
       const current = gameStateRef.current;
 
       if (current === 'TITLE_MENU') {
-        if (leaderboardOpenRef.current) {
-          if (e.code === 'Escape') setLeaderboardStage(null);
-          return;
-        }
         if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
           handleStart(selectedStageRef.current);
         }
@@ -291,15 +395,11 @@ export default function App() {
           onStart={handleStart}
           muted={muted}
           onToggleMute={handleToggleMute}
-          onOpenLeaderboard={leaderboardEnabled ? () => setLeaderboardStage(selectedStage) : undefined}
-        />
-      )}
-
-      {gameState === 'TITLE_MENU' && leaderboardStage !== null && (
-        <LeaderboardPanel
-          stageIndex={leaderboardStage}
-          onStageChange={setLeaderboardStage}
-          onClose={() => setLeaderboardStage(null)}
+          onOpenLeaderboard={
+            leaderboardEnabled ? () => setPanel({ kind: 'leaderboard', stage: selectedStage }) : undefined
+          }
+          account={accountsEnabled ? account : undefined}
+          onOpenAccount={accountsEnabled ? () => setPanel({ kind: 'account' }) : undefined}
         />
       )}
 
@@ -325,7 +425,33 @@ export default function App() {
         onNextStage={handleNextStage}
         onPlayAgain={handlePlayAgain}
         onBackToTitle={handleBackToTitle}
+        onOpenLeaderboard={
+          leaderboardEnabled && summary
+            ? () => setPanel({ kind: 'leaderboard', stage: summary.stageIndex })
+            : undefined
+        }
       />
+
+      {/* Panels sit above the title screen and the stage clear modal. */}
+      {panel?.kind === 'leaderboard' && (
+        <LeaderboardPanel
+          stageIndex={panel.stage}
+          onStageChange={(stage) => setPanel({ kind: 'leaderboard', stage })}
+          onClose={() => setPanel(null)}
+          account={account}
+          onOpenAccount={accountsEnabled ? () => setPanel({ kind: 'account' }) : undefined}
+        />
+      )}
+      {panel?.kind === 'account' && (
+        <AccountPanel
+          account={account}
+          syncStatus={syncStatus}
+          onRetrySync={() => {
+            if (account.kind === 'member') void syncWithCloud(account.uid);
+          }}
+          onClose={() => setPanel(null)}
+        />
+      )}
 
       <OfflineIndicator />
     </main>
