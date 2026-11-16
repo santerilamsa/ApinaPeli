@@ -36,30 +36,42 @@ export interface SubmitResult {
 }
 
 interface Session {
-  app: FirebaseApp;
   db: Firestore;
   uid: string;
 }
 
+let appPromise: Promise<{ app: FirebaseApp; db: Firestore }> | null = null;
 let sessionPromise: Promise<Session> | null = null;
 
-function getSession(): Promise<Session> {
+/** Firebase app + Firestore, without signing in. Enough for reading (rules allow public reads). */
+function getDb(): Promise<{ app: FirebaseApp; db: Firestore }> {
   if (!leaderboardEnabled) {
     return Promise.reject(new Error('Leaderboard is not configured'));
   }
+  if (!appPromise) {
+    appPromise = Promise.all([import('firebase/app'), import('firebase/firestore')]).then(
+      ([{ initializeApp }, { getFirestore }]) => {
+        const app = initializeApp(config);
+        return { app, db: getFirestore(app) };
+      }
+    );
+  }
+  return appPromise;
+}
+
+/** Signed-in (anonymous) player; needed only for writing scores. */
+function getSession(): Promise<Session> {
   if (!sessionPromise) {
     sessionPromise = (async () => {
-      const [{ initializeApp }, { getAuth, signInAnonymously }, { getFirestore }] = await Promise.all([
-        import('firebase/app'),
+      const [{ app, db }, { getAuth, signInAnonymously }] = await Promise.all([
+        getDb(),
         import('firebase/auth'),
-        import('firebase/firestore'),
       ]);
-      const app = initializeApp(config);
       const auth = getAuth(app);
       // Restores the same anonymous player across visits (stored in IndexedDB).
       await auth.authStateReady();
       const user = auth.currentUser ?? (await signInAnonymously(auth)).user;
-      return { app, db: getFirestore(app), uid: user.uid };
+      return { db, uid: user.uid };
     })();
     // Let a failed attempt (e.g. offline) be retried later.
     sessionPromise.catch(() => {
@@ -115,7 +127,7 @@ export async function submitStageScore(
 }
 
 export async function fetchTopScores(stageIndex: number, max = 10): Promise<LeaderboardEntry[]> {
-  const { db } = await getSession();
+  const { db } = await getDb();
   const { collection, query, orderBy, limit, getDocs } = await import('firebase/firestore');
   const snap = await getDocs(
     query(collection(db, stagePath(stageIndex)), orderBy('score', 'desc'), limit(max))
