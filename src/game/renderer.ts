@@ -165,6 +165,8 @@ export interface RuntimeGorillaBoss {
   scaleX: number;
   scaleY: number;
   defeatAnimTimer: number;
+  /** After a stomp: head hits don't count (they just bounce the monkey off). */
+  stompGuard: number;
 }
 
 export interface RuntimeVine {

@@ -51,6 +51,13 @@ const MIN_VIEW_WORLD_H = 540;
 const MIN_VIEW_WORLD_W = 760;
 const MIN_ZOOM = 0.5;
 
+// Boss fight
+/** How long the boss flinches after a stomp before leaping away. */
+const BOSS_HURT_TIME = 0.35;
+/** After a stomp, head landings only bounce off for this long (no chain stomps). */
+const BOSS_STOMP_GUARD = 1.2;
+const BOSS_SPEEDUP_PER_HIT = 0.1;
+
 // Power-ups
 const MAGNET_DURATION = 10;
 const SPEED_DURATION = 8;
@@ -566,6 +573,7 @@ export class PlatformerEngine {
         scaleX: 1,
         scaleY: 1,
         defeatAnimTimer: 0,
+        stompGuard: 0,
       };
     } else {
       this.boss = null;
@@ -1045,6 +1053,7 @@ export class PlatformerEngine {
     }
 
     if (boss.hitFlashTimer > 0) boss.hitFlashTimer = Math.max(0, boss.hitFlashTimer - dt);
+    if (boss.stompGuard > 0) boss.stompGuard = Math.max(0, boss.stompGuard - dt);
     boss.scaleX += (1 - boss.scaleX) * Math.min(1, dt * 12);
     boss.scaleY += (1 - boss.scaleY) * Math.min(1, dt * 12);
 
@@ -1065,7 +1074,8 @@ export class PlatformerEngine {
     }
 
     const enraged = boss.hp <= Math.max(1, Math.floor(boss.maxHp * 0.4));
-    const spd = boss.speedScale;
+    // Gets 10% faster for every hit taken, so the fight builds up.
+    const spd = boss.speedScale * (1 + BOSS_SPEEDUP_PER_HIT * (boss.maxHp - boss.hp));
     boss.timer += dt;
 
     if (boss.state === 'idle') {
@@ -1240,7 +1250,8 @@ export class PlatformerEngine {
         boss.scaleX = 1.3;
         boss.scaleY = 0.74;
         boss.state = 'idle';
-        boss.timer = 0;
+        // After an escape leap the boss attacks almost at once.
+        boss.timer = boss.stompGuard > 0 ? 0.3 : 0;
         this.shakeIntensity = Math.max(this.shakeIntensity, 8.5);
         this.spawnBurst(boss.x + boss.w / 2, boss.floorY, 14, '#CBD5E1', 'circle', 220);
         soundFX.playBossSlam();
@@ -1252,22 +1263,42 @@ export class PlatformerEngine {
       } else {
         boss.vy = 0;
       }
-      if (boss.timer >= 0.65) {
-        boss.state = 'idle';
+      if (boss.timer >= BOSS_HURT_TIME && boss.y + boss.h >= boss.floorY) {
+        // Escape leap to the side of the arena away from the monkey
+        const awayDir = mcx < bcx ? 1 : -1;
+        const targetX = awayDir === 1 ? boss.arenaMaxX - boss.w / 2 - 20 : boss.arenaMinX + boss.w / 2 + 20;
+        boss.state = 'leap';
         boss.timer = 0;
+        boss.facing = (-awayDir) as 1 | -1; // keep facing the monkey
+        boss.vy = -700;
+        boss.vx = Math.max(-520, Math.min(520, (targetX - bcx) * 1.35));
+        boss.scaleX = 0.82;
+        boss.scaleY = 1.22;
+        // Attack right after landing
+        boss.attackCounter = 0;
+        soundFX.playBossRoar();
       }
     }
 
     // Check Monkey <-> Gorilla Boss collision
     if (rectsOverlap(m, boss)) {
       const fallingOntoHead = m.vy > 0 && m.y + m.h - m.vy * dt <= boss.y + 28;
-      if (fallingOntoHead && boss.state !== 'hurt') {
+      const awayFromBoss = mcx < bcx ? -1 : 1;
+      if (fallingOntoHead && (boss.stompGuard > 0 || boss.state === 'hurt')) {
+        // Guarded: bounce off without hurting either side, and away from the boss.
+        m.y = boss.y - m.h;
+        m.vy = -420;
+        m.vx = awayFromBoss * 300;
+      } else if (fallingOntoHead) {
         boss.hp -= 1;
+        boss.stompGuard = BOSS_STOMP_GUARD;
         boss.hitFlashTimer = 0.16;
         boss.scaleX = 1.32;
         boss.scaleY = 0.72;
         m.y = boss.y - m.h;
         m.vy = -645;
+        // Bounce off to the side so the monkey doesn't land straight back on its head.
+        m.vx = awayFromBoss * 320;
         m.jumpsRemaining = 1;
         m.scaleX = 1.24;
         m.scaleY = 0.78;
@@ -1297,7 +1328,7 @@ export class PlatformerEngine {
         }
         this.emitHud(true);
       } else if (boss.state !== 'hurt') {
-        this.damageMonkey(mcx < bcx ? -1 : 1, false);
+        this.damageMonkey(awayFromBoss, false);
       }
     }
   }
