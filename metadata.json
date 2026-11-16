@@ -1,0 +1,6 @@
+{
+  "name": "Canopy Dash",
+  "description": "A tactile 2D jungle monkey platformer across sunlit canopies, mossy ruins, and sunset cliffs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

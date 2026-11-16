@@ -1,0 +1,192 @@
+import { useState } from 'react';
+import { Volume2, VolumeX } from 'lucide-react';
+import { STAGES } from '../game/levels';
+import { PWAInstallButton } from './PWAInstallButton';
+
+interface TitleScreenProps {
+  bestScore: number;
+  selectedStage: number;
+  onSelectStage: (idx: number) => void;
+  onStart: (stageIdx: number) => void;
+  muted: boolean;
+  onToggleMute: () => void;
+}
+
+export function TitleScreen({
+  bestScore,
+  selectedStage,
+  onSelectStage,
+  onStart,
+  muted,
+  onToggleMute,
+}: TitleScreenProps) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  return (
+    <div className="relative h-screen w-screen overflow-hidden bg-[#0B1D13] text-[#F7F9F2]">
+      {/* Illustrated Key Art Backdrop with CSS Fallback */}
+      {!imgFailed ? (
+        <img
+          src="/src/assets/images/canopy_dash_title_art_1794831073003.jpg"
+          alt="Monkey leaping through sunlit jungle canopy toward a golden banana"
+          referrerPolicy="no-referrer"
+          onError={() => setImgFailed(true)}
+          className="absolute inset-0 h-full w-full object-cover object-center"
+        />
+      ) : (
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at 74% 38%, rgba(250, 204, 21, 0.28), transparent 46%), linear-gradient(135deg, #0B1D13 0%, #1B4332 58%, #2D6A4F 100%)',
+          }}
+        />
+      )}
+
+      {/* Measured Scrim over Left Negative Space for Guaranteed 4.5:1 Contrast */}
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background:
+            'linear-gradient(90deg, rgba(8, 22, 14, 0.92) 0%, rgba(11, 29, 19, 0.78) 38%, rgba(11, 29, 19, 0.22) 68%, rgba(11, 29, 19, 0.08) 100%)',
+        }}
+      />
+      <div
+        className="absolute inset-x-0 bottom-0 h-32 pointer-events-none"
+        style={{
+          background: 'linear-gradient(to top, rgba(8, 22, 14, 0.88), transparent)',
+        }}
+      />
+
+      {/* Top-Right Install & Sound Controls */}
+      <div className="absolute top-5 right-6 z-20 flex items-center gap-3">
+        <PWAInstallButton />
+        <button
+          type="button"
+          onClick={onToggleMute}
+          aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+          className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#F7F9F2]/20 bg-[#0B1D13]/80 text-[#F7F9F2] transition-colors duration-150 hover:bg-[#193B27] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]"
+        >
+          {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+        </button>
+      </div>
+
+      {/* Left-Aligned Hero Lockup Over Calm Negative Space */}
+      <div className="relative z-10 flex h-full flex-col justify-between px-6 py-8 sm:px-12 sm:py-12 lg:px-16">
+        <div className="my-auto max-w-lg">
+          {/* Bespoke Inline SVG Title Lockup */}
+          <div className="mb-4">
+            <svg
+              viewBox="0 0 420 156"
+              className="w-full max-w-[390px] h-auto overflow-visible"
+              role="img"
+              aria-label="Canopy Dash"
+            >
+              {/* Stylized Monkey Tail & Golden Banana Leaf Crest */}
+              <path
+                d="M16 32 C 8 10, 42 4, 46 22 C 49 36, 28 38, 32 24"
+                fill="none"
+                stroke="#FACC15"
+                strokeWidth="5"
+                strokeLinecap="round"
+              />
+              <path
+                d="M54 26 C 68 10, 92 12, 102 22 C 86 30, 68 32, 54 26 Z"
+                fill="#4ADE80"
+              />
+              <text
+                x="12"
+                y="88"
+                fill="#F7F9F2"
+                fontFamily="'Bricolage Grotesque', system-ui, sans-serif"
+                fontWeight="800"
+                fontSize="58"
+                letterSpacing="-1.5"
+              >
+                Canopy
+              </text>
+              <text
+                x="14"
+                y="144"
+                fill="#FACC15"
+                fontFamily="'Bricolage Grotesque', system-ui, sans-serif"
+                fontWeight="800"
+                fontSize="58"
+                letterSpacing="-1.5"
+              >
+                Dash
+              </text>
+            </svg>
+          </div>
+
+          <p className="mb-5 max-w-md text-base leading-relaxed text-[#D8E6D9]">
+            Swing from jungle vines, ride rising wind updrafts, leap over rolling coconuts, and challenge each stage's gorilla guardian.
+          </p>
+
+          {/* Clean Stage Selector Segmented Buttons */}
+          <div className="mb-5">
+            <div
+              className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-[#F7F9F2]/15 bg-[#0B1D13]/75 p-1"
+              role="group"
+              aria-label="Select starting stage"
+            >
+              {STAGES.map((st, idx) => {
+                const active = selectedStage === idx;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => onSelectStage(idx)}
+                    className={`min-h-[40px] rounded-lg px-3 py-1.5 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15] ${
+                      active
+                        ? 'bg-[#FACC15] text-[#0B1D13]'
+                        : 'text-[#D8E6D9] hover:bg-[#193B27] hover:text-[#F7F9F2]'
+                    }`}
+                  >
+                    {idx + 1}. {st.name}
+                  </button>
+                );
+              })}
+            </div>
+
+            {STAGES[selectedStage] && (
+              <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs font-medium text-[#C7DACB]">
+                <span className="font-semibold text-[#FACC15]">
+                  {STAGES[selectedStage].difficulty ?? 'Normal'}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{STAGES[selectedStage].subtitle}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Primary Start CTA */}
+          <div className="flex flex-wrap items-center gap-5">
+            <button
+              type="button"
+              onClick={() => onStart(selectedStage)}
+              className="min-h-[48px] rounded-xl bg-[#FACC15] px-8 py-3 font-display text-lg font-bold text-[#0B1D13] shadow-lg transition-transform duration-150 hover:-translate-y-0.5 hover:bg-[#FDE047] active:translate-y-0 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F7F9F2]"
+            >
+              Start Game
+            </button>
+
+            {bestScore > 0 && (
+              <div className="flex items-center gap-2.5 text-sm font-medium text-[#D8E6D9]">
+                <span>Best Score</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono-tabular font-bold text-[#FACC15]">
+                  {bestScore.toLocaleString()}
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Single Flat Control-Hint Line */}
+        <p className="text-sm font-medium tracking-wide text-[#B7CEBC]">
+          WASD / Arrows Move · Space Jump (×2 Air Spin) · Esc Pause
+        </p>
+      </div>
+    </div>
+  );
+}

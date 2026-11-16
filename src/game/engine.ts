@@ -1,0 +1,1567 @@
+import { soundFX } from './audio';
+import { STAGES } from './levels';
+import {
+  FloatingText,
+  MonkeyActor,
+  Particle,
+  renderGameWorld,
+  RuntimeBanana,
+  RuntimeBeetle,
+  RuntimeBossBanana,
+  RuntimeCheckpoint,
+  RuntimeCoconut,
+  RuntimeCrumblePlatform,
+  RuntimeGorillaBoss,
+  RuntimeMovingPlatform,
+  RuntimeMushroom,
+  RuntimeToucan,
+  RuntimeUpdraft,
+  RuntimeVine,
+} from './renderer';
+import { GameState, HudSnapshot, StageDefinition, StageSummary } from './types';
+
+const GRAVITY = 1950;
+const MAX_FALL_SPEED = 980;
+const MOVE_ACCEL_GROUND = 2450;
+const MOVE_ACCEL_AIR = 1750;
+const GROUND_FRICTION = 2300;
+const MAX_RUN_SPEED = 335;
+const JUMP_VELOCITY = -695;
+const DOUBLE_JUMP_VELOCITY = -615;
+const STOMP_BOUNCE_VELOCITY = -560;
+const COYOTE_TIME = 0.115;
+const JUMP_BUFFER_TIME = 0.125;
+const MAX_HEARTS = 3;
+const PARTICLE_POOL_SIZE = 140;
+
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface EngineCallbacks {
+  onStateChange: (state: GameState) => void;
+  onHudUpdate: (hud: HudSnapshot) => void;
+  onStageClear: (summary: StageSummary) => void;
+  onVictory: (summary: StageSummary) => void;
+  onGameOver: (summary: StageSummary) => void;
+}
+
+export class PlatformerEngine {
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private callbacks: EngineCallbacks;
+
+  private rafId: number | null = null;
+  private lastTimestamp = 0;
+
+  private gameState: GameState = 'TITLE_MENU';
+  private stageIndex = 0;
+  private stage: StageDefinition = STAGES[0];
+
+  private score = 0;
+  private bestScore = 0;
+  private hearts = MAX_HEARTS;
+  private bananasCollected = 0;
+  private checkpointReached = false;
+  private goalCleared = false;
+  private elapsedSeconds = 0;
+
+  private worldTime = 0;
+  private hitstopTimer = 0;
+  private shakeIntensity = 0;
+  private cameraX = 0;
+  private cameraY = 0;
+
+  // Input state: separated held vs edge-triggered actions
+  private heldLeft = false;
+  private heldRight = false;
+  private heldJump = false;
+
+  private monkey: MonkeyActor;
+  private movingPlatforms: RuntimeMovingPlatform[] = [];
+  private crumblePlatforms: RuntimeCrumblePlatform[] = [];
+  private mushrooms: RuntimeMushroom[] = [];
+  private beetles: RuntimeBeetle[] = [];
+  private toucans: RuntimeToucan[] = [];
+  private bananas: RuntimeBanana[] = [];
+  private vines: RuntimeVine[] = [];
+  private updrafts: RuntimeUpdraft[] = [];
+  private coconuts: RuntimeCoconut[] = [];
+  private checkpoints: RuntimeCheckpoint[] = [];
+  private activeRespawn: { x: number; y: number } = { x: 0, y: 0 };
+  private attachedVine: RuntimeVine | null = null;
+  private vineCooldown = 0;
+  private boss: RuntimeGorillaBoss | null = null;
+  private bossBananas: RuntimeBossBanana[] = [];
+  private particles: Particle[] = [];
+  private floatingTexts: FloatingText[] = [];
+
+  private lastHudHash = '';
+
+  constructor(canvas: HTMLCanvasElement, callbacks: EngineCallbacks, bestScore = 0) {
+    this.canvas = canvas;
+    const context = canvas.getContext('2d');
+    if (!context) {
+      throw new Error('Could not initialize 2D canvas context');
+    }
+    this.ctx = context;
+    this.callbacks = callbacks;
+    this.bestScore = bestScore;
+
+    for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+      this.particles.push({
+        active: false,
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        life: 0,
+        maxLife: 1,
+        size: 3,
+        color: '#FDE047',
+        gravity: 300,
+        shape: 'circle',
+        rotation: 0,
+        vRot: 0,
+      });
+    }
+
+    this.monkey = this.createMonkey(STAGES[0].spawn.x, STAGES[0].spawn.y);
+    this.loadStage(0, false);
+
+    window.addEventListener('blur', this.handleWindowBlur);
+    window.addEventListener('resize', this.handleResize);
+    this.handleResize();
+  }
+
+  public destroy(): void {
+    this.stopLoop();
+    window.removeEventListener('blur', this.handleWindowBlur);
+    window.removeEventListener('resize', this.handleResize);
+  }
+
+  private handleResize = (): void => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    this.canvas.width = Math.floor(width * dpr);
+    this.canvas.height = Math.floor(height * dpr);
+    this.canvas.style.width = `${width}px`;
+    this.canvas.style.height = `${height}px`;
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  };
+
+  private handleWindowBlur = (): void => {
+    this.clearInputs();
+    if (this.gameState === 'PLAYING') {
+      this.setGameState('PAUSED');
+    }
+  };
+
+  public clearInputs(): void {
+    this.heldLeft = false;
+    this.heldRight = false;
+    this.heldJump = false;
+  }
+
+  public setTouchInput(control: 'left' | 'right' | 'jump', pressed: boolean): void {
+    soundFX.unlock();
+    if (control === 'left') this.heldLeft = pressed;
+    if (control === 'right') this.heldRight = pressed;
+    if (control === 'jump') {
+      if (pressed && !this.heldJump) {
+        this.triggerJumpPress();
+      } else if (!pressed) {
+        this.triggerJumpRelease();
+      }
+      this.heldJump = pressed;
+    }
+  }
+
+  public handleKeyDown(code: string): void {
+    if (code === 'ArrowLeft' || code === 'KeyA') {
+      this.heldLeft = true;
+    } else if (code === 'ArrowRight' || code === 'KeyD') {
+      this.heldRight = true;
+    } else if (code === 'Space' || code === 'ArrowUp' || code === 'KeyW') {
+      if (!this.heldJump) {
+        this.triggerJumpPress();
+      }
+      this.heldJump = true;
+    }
+  }
+
+  public handleKeyUp(code: string): void {
+    if (code === 'ArrowLeft' || code === 'KeyA') {
+      this.heldLeft = false;
+    } else if (code === 'ArrowRight' || code === 'KeyD') {
+      this.heldRight = false;
+    } else if (code === 'Space' || code === 'ArrowUp' || code === 'KeyW') {
+      this.heldJump = false;
+      this.triggerJumpRelease();
+    }
+  }
+
+  private triggerJumpPress(): void {
+    if (this.gameState !== 'PLAYING') return;
+    this.monkey.jumpBufferTimer = JUMP_BUFFER_TIME;
+  }
+
+  private triggerJumpRelease(): void {
+    if (this.gameState !== 'PLAYING') return;
+    // Variable jump height: release early to shorten jump arc
+    if (this.monkey.vy < -240) {
+      this.monkey.vy *= 0.56;
+    }
+  }
+
+  public startNewGame(startStageIndex = 0): void {
+    soundFX.unlock();
+    this.score = 0;
+    this.hearts = MAX_HEARTS;
+    this.loadStage(startStageIndex, true);
+    this.setGameState('PLAYING');
+    this.startLoop();
+  }
+
+  public restartCurrentStage(): void {
+    soundFX.unlock();
+    this.hearts = MAX_HEARTS;
+    this.loadStage(this.stageIndex, true);
+    this.setGameState('PLAYING');
+    this.startLoop();
+  }
+
+  public advanceNextStage(): void {
+    soundFX.unlock();
+    if (this.stageIndex + 1 < STAGES.length) {
+      this.hearts = Math.min(MAX_HEARTS, this.hearts + 1);
+      this.loadStage(this.stageIndex + 1, true);
+      this.setGameState('PLAYING');
+      this.startLoop();
+    } else {
+      this.startNewGame(0);
+    }
+  }
+
+  public pause(): void {
+    if (this.gameState === 'PLAYING') {
+      this.clearInputs();
+      this.setGameState('PAUSED');
+    }
+  }
+
+  public resume(): void {
+    if (this.gameState === 'PAUSED') {
+      soundFX.unlock();
+      this.lastTimestamp = performance.now();
+      this.setGameState('PLAYING');
+    }
+  }
+
+  public returnToTitle(): void {
+    this.clearInputs();
+    this.loadStage(0, false);
+    this.setGameState('TITLE_MENU');
+  }
+
+  private setGameState(next: GameState): void {
+    this.gameState = next;
+    this.callbacks.onStateChange(next);
+    this.emitHud(true);
+  }
+
+  private createMonkey(x: number, y: number): MonkeyActor {
+    return {
+      x,
+      y,
+      w: 28,
+      h: 44,
+      vx: 0,
+      vy: 0,
+      facing: 1,
+      grounded: false,
+      coyoteTimer: 0,
+      jumpBufferTimer: 0,
+      jumpsRemaining: 2,
+      doubleSpinTimer: 0,
+      scaleX: 1,
+      scaleY: 1,
+      runCycle: 0,
+      invulnTimer: 0,
+      hitFlashTimer: 0,
+      blinkTimer: 2.2,
+    };
+  }
+
+  private loadStage(idx: number, resetScoreOnFreshRun: boolean): void {
+    this.stageIndex = idx;
+    this.stage = STAGES[idx];
+    this.bananasCollected = 0;
+    this.checkpointReached = false;
+    this.goalCleared = false;
+    this.elapsedSeconds = 0;
+    this.hitstopTimer = 0;
+    this.shakeIntensity = 0;
+
+    if (!resetScoreOnFreshRun) {
+      this.score = 0;
+      this.hearts = MAX_HEARTS;
+    }
+
+    this.monkey = this.createMonkey(this.stage.spawn.x, this.stage.spawn.y);
+
+    this.movingPlatforms = this.stage.movingPlatforms.map((mp) => ({
+      baseX: mp.x,
+      baseY: mp.y,
+      x: mp.x,
+      y: mp.y,
+      prevX: mp.x,
+      prevY: mp.y,
+      w: mp.w,
+      h: mp.h,
+      dx: mp.dx,
+      dy: mp.dy,
+      speed: mp.speed,
+      phase: mp.phase ?? 0,
+    }));
+
+    this.crumblePlatforms = this.stage.crumblePlatforms.map((cp) => ({
+      x: cp.x,
+      y: cp.y,
+      w: cp.w,
+      h: cp.h,
+      state: 'solid',
+      timer: 0,
+    }));
+
+    this.mushrooms = this.stage.mushrooms.map((m) => ({
+      x: m.x,
+      y: m.y,
+      w: m.w,
+      h: m.h,
+      power: m.power ?? 940,
+      bounceAnim: 0,
+    }));
+
+    this.beetles = this.stage.beetles.map((b) => ({
+      x: b.x,
+      y: b.y - 22,
+      w: 32,
+      h: 22,
+      minX: b.minX,
+      maxX: b.maxX,
+      speed: b.speed,
+      dir: 1,
+      alive: true,
+      squashTimer: 0,
+      animPhase: Math.random() * Math.PI * 2,
+    }));
+
+    this.toucans = this.stage.toucans.map((t) => ({
+      homeX: t.x,
+      homeY: t.y,
+      x: t.x,
+      y: t.y,
+      w: 38,
+      h: 26,
+      swoopDistance: t.swoopDistance,
+      direction: t.direction,
+      state: 'perch',
+      timer: t.cycleOffset ?? 0,
+      alive: true,
+      wingPhase: Math.random() * Math.PI * 2,
+    }));
+
+    this.bananas = this.stage.bananas.map((b, i) => ({
+      x: b.x,
+      y: b.y,
+      bunch: Boolean(b.bunch),
+      collected: false,
+      bobOffset: i * 0.45,
+    }));
+
+    this.vines = (this.stage.vines ?? []).map((v, i) => ({
+      anchorX: v.x,
+      anchorY: v.y,
+      length: v.length,
+      angle: Math.sin(i) * 0.15,
+      angVel: 0,
+    }));
+
+    this.updrafts = (this.stage.updrafts ?? []).map((u) => ({
+      x: u.x,
+      y: u.y,
+      w: u.w,
+      h: u.h,
+      liftSpeed: u.liftSpeed ?? 430,
+    }));
+
+    this.coconuts = (this.stage.coconuts ?? []).map((c) => ({
+      x: c.x,
+      y: c.y - 34,
+      w: 34,
+      h: 34,
+      minX: c.minX,
+      maxX: c.maxX,
+      speed: c.speed,
+      dir: 1,
+      rotation: 0,
+    }));
+
+    const cpList = this.stage.checkpoints && this.stage.checkpoints.length > 0
+      ? this.stage.checkpoints
+      : [this.stage.checkpoint];
+    this.checkpoints = cpList.map((cp) => ({
+      x: cp.x,
+      y: cp.y,
+      reached: false,
+    }));
+    this.activeRespawn = { ...this.stage.spawn };
+    this.attachedVine = null;
+    this.vineCooldown = 0;
+
+    this.bossBananas = [];
+    if (this.stage.boss) {
+      const b = this.stage.boss;
+      this.boss = {
+        name: b.name,
+        variant: b.variant ?? 'silverback',
+        speedScale: b.speedScale ?? 1,
+        x: b.x,
+        y: b.y - 74,
+        w: 68,
+        h: 74,
+        vx: 0,
+        vy: 0,
+        floorY: b.y,
+        arenaMinX: b.arenaMinX,
+        arenaMaxX: b.arenaMaxX,
+        triggerX: b.triggerX,
+        engaged: false,
+        hp: b.hp,
+        maxHp: b.hp,
+        alive: true,
+        facing: -1,
+        state: 'idle',
+        timer: 0,
+        attackCounter: 0,
+        shotsFired: 0,
+        hitFlashTimer: 0,
+        scaleX: 1,
+        scaleY: 1,
+        defeatAnimTimer: 0,
+      };
+    } else {
+      this.boss = null;
+    }
+
+    for (const p of this.particles) p.active = false;
+    this.floatingTexts = [];
+
+    this.snapCamera();
+    this.emitHud(true);
+  }
+
+  private snapCamera(): void {
+    const viewW = window.innerWidth;
+    const viewH = window.innerHeight;
+    const targetX = this.monkey.x + this.monkey.w / 2 - viewW * 0.36;
+    const targetY = this.monkey.y + this.monkey.h / 2 - viewH * 0.56;
+    this.cameraX = Math.max(0, Math.min(this.stage.width - viewW, targetX));
+    this.cameraY = Math.max(0, Math.min(this.stage.height - viewH, targetY));
+  }
+
+  public startLoop(): void {
+    if (this.rafId !== null) return;
+    this.lastTimestamp = performance.now();
+    const tick = (now: number) => {
+      const rawDt = (now - this.lastTimestamp) / 1000;
+      this.lastTimestamp = now;
+      const dt = Math.min(Math.max(rawDt, 0), 0.05);
+
+      this.update(dt);
+      this.render();
+
+      this.rafId = requestAnimationFrame(tick);
+    };
+    this.rafId = requestAnimationFrame(tick);
+  }
+
+  public stopLoop(): void {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+  }
+
+  private update(dt: number): void {
+    this.worldTime += dt;
+
+    // Decay screen shake even during brief hitstop
+    if (this.shakeIntensity > 0) {
+      this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 38);
+    }
+
+    if (this.gameState !== 'PLAYING') {
+      // Gentle idle animation on background if paused/clear
+      this.updateParticles(dt * 0.4);
+      return;
+    }
+
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer -= dt;
+      return;
+    }
+
+    this.elapsedSeconds += dt;
+
+    // 1. Update moving platforms
+    for (const mp of this.movingPlatforms) {
+      mp.prevX = mp.x;
+      mp.prevY = mp.y;
+      const t = (Math.sin(this.worldTime * mp.speed + mp.phase) + 1) * 0.5;
+      mp.x = mp.baseX + mp.dx * t;
+      mp.y = mp.baseY + mp.dy * t;
+    }
+
+    // 2. Update crumbling platforms
+    for (const cp of this.crumblePlatforms) {
+      if (cp.state === 'shaking') {
+        cp.timer -= dt;
+        if (cp.timer <= 0) {
+          cp.state = 'fallen';
+          cp.timer = 2.6;
+          this.spawnBurst(cp.x + cp.w / 2, cp.y + cp.h / 2, 10, '#A8A29E', 'circle', 280);
+          soundFX.playCrumble();
+        }
+      } else if (cp.state === 'fallen') {
+        cp.timer -= dt;
+        if (cp.timer <= 0) {
+          cp.state = 'solid';
+        }
+      }
+    }
+
+    // 3. Update mushroom bounce animation
+    for (const m of this.mushrooms) {
+      if (m.bounceAnim > 0) {
+        m.bounceAnim = Math.max(0, m.bounceAnim - dt * 3.8);
+      }
+    }
+
+    // 4. Update Vines, Monkey physics & Updrafts
+    this.updateVines(dt);
+    this.updateMonkey(dt);
+    this.updateUpdrafts(dt);
+
+    // 5. Update Enemies, Coconuts & Boss
+    this.updateBeetles(dt);
+    this.updateToucans(dt);
+    this.updateCoconuts(dt);
+    this.updateGorillaBoss(dt);
+    this.updateBossBananas(dt);
+
+    // 6. Check Collectibles, Checkpoint, Goal
+    this.checkCollectiblesAndObjectives();
+
+    // 7. Update Particles & Floating Texts
+    this.updateParticles(dt);
+    this.updateFloatingTexts(dt);
+
+    // 8. Smooth Camera follow with velocity look-ahead
+    const viewW = window.innerWidth;
+    const viewH = window.innerHeight;
+    const lookAhead = this.monkey.facing * 68;
+    const targetCamX = Math.max(
+      0,
+      Math.min(this.stage.width - viewW, this.monkey.x + this.monkey.w / 2 + lookAhead - viewW * 0.38)
+    );
+    const targetCamY = Math.max(
+      0,
+      Math.min(this.stage.height - viewH, this.monkey.y + this.monkey.h / 2 - viewH * 0.54)
+    );
+    const camLerp = 1 - Math.exp(-8.5 * dt);
+    this.cameraX += (targetCamX - this.cameraX) * camLerp;
+    this.cameraY += (targetCamY - this.cameraY) * camLerp;
+
+    this.emitHud(false);
+  }
+
+  private updateMonkey(dt: number): void {
+    const m = this.monkey;
+    const wasGrounded = m.grounded;
+
+    if (m.invulnTimer > 0) m.invulnTimer = Math.max(0, m.invulnTimer - dt);
+    if (m.hitFlashTimer > 0) m.hitFlashTimer = Math.max(0, m.hitFlashTimer - dt);
+    if (m.doubleSpinTimer > 0) m.doubleSpinTimer = Math.max(0, m.doubleSpinTimer - dt);
+
+    m.blinkTimer -= dt;
+    if (m.blinkTimer <= 0) {
+      m.blinkTimer = 2.6 + Math.random() * 2.2;
+    }
+
+    // Squash & stretch elastic recovery
+    m.scaleX += (1 - m.scaleX) * Math.min(1, dt * 14);
+    m.scaleY += (1 - m.scaleY) * Math.min(1, dt * 14);
+
+    if (this.vineCooldown > 0) {
+      this.vineCooldown = Math.max(0, this.vineCooldown - dt);
+    }
+
+    // If swinging on a vine, handle vine swing & jump-launch
+    if (this.attachedVine) {
+      const v = this.attachedVine;
+      const moveDir = (this.heldRight ? 1 : 0) - (this.heldLeft ? 1 : 0);
+      if (moveDir !== 0) {
+        m.facing = moveDir as 1 | -1;
+        v.angVel += moveDir * 3.8 * dt;
+      }
+      v.angle = Math.max(-0.92, Math.min(0.92, v.angle));
+      const tipX = v.anchorX + Math.sin(v.angle) * v.length;
+      const tipY = v.anchorY + Math.cos(v.angle) * v.length;
+      m.x = tipX - m.w / 2;
+      m.y = tipY - m.h * 0.45;
+      m.vx = v.angVel * v.length;
+      m.vy = 0;
+      m.grounded = false;
+      m.jumpsRemaining = 1;
+
+      if (m.jumpBufferTimer > 0) {
+        m.jumpBufferTimer = 0;
+        this.attachedVine = null;
+        this.vineCooldown = 0.36;
+        m.vy = -650;
+        m.vx = Math.max(-390, Math.min(390, v.angVel * v.length * 0.95 + moveDir * 145));
+        m.scaleX = 0.8;
+        m.scaleY = 1.24;
+        this.spawnBurst(tipX, tipY, 8, '#BEF264', 'leaf', 140);
+        soundFX.playJump(false);
+      }
+      return;
+    }
+
+    // Horizontal acceleration
+    const moveDir = (this.heldRight ? 1 : 0) - (this.heldLeft ? 1 : 0);
+    const accel = m.grounded ? MOVE_ACCEL_GROUND : MOVE_ACCEL_AIR;
+
+    if (moveDir !== 0) {
+      m.facing = moveDir as 1 | -1;
+      m.vx += moveDir * accel * dt;
+      if (Math.abs(m.vx) > MAX_RUN_SPEED) {
+        m.vx = Math.sign(m.vx) * MAX_RUN_SPEED;
+      }
+    } else {
+      const friction = m.grounded ? GROUND_FRICTION : GROUND_FRICTION * 0.45;
+      if (Math.abs(m.vx) <= friction * dt) {
+        m.vx = 0;
+      } else {
+        m.vx -= Math.sign(m.vx) * friction * dt;
+      }
+    }
+
+    if (m.grounded && Math.abs(m.vx) > 25) {
+      m.runCycle += dt * (Math.abs(m.vx) / 28);
+    }
+
+    // Coyote & Jump Buffer timers
+    if (m.grounded) {
+      m.coyoteTimer = COYOTE_TIME;
+      m.jumpsRemaining = 2;
+    } else {
+      m.coyoteTimer = Math.max(0, m.coyoteTimer - dt);
+    }
+
+    if (m.jumpBufferTimer > 0) {
+      m.jumpBufferTimer = Math.max(0, m.jumpBufferTimer - dt);
+    }
+
+    // Execute buffered jump (ground/coyote OR air double-jump)
+    if (m.jumpBufferTimer > 0) {
+      if (m.coyoteTimer > 0) {
+        m.vy = JUMP_VELOCITY;
+        m.grounded = false;
+        m.coyoteTimer = 0;
+        m.jumpBufferTimer = 0;
+        m.jumpsRemaining = 1;
+        m.scaleX = 0.78;
+        m.scaleY = 1.26;
+        this.spawnBurst(m.x + m.w / 2, m.y + m.h, 6, '#DCFCE7', 'circle', 120);
+        soundFX.playJump(false);
+      } else if (m.jumpsRemaining > 0) {
+        m.vy = DOUBLE_JUMP_VELOCITY;
+        m.jumpsRemaining = 0;
+        m.jumpBufferTimer = 0;
+        m.doubleSpinTimer = 0.28;
+        m.scaleX = 0.82;
+        m.scaleY = 1.22;
+        this.spawnBurst(m.x + m.w / 2, m.y + m.h * 0.7, 9, '#FEF08A', 'leaf', 140);
+        soundFX.playJump(true);
+      }
+    }
+
+    // Gravity
+    m.vy = Math.min(MAX_FALL_SPEED, m.vy + GRAVITY * dt);
+
+    // Carry player along moving platform if standing on one
+    let standingMoving: RuntimeMovingPlatform | null = null;
+    if (wasGrounded) {
+      for (const mp of this.movingPlatforms) {
+        if (
+          m.x + m.w > mp.prevX + 2 &&
+          m.x < mp.prevX + mp.w - 2 &&
+          Math.abs(m.y + m.h - mp.prevY) <= 4
+        ) {
+          standingMoving = mp;
+          break;
+        }
+      }
+      if (standingMoving) {
+        m.x += standingMoving.x - standingMoving.prevX;
+        m.y += standingMoving.y - standingMoving.prevY;
+      }
+    }
+
+    // Gather solid colliders
+    const solids: { rect: Rect; crumble?: RuntimeCrumblePlatform }[] = [];
+    for (const p of this.stage.platforms) {
+      solids.push({ rect: p });
+    }
+    for (const mp of this.movingPlatforms) {
+      solids.push({ rect: mp });
+    }
+    for (const cp of this.crumblePlatforms) {
+      if (cp.state !== 'fallen') {
+        solids.push({ rect: cp, crumble: cp });
+      }
+    }
+
+    // Move X & resolve
+    m.x += m.vx * dt;
+    m.x = Math.max(0, Math.min(this.stage.width - m.w, m.x));
+
+    for (const s of solids) {
+      if (rectsOverlap(m, s.rect)) {
+        if (m.vx > 0) {
+          m.x = s.rect.x - m.w;
+          m.vx = 0;
+        } else if (m.vx < 0) {
+          m.x = s.rect.x + s.rect.w;
+          m.vx = 0;
+        }
+      }
+    }
+
+    // Move Y & resolve
+    const prevBottom = m.y + m.h;
+    m.y += m.vy * dt;
+    m.grounded = false;
+
+    for (const s of solids) {
+      if (rectsOverlap(m, s.rect)) {
+        if (m.vy >= 0 && prevBottom <= s.rect.y + 18) {
+          m.y = s.rect.y - m.h;
+          if (!wasGrounded && m.vy > 220) {
+            m.scaleX = 1.26;
+            m.scaleY = 0.76;
+            this.spawnBurst(m.x + m.w / 2, m.y + m.h, 5, '#E7E5E4', 'circle', 80);
+            soundFX.playLand();
+          }
+          m.vy = 0;
+          m.grounded = true;
+          if (s.crumble && s.crumble.state === 'solid') {
+            s.crumble.state = 'shaking';
+            s.crumble.timer = 0.48;
+          }
+        } else if (m.vy < 0 && m.y >= s.rect.y + s.rect.h - 18) {
+          m.y = s.rect.y + s.rect.h;
+          m.vy = 0;
+        }
+      }
+    }
+
+    // Bouncy Mushrooms
+    for (const mush of this.mushrooms) {
+      if (m.vy > 0 && rectsOverlap(m, mush)) {
+        m.y = mush.y - m.h;
+        m.vy = -mush.power;
+        m.grounded = false;
+        m.jumpsRemaining = 1;
+        m.scaleX = 0.74;
+        m.scaleY = 1.32;
+        mush.bounceAnim = 1;
+        this.shakeIntensity = Math.max(this.shakeIntensity, 4);
+        this.spawnBurst(mush.x + mush.w / 2, mush.y, 12, '#FDA4AF', 'circle', 220);
+        soundFX.playBounce();
+      }
+    }
+
+    // Thorn hazards
+    for (const thorn of this.stage.thorns) {
+      const inset: Rect = {
+        x: thorn.x + 6,
+        y: thorn.y + 4,
+        w: thorn.w - 12,
+        h: thorn.h - 4,
+      };
+      if (rectsOverlap(m, inset)) {
+        this.damageMonkey(m.x < thorn.x + thorn.w / 2 ? -1 : 1, false);
+        break;
+      }
+    }
+
+    // Pit fall check
+    if (m.y > this.stage.height + 90) {
+      this.damageMonkey(0, true);
+    }
+  }
+
+  private updateBeetles(dt: number): void {
+    const m = this.monkey;
+    for (const b of this.beetles) {
+      if (!b.alive) {
+        if (b.squashTimer > 0) b.squashTimer -= dt;
+        continue;
+      }
+
+      b.x += b.dir * b.speed * dt;
+      b.animPhase += dt * 16;
+
+      if (b.x <= b.minX) {
+        b.x = b.minX;
+        b.dir = 1;
+      } else if (b.x + b.w >= b.maxX) {
+        b.x = b.maxX - b.w;
+        b.dir = -1;
+      }
+
+      if (rectsOverlap(m, b)) {
+        const fallingOntoTop = m.vy > 0 && m.y + m.h - m.vy * dt <= b.y + 14;
+        if (fallingOntoTop) {
+          b.alive = false;
+          b.squashTimer = 0.45;
+          m.vy = STOMP_BOUNCE_VELOCITY;
+          m.jumpsRemaining = 1;
+          m.scaleX = 1.24;
+          m.scaleY = 0.78;
+          this.hitstopTimer = 0.045;
+          this.shakeIntensity = 6.5;
+          this.addScore(150, b.x + b.w / 2, b.y - 10, '#FDE047');
+          this.spawnBurst(b.x + b.w / 2, b.y + b.h / 2, 14, '#FCA5A5', 'star', 240);
+          soundFX.playStomp();
+        } else {
+          this.damageMonkey(m.x < b.x ? -1 : 1, false);
+        }
+      }
+    }
+  }
+
+  private updateToucans(dt: number): void {
+    const m = this.monkey;
+    for (const t of this.toucans) {
+      if (!t.alive) continue;
+      t.wingPhase += dt * (t.state === 'swoop' ? 24 : 11);
+      t.timer += dt;
+
+      if (t.state === 'perch') {
+        t.y = t.homeY + Math.sin(this.worldTime * 3 + t.homeX) * 6;
+        if (t.timer >= 1.55) {
+          t.state = 'windup';
+          t.timer = 0;
+        }
+      } else if (t.state === 'windup') {
+        t.y = t.homeY + Math.sin(this.worldTime * 22) * 2;
+        if (t.timer >= 0.62) {
+          t.state = 'swoop';
+          t.timer = 0;
+        }
+      } else if (t.state === 'swoop') {
+        const progress = Math.min(1, t.timer / 0.95);
+        const eased = 1 - Math.pow(1 - progress, 2);
+        t.x = t.homeX + t.direction * t.swoopDistance * eased;
+        t.y = t.homeY + Math.sin(progress * Math.PI) * 26;
+        if (progress >= 1) {
+          t.state = 'return';
+          t.timer = 0;
+        }
+      } else if (t.state === 'return') {
+        const progress = Math.min(1, t.timer / 1.15);
+        t.x = t.homeX + t.direction * t.swoopDistance * (1 - progress);
+        t.y = t.homeY - Math.sin(progress * Math.PI) * 28;
+        if (progress >= 1) {
+          t.x = t.homeX;
+          t.y = t.homeY;
+          t.state = 'perch';
+          t.timer = 0;
+        }
+      }
+
+      if (rectsOverlap(m, t)) {
+        const fallingOntoTop = m.vy > 0 && m.y + m.h - m.vy * dt <= t.y + 15;
+        if (fallingOntoTop) {
+          t.alive = false;
+          m.vy = STOMP_BOUNCE_VELOCITY;
+          m.jumpsRemaining = 1;
+          m.scaleX = 1.25;
+          m.scaleY = 0.78;
+          this.hitstopTimer = 0.05;
+          this.shakeIntensity = 7;
+          this.addScore(200, t.x + t.w / 2, t.y, '#FDE047');
+          this.spawnBurst(t.x + t.w / 2, t.y + t.h / 2, 16, '#FDBA74', 'star', 260);
+          soundFX.playStomp();
+        } else {
+          this.damageMonkey(m.x < t.x ? -1 : 1, false);
+        }
+      }
+    }
+  }
+
+  private updateGorillaBoss(dt: number): void {
+    const boss = this.boss;
+    if (!boss) return;
+
+    if (!boss.alive) {
+      if (boss.defeatAnimTimer > 0) {
+        boss.defeatAnimTimer = Math.max(0, boss.defeatAnimTimer - dt);
+      }
+      return;
+    }
+
+    if (boss.hitFlashTimer > 0) boss.hitFlashTimer = Math.max(0, boss.hitFlashTimer - dt);
+    boss.scaleX += (1 - boss.scaleX) * Math.min(1, dt * 12);
+    boss.scaleY += (1 - boss.scaleY) * Math.min(1, dt * 12);
+
+    const m = this.monkey;
+    const mcx = m.x + m.w / 2;
+    const bcx = boss.x + boss.w / 2;
+
+    if (!boss.engaged) {
+      if (mcx >= boss.triggerX) {
+        boss.engaged = true;
+        boss.timer = 0;
+        boss.state = 'idle';
+        this.shakeIntensity = Math.max(this.shakeIntensity, 6);
+        soundFX.playBossRoar();
+      } else {
+        return;
+      }
+    }
+
+    const enraged = boss.hp <= Math.max(1, Math.floor(boss.maxHp * 0.4));
+    const spd = boss.speedScale;
+    boss.timer += dt;
+
+    if (boss.state === 'idle') {
+      boss.facing = mcx >= bcx ? 1 : -1;
+      const dist = Math.abs(mcx - bcx);
+      if (dist > 64) {
+        const stalkSpeed = (enraged ? 230 : 145) * spd;
+        boss.vx = boss.facing * stalkSpeed;
+        boss.x = Math.max(
+          boss.arenaMinX,
+          Math.min(boss.arenaMaxX - boss.w, boss.x + boss.vx * dt)
+        );
+      } else {
+        boss.vx = 0;
+      }
+
+      const idleDuration = (enraged ? 0.34 : 0.56) / spd;
+      if (boss.timer >= idleDuration) {
+        boss.timer = 0;
+        boss.vx = 0;
+        boss.attackCounter += 1;
+        boss.shotsFired = 0;
+        const slot = boss.attackCounter % 3;
+        if (slot === 1) {
+          boss.state = 'bananaWindup';
+          boss.scaleX = 0.9;
+          boss.scaleY = 1.12;
+        } else if (slot === 2 || dist < 180) {
+          boss.state = 'fistWindup';
+          boss.scaleX = 1.16;
+          boss.scaleY = 0.88;
+          soundFX.playBossRoar();
+        } else {
+          boss.state = 'leapWindup';
+          boss.scaleX = 1.24;
+          boss.scaleY = 0.78;
+        }
+      }
+    } else if (boss.state === 'bananaWindup') {
+      boss.facing = mcx >= bcx ? 1 : -1;
+      const windupDur = (enraged ? 0.32 : 0.42) / spd;
+      if (boss.timer >= windupDur) {
+        boss.state = 'bananaThrow';
+        boss.timer = 0;
+        boss.shotsFired = 0;
+      }
+    } else if (boss.state === 'bananaThrow') {
+      // Fire 1st banana immediately, and 2nd high-arc banana if enraged or later-stage boss
+      if (boss.shotsFired === 0) {
+        boss.shotsFired = 1;
+        this.spawnBossBanana(
+          bcx + boss.facing * 32,
+          boss.floorY - 46,
+          boss.facing * (enraged ? 430 : 375) * spd,
+          -95,
+          190
+        );
+        boss.scaleX = 1.18;
+        boss.scaleY = 0.86;
+        soundFX.playBananaThrow();
+      }
+      if (boss.shotsFired === 1 && (enraged || boss.maxHp >= 4) && boss.timer >= 0.16 / spd) {
+        boss.shotsFired = 2;
+        this.spawnBossBanana(
+          bcx + boss.facing * 28,
+          boss.floorY - 54,
+          boss.facing * 320 * spd,
+          -345,
+          540
+        );
+        soundFX.playBananaThrow();
+      }
+      if (boss.timer >= 0.36 / spd) {
+        boss.state = 'idle';
+        boss.timer = 0;
+      }
+    } else if (boss.state === 'fistWindup') {
+      if (boss.timer < 0.22 / spd) {
+        boss.facing = mcx >= bcx ? 1 : -1;
+      }
+      // Stride briskly toward the monkey during windup
+      if (Math.abs(mcx - bcx) > 84) {
+        boss.x = Math.max(
+          boss.arenaMinX,
+          Math.min(boss.arenaMaxX - boss.w, boss.x + boss.facing * (enraged ? 245 : 190) * spd * dt)
+        );
+      }
+      const windupDur = (enraged ? 0.34 : 0.44) / spd;
+      if (boss.timer >= windupDur) {
+        boss.state = 'fistSmash';
+        boss.timer = 0;
+        boss.shotsFired = 0;
+        boss.scaleX = 1.28;
+        boss.scaleY = 0.78;
+        this.shakeIntensity = Math.max(this.shakeIntensity, 8.5);
+        this.spawnBurst(bcx + boss.facing * 56, boss.floorY - 10, 14, '#FB923C', 'circle', 240);
+        soundFX.playBossPunch();
+      }
+    } else if (boss.state === 'fistSmash') {
+      if (boss.timer < 0.14) {
+        boss.x = Math.max(
+          boss.arenaMinX,
+          Math.min(boss.arenaMaxX - boss.w, boss.x + boss.facing * (enraged ? 350 : 300) * spd * dt)
+        );
+      }
+      // Big Fist active punch hitbox in front of gorilla (low enough to jump-stomp over)
+      if (boss.timer >= 0.03 && boss.timer <= 0.24) {
+        const fistZone: Rect = {
+          x: boss.facing === 1 ? bcx + 12 : bcx - 84,
+          y: boss.floorY - 48,
+          w: 72,
+          h: 48,
+        };
+        if (rectsOverlap(m, fistZone)) {
+          this.damageMonkey(boss.facing, false);
+        }
+      }
+      if (boss.timer >= 0.38 / spd) {
+        boss.state = 'idle';
+        boss.timer = 0;
+      }
+    } else if (boss.state === 'chargeWindup') {
+      boss.facing = mcx >= bcx ? 1 : -1;
+      const windupDur = (enraged ? 0.42 : 0.56) / spd;
+      if (boss.timer >= windupDur) {
+        boss.state = 'charge';
+        boss.timer = 0;
+        boss.vx = boss.facing * (enraged ? 390 : 330) * spd;
+        this.spawnBurst(bcx, boss.floorY, 8, '#CBD5E1', 'circle', 160);
+      }
+    } else if (boss.state === 'charge') {
+      boss.x += boss.vx * dt;
+      if (boss.x <= boss.arenaMinX) {
+        boss.x = boss.arenaMinX;
+        boss.vx = 0;
+        boss.state = 'idle';
+        boss.timer = 0;
+      } else if (boss.x + boss.w >= boss.arenaMaxX) {
+        boss.x = boss.arenaMaxX - boss.w;
+        boss.vx = 0;
+        boss.state = 'idle';
+        boss.timer = 0;
+      } else if (boss.timer >= 0.95) {
+        boss.vx = 0;
+        boss.state = 'idle';
+        boss.timer = 0;
+      }
+    } else if (boss.state === 'leapWindup') {
+      boss.facing = mcx >= bcx ? 1 : -1;
+      boss.scaleX = 1.22;
+      boss.scaleY = 0.8;
+      if (boss.timer >= (enraged ? 0.34 : 0.44) / spd) {
+        boss.state = 'leap';
+        boss.timer = 0;
+        boss.vy = -740;
+        const deltaX = Math.max(-340, Math.min(340, mcx - bcx));
+        boss.vx = deltaX * (enraged ? 1.5 : 1.3) * Math.max(0.9, spd);
+        boss.scaleX = 0.82;
+        boss.scaleY = 1.22;
+        soundFX.playBossRoar();
+      }
+    } else if (boss.state === 'leap') {
+      boss.vy = Math.min(MAX_FALL_SPEED, boss.vy + GRAVITY * dt);
+      boss.x += boss.vx * dt;
+      boss.y += boss.vy * dt;
+      boss.x = Math.max(boss.arenaMinX, Math.min(boss.arenaMaxX - boss.w, boss.x));
+
+      if (boss.y + boss.h >= boss.floorY) {
+        boss.y = boss.floorY - boss.h;
+        boss.vy = 0;
+        boss.vx = 0;
+        boss.scaleX = 1.3;
+        boss.scaleY = 0.74;
+        boss.state = 'idle';
+        boss.timer = 0;
+        this.shakeIntensity = Math.max(this.shakeIntensity, 8.5);
+        this.spawnBurst(boss.x + boss.w / 2, boss.floorY, 14, '#CBD5E1', 'circle', 220);
+        soundFX.playBossSlam();
+      }
+    } else if (boss.state === 'hurt') {
+      if (boss.y + boss.h < boss.floorY) {
+        boss.vy = Math.min(MAX_FALL_SPEED, boss.vy + GRAVITY * dt);
+        boss.y = Math.min(boss.floorY - boss.h, boss.y + boss.vy * dt);
+      } else {
+        boss.vy = 0;
+      }
+      if (boss.timer >= 0.65) {
+        boss.state = 'idle';
+        boss.timer = 0;
+      }
+    }
+
+    // Check Monkey <-> Gorilla Boss collision
+    if (rectsOverlap(m, boss)) {
+      const fallingOntoHead = m.vy > 0 && m.y + m.h - m.vy * dt <= boss.y + 28;
+      if (fallingOntoHead && boss.state !== 'hurt') {
+        boss.hp -= 1;
+        boss.hitFlashTimer = 0.16;
+        boss.scaleX = 1.32;
+        boss.scaleY = 0.72;
+        m.y = boss.y - m.h;
+        m.vy = -645;
+        m.jumpsRemaining = 1;
+        m.scaleX = 1.24;
+        m.scaleY = 0.78;
+        this.hitstopTimer = 0.065;
+        this.shakeIntensity = 10;
+
+        if (boss.hp <= 0) {
+          boss.hp = 0;
+          boss.alive = false;
+          boss.defeatAnimTimer = 0.85;
+          for (const bb of this.bossBananas) {
+            if (bb.active) {
+              bb.active = false;
+              this.spawnBurst(bb.x, bb.y, 6, '#FACC15', 'star', 140);
+            }
+          }
+          this.addScore(1000, bcx, boss.y - 14, '#FDE047');
+          this.spawnBurst(bcx, boss.y + boss.h / 2, 34, '#FACC15', 'star', 340);
+          soundFX.playBossDefeat();
+        } else {
+          boss.state = 'hurt';
+          boss.timer = 0;
+          boss.vx = 0;
+          this.addScore(250, bcx, boss.y - 12, '#FDE047');
+          this.spawnBurst(bcx, boss.y + 12, 16, '#FDBA74', 'star', 250);
+          soundFX.playBossHit();
+        }
+        this.emitHud(true);
+      } else if (boss.state !== 'hurt') {
+        this.damageMonkey(mcx < bcx ? -1 : 1, false);
+      }
+    }
+  }
+
+  private spawnBossBanana(x: number, y: number, vx: number, vy: number, gravity: number): void {
+    this.bossBananas.push({
+      x,
+      y,
+      vx,
+      vy,
+      gravity,
+      rotation: 0,
+      spin: vx >= 0 ? 11 : -11,
+      active: true,
+    });
+  }
+
+  private updateBossBananas(dt: number): void {
+    const m = this.monkey;
+    const floorY = this.boss ? this.boss.floorY : this.stage.height;
+    for (let i = this.bossBananas.length - 1; i >= 0; i--) {
+      const bb = this.bossBananas[i];
+      if (!bb.active) {
+        this.bossBananas.splice(i, 1);
+        continue;
+      }
+
+      bb.vy += bb.gravity * dt;
+      bb.x += bb.vx * dt;
+      bb.y += bb.vy * dt;
+      bb.rotation += bb.spin * dt;
+
+      const hitRect: Rect = { x: bb.x - 10, y: bb.y - 10, w: 20, h: 20 };
+      if (rectsOverlap(m, hitRect)) {
+        bb.active = false;
+        this.spawnBurst(bb.x, bb.y, 10, '#FACC15', 'star', 190);
+        this.damageMonkey(bb.vx >= 0 ? 1 : -1, false);
+        this.bossBananas.splice(i, 1);
+        continue;
+      }
+
+      if (
+        bb.y >= floorY - 4 ||
+        bb.x < (this.boss ? this.boss.arenaMinX - 180 : 0) ||
+        bb.x > this.stage.width + 60
+      ) {
+        bb.active = false;
+        this.spawnBurst(bb.x, Math.min(bb.y, floorY - 4), 7, '#FDE047', 'circle', 130);
+        this.bossBananas.splice(i, 1);
+      }
+    }
+  }
+
+  private updateVines(dt: number): void {
+    const m = this.monkey;
+    const mcx = m.x + m.w / 2;
+    const mcy = m.y + m.h * 0.45;
+
+    for (const v of this.vines) {
+      // Pendulum oscillation
+      v.angVel += (-13.5 * Math.sin(v.angle)) * dt;
+      v.angVel *= Math.exp(-0.65 * dt);
+      v.angle += v.angVel * dt;
+
+      if (!this.attachedVine && this.vineCooldown <= 0 && !m.grounded) {
+        // Check proximity to lower half of vine
+        for (const t of [0.55, 0.78, 0.96]) {
+          const vx = v.anchorX + Math.sin(v.angle) * v.length * t;
+          const vy = v.anchorY + Math.cos(v.angle) * v.length * t;
+          if (Math.hypot(mcx - vx, mcy - vy) < 28) {
+            this.attachedVine = v;
+            v.angVel = Math.max(-2.8, Math.min(2.8, m.vx / v.length + v.angVel * 0.4));
+            m.vx = 0;
+            m.vy = 0;
+            m.doubleSpinTimer = 0;
+            soundFX.playVineGrab();
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  private updateUpdrafts(dt: number): void {
+    if (this.attachedVine) return;
+    const m = this.monkey;
+    for (const ud of this.updrafts) {
+      if (rectsOverlap(m, ud)) {
+        m.vy = Math.max(-ud.liftSpeed, m.vy - 3050 * dt);
+        m.grounded = false;
+        m.jumpsRemaining = Math.max(m.jumpsRemaining, 1);
+      }
+    }
+  }
+
+  private updateCoconuts(dt: number): void {
+    const m = this.monkey;
+    for (const c of this.coconuts) {
+      c.x += c.dir * c.speed * dt;
+      c.rotation += c.dir * (c.speed / 17) * dt;
+      if (c.x <= c.minX) {
+        c.x = c.minX;
+        c.dir = 1;
+      } else if (c.x + c.w >= c.maxX) {
+        c.x = c.maxX - c.w;
+        c.dir = -1;
+      }
+
+      const inset: Rect = { x: c.x + 5, y: c.y + 5, w: c.w - 10, h: c.h - 8 };
+      if (rectsOverlap(m, inset)) {
+        this.damageMonkey(m.x + m.w / 2 < c.x + c.w / 2 ? -1 : 1, false);
+      }
+    }
+  }
+
+  private checkCollectiblesAndObjectives(): void {
+    const m = this.monkey;
+    const mcx = m.x + m.w / 2;
+    const mcy = m.y + m.h / 2;
+
+    // Bananas
+    for (const b of this.bananas) {
+      if (b.collected) continue;
+      const dist = Math.hypot(mcx - b.x, mcy - b.y);
+      if (dist < (b.bunch ? 30 : 25)) {
+        b.collected = true;
+        this.bananasCollected += 1;
+        const pts = b.bunch ? 250 : 100;
+        this.addScore(pts, b.x, b.y - 12, '#FEF08A');
+        this.spawnBurst(b.x, b.y, b.bunch ? 16 : 9, '#FDE047', 'star', 180);
+        soundFX.playBanana(b.bunch);
+      }
+    }
+
+    // Checkpoints (supports 1 or more checkpoints per long stage)
+    for (const cp of this.checkpoints) {
+      if (cp.reached) continue;
+      if (Math.abs(mcx - cp.x) < 36 && Math.abs(m.y + m.h - cp.y) < 68) {
+        cp.reached = true;
+        this.checkpointReached = true;
+        if (cp.x >= this.activeRespawn.x) {
+          this.activeRespawn = { x: cp.x, y: cp.y };
+        }
+        this.addScore(150, cp.x, cp.y - 76, '#6EE7B7');
+        this.spawnBurst(cp.x, cp.y - 54, 18, '#34D399', 'leaf', 220);
+        soundFX.playCheckpoint();
+      }
+    }
+
+    // Goal Shrine (locked while Gorilla Boss is alive)
+    const bossBlockingGoal = Boolean(this.boss && this.boss.alive);
+    if (!this.goalCleared && !bossBlockingGoal) {
+      const g = this.stage.goal;
+      if (Math.abs(mcx - g.x) < 38 && Math.abs(m.y + m.h - g.y) < 88) {
+        this.goalCleared = true;
+        this.clearInputs();
+        const heartBonus = this.hearts * 200;
+        this.score += 500 + heartBonus;
+        if (this.score > this.bestScore) {
+          this.bestScore = this.score;
+        }
+        this.spawnBurst(g.x, g.y - 48, 30, '#FDE047', 'star', 320);
+
+        const summary: StageSummary = {
+          stageIndex: this.stageIndex,
+          stageName: this.stage.name,
+          score: this.score,
+          bananasCollected: this.bananasCollected,
+          bananasTotal: this.bananas.length,
+          heartsRemaining: this.hearts,
+          elapsedSeconds: Math.floor(this.elapsedSeconds),
+        };
+
+        if (this.stageIndex + 1 < STAGES.length) {
+          soundFX.playStageClear();
+          this.setGameState('STAGE_CLEAR');
+          this.callbacks.onStageClear(summary);
+        } else {
+          soundFX.playVictory();
+          this.setGameState('VICTORY');
+          this.callbacks.onVictory(summary);
+        }
+      }
+    }
+  }
+
+  private damageMonkey(knockDir: number, fellInPit: boolean): void {
+    const m = this.monkey;
+    if (!fellInPit && m.invulnTimer > 0) return;
+
+    this.hearts -= 1;
+    this.hitstopTimer = 0.06;
+    this.shakeIntensity = 11;
+    soundFX.playHurt();
+
+    this.spawnBurst(m.x + m.w / 2, m.y + m.h / 2, 16, '#FCA5A5', 'circle', 260);
+
+    if (this.hearts <= 0) {
+      this.hearts = 0;
+      if (this.score > this.bestScore) {
+        this.bestScore = this.score;
+      }
+      this.clearInputs();
+      soundFX.playGameOver();
+      this.setGameState('GAME_OVER');
+      this.callbacks.onGameOver({
+        stageIndex: this.stageIndex,
+        stageName: this.stage.name,
+        score: this.score,
+        bananasCollected: this.bananasCollected,
+        bananasTotal: this.bananas.length,
+        heartsRemaining: 0,
+        elapsedSeconds: Math.floor(this.elapsedSeconds),
+      });
+      return;
+    }
+
+    if (fellInPit) {
+      // Respawn safely at furthest reached checkpoint or stage spawn
+      this.attachedVine = null;
+      const respawn = this.activeRespawn;
+      m.x = respawn.x;
+      m.y = respawn.y - m.h - 4;
+      m.vx = 0;
+      m.vy = 0;
+      m.invulnTimer = 1.6;
+      m.hitFlashTimer = 0.14;
+      this.snapCamera();
+      this.spawnBurst(m.x + m.w / 2, m.y + m.h / 2, 14, '#FEF08A', 'leaf', 180);
+    } else {
+      this.attachedVine = null;
+      m.invulnTimer = 1.35;
+      m.hitFlashTimer = 0.14;
+      m.vy = -420;
+      m.vx = (knockDir !== 0 ? knockDir : -m.facing) * 240;
+      m.scaleX = 1.28;
+      m.scaleY = 0.72;
+    }
+
+    this.emitHud(true);
+  }
+
+  private addScore(points: number, wx: number, wy: number, color: string): void {
+    this.score += points;
+    if (this.score > this.bestScore) {
+      this.bestScore = this.score;
+    }
+    this.floatingTexts.push({
+      x: wx,
+      y: wy,
+      vy: -54,
+      text: `+${points}`,
+      color,
+      life: 0.78,
+      maxLife: 0.78,
+    });
+  }
+
+  private spawnBurst(
+    x: number,
+    y: number,
+    count: number,
+    color: string,
+    shape: Particle['shape'],
+    speed: number
+  ): void {
+    let spawned = 0;
+    for (const p of this.particles) {
+      if (p.active) continue;
+      const angle = Math.random() * Math.PI * 2;
+      const spd = speed * (0.4 + Math.random() * 0.75);
+      p.active = true;
+      p.x = x;
+      p.y = y;
+      p.vx = Math.cos(angle) * spd;
+      p.vy = Math.sin(angle) * spd - 60;
+      p.maxLife = 0.32 + Math.random() * 0.34;
+      p.life = p.maxLife;
+      p.size = 2.8 + Math.random() * 3.4;
+      p.color = color;
+      p.gravity = shape === 'leaf' ? 240 : 480;
+      p.shape = shape;
+      p.rotation = Math.random() * Math.PI * 2;
+      p.vRot = (Math.random() - 0.5) * 10;
+      spawned += 1;
+      if (spawned >= count) break;
+    }
+  }
+
+  private updateParticles(dt: number): void {
+    for (const p of this.particles) {
+      if (!p.active) continue;
+      p.life -= dt;
+      if (p.life <= 0) {
+        p.active = false;
+        continue;
+      }
+      p.vy += p.gravity * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.rotation += p.vRot * dt;
+    }
+  }
+
+  private updateFloatingTexts(dt: number): void {
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = this.floatingTexts[i];
+      ft.life -= dt;
+      ft.y += ft.vy * dt;
+      if (ft.life <= 0) {
+        this.floatingTexts.splice(i, 1);
+      }
+    }
+  }
+
+  private emitHud(force: boolean): void {
+    const bossActive = Boolean(this.boss && this.boss.engaged && this.boss.alive);
+    const bossHp = this.boss ? this.boss.hp : 0;
+    const bossMaxHp = this.boss ? this.boss.maxHp : 0;
+    const hash = `${this.score}|${this.bestScore}|${this.hearts}|${this.bananasCollected}|${this.stageIndex}|${this.checkpointReached}|${Math.floor(this.elapsedSeconds)}|${bossActive}|${bossHp}`;
+    if (!force && hash === this.lastHudHash) return;
+    this.lastHudHash = hash;
+    this.callbacks.onHudUpdate({
+      score: this.score,
+      bestScore: this.bestScore,
+      hearts: this.hearts,
+      maxHearts: MAX_HEARTS,
+      bananasCollected: this.bananasCollected,
+      bananasTotal: this.bananas.length,
+      stageIndex: this.stageIndex,
+      stageCount: STAGES.length,
+      stageName: this.stage.name,
+      checkpointReached: this.checkpointReached,
+      elapsedSeconds: Math.floor(this.elapsedSeconds),
+      bossName: bossActive && this.boss ? this.boss.name : null,
+      bossHp,
+      bossMaxHp,
+    });
+  }
+
+  private render(): void {
+    const viewW = window.innerWidth;
+    const viewH = window.innerHeight;
+    const shakeX = this.shakeIntensity > 0 ? (Math.random() - 0.5) * 2 * this.shakeIntensity : 0;
+    const shakeY = this.shakeIntensity > 0 ? (Math.random() - 0.5) * 2 * this.shakeIntensity : 0;
+
+    renderGameWorld(this.ctx, viewW, viewH, {
+      stage: this.stage,
+      monkey: this.monkey,
+      movingPlatforms: this.movingPlatforms,
+      crumblePlatforms: this.crumblePlatforms,
+      mushrooms: this.mushrooms,
+      beetles: this.beetles,
+      toucans: this.toucans,
+      bananas: this.bananas,
+      vines: this.vines,
+      updrafts: this.updrafts,
+      coconuts: this.coconuts,
+      checkpoints: this.checkpoints,
+      boss: this.boss,
+      bossBananas: this.bossBananas,
+      particles: this.particles,
+      floatingTexts: this.floatingTexts,
+      goalCleared: this.goalCleared,
+      cameraX: this.cameraX,
+      cameraY: this.cameraY,
+      shakeX,
+      shakeY,
+      worldTime: this.worldTime,
+    });
+  }
+}
+
+function rectsOverlap(a: Rect, b: Rect): boolean {
+  return (
+    a.x < b.x + b.w &&
+    a.x + a.w > b.x &&
+    a.y < b.y + b.h &&
+    a.y + a.h > b.y
+  );
+}

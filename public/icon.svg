@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1D13" />
+      <stop offset="100%" stop-color="#1E4D36" />
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="46%" r="44%">
+      <stop offset="0%" stop-color="#FACC15" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#FACC15" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="108" fill="url(#bg)" />
+  <circle cx="256" cy="240" r="210" fill="url(#glow)" />
+
+  <!-- Decorative Canopy Leaves -->
+  <path d="M52 132 C104 72 178 78 214 114 C162 142 104 148 52 132 Z" fill="#2D6A4F" />
+  <path d="M460 132 C408 72 334 78 298 114 C350 142 408 148 460 132 Z" fill="#2D6A4F" />
+
+  <!-- Golden Banana Arc Behind Monkey -->
+  <path
+    d="M116 376 C220 436 376 382 404 246 C362 332 238 368 116 376 Z"
+    fill="#FACC15"
+    stroke="#92400E"
+    stroke-width="10"
+    stroke-linejoin="round"
+  />
+
+  <!-- Monkey Ears -->
+  <circle cx="148" cy="236" r="42" fill="#7C4425" />
+  <circle cx="148" cy="236" r="24" fill="#F3C99F" />
+  <circle cx="364" cy="236" r="42" fill="#7C4425" />
+  <circle cx="364" cy="236" r="24" fill="#F3C99F" />
+
+  <!-- Monkey Head -->
+  <circle cx="256" cy="240" r="102" fill="#7C4425" />
+
+  <!-- Face Mask & Muzzle -->
+  <ellipse cx="224" cy="238" rx="42" ry="44" fill="#F3C99F" />
+  <ellipse cx="288" cy="238" rx="42" ry="44" fill="#F3C99F" />
+  <ellipse cx="256" cy="284" rx="74" ry="50" fill="#F3C99F" />
+
+  <!-- Red Forehead Headband with Trailing Ties -->
+  <path d="M150 184 L104 166 L116 202 Z" fill="#991B1B" />
+  <rect x="150" y="168" width="212" height="34" rx="14" fill="#DC2626" />
+  <rect x="154" y="192" width="204" height="8" rx="4" fill="#991B1B" />
+  <circle cx="152" cy="185" r="14" fill="#DC2626" />
+
+  <!-- Eyes -->
+  <circle cx="224" cy="238" r="18" fill="#FFFFFF" />
+  <circle cx="228" cy="238" r="10" fill="#18181B" />
+  <circle cx="288" cy="238" r="18" fill="#FFFFFF" />
+  <circle cx="292" cy="238" r="10" fill="#18181B" />
+
+  <!-- Smile -->
+  <path
+    d="M222 290 Q256 320 290 290"
+    fill="none"
+    stroke="#4A2611"
+    stroke-width="10"
+    stroke-linecap="round"
+  />
+</svg>

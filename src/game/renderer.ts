@@ -1,0 +1,1708 @@
+import { StageDefinition } from './types';
+
+export interface RuntimeMovingPlatform {
+  baseX: number;
+  baseY: number;
+  x: number;
+  y: number;
+  prevX: number;
+  prevY: number;
+  w: number;
+  h: number;
+  dx: number;
+  dy: number;
+  speed: number;
+  phase: number;
+}
+
+export interface RuntimeCrumblePlatform {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  state: 'solid' | 'shaking' | 'fallen';
+  timer: number;
+}
+
+export interface RuntimeMushroom {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  power: number;
+  bounceAnim: number;
+}
+
+export interface RuntimeBeetle {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  minX: number;
+  maxX: number;
+  speed: number;
+  dir: 1 | -1;
+  alive: boolean;
+  squashTimer: number;
+  animPhase: number;
+}
+
+export interface RuntimeToucan {
+  homeX: number;
+  homeY: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  swoopDistance: number;
+  direction: -1 | 1;
+  state: 'perch' | 'windup' | 'swoop' | 'return';
+  timer: number;
+  alive: boolean;
+  wingPhase: number;
+}
+
+export interface RuntimeBanana {
+  x: number;
+  y: number;
+  bunch: boolean;
+  collected: boolean;
+  bobOffset: number;
+}
+
+export interface Particle {
+  active: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  size: number;
+  color: string;
+  gravity: number;
+  shape: 'circle' | 'leaf' | 'star';
+  rotation: number;
+  vRot: number;
+}
+
+export interface FloatingText {
+  x: number;
+  y: number;
+  vy: number;
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+export interface MonkeyActor {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  vx: number;
+  vy: number;
+  facing: 1 | -1;
+  grounded: boolean;
+  coyoteTimer: number;
+  jumpBufferTimer: number;
+  jumpsRemaining: number;
+  doubleSpinTimer: number;
+  scaleX: number;
+  scaleY: number;
+  runCycle: number;
+  invulnTimer: number;
+  hitFlashTimer: number;
+  blinkTimer: number;
+}
+
+export interface RuntimeBossBanana {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  gravity: number;
+  rotation: number;
+  spin: number;
+  active: boolean;
+}
+
+export interface RuntimeGorillaBoss {
+  name: string;
+  variant: 'forest' | 'moss' | 'ember' | 'jade' | 'silverback';
+  speedScale: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  vx: number;
+  vy: number;
+  floorY: number;
+  arenaMinX: number;
+  arenaMaxX: number;
+  triggerX: number;
+  engaged: boolean;
+  hp: number;
+  maxHp: number;
+  alive: boolean;
+  facing: 1 | -1;
+  state:
+    | 'idle'
+    | 'bananaWindup'
+    | 'bananaThrow'
+    | 'fistWindup'
+    | 'fistSmash'
+    | 'chargeWindup'
+    | 'charge'
+    | 'leapWindup'
+    | 'leap'
+    | 'hurt';
+  timer: number;
+  attackCounter: number;
+  shotsFired: number;
+  hitFlashTimer: number;
+  scaleX: number;
+  scaleY: number;
+  defeatAnimTimer: number;
+}
+
+export interface RuntimeVine {
+  anchorX: number;
+  anchorY: number;
+  length: number;
+  angle: number;
+  angVel: number;
+}
+
+export interface RuntimeUpdraft {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  liftSpeed: number;
+}
+
+export interface RuntimeCoconut {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  minX: number;
+  maxX: number;
+  speed: number;
+  dir: 1 | -1;
+  rotation: number;
+}
+
+export interface RuntimeCheckpoint {
+  x: number;
+  y: number;
+  reached: boolean;
+}
+
+export interface RenderWorldState {
+  stage: StageDefinition;
+  monkey: MonkeyActor;
+  movingPlatforms: RuntimeMovingPlatform[];
+  crumblePlatforms: RuntimeCrumblePlatform[];
+  mushrooms: RuntimeMushroom[];
+  beetles: RuntimeBeetle[];
+  toucans: RuntimeToucan[];
+  bananas: RuntimeBanana[];
+  vines: RuntimeVine[];
+  updrafts: RuntimeUpdraft[];
+  coconuts: RuntimeCoconut[];
+  checkpoints: RuntimeCheckpoint[];
+  boss: RuntimeGorillaBoss | null;
+  bossBananas: RuntimeBossBanana[];
+  particles: Particle[];
+  floatingTexts: FloatingText[];
+  goalCleared: boolean;
+  cameraX: number;
+  cameraY: number;
+  shakeX: number;
+  shakeY: number;
+  worldTime: number;
+}
+
+export function renderGameWorld(
+  ctx: CanvasRenderingContext2D,
+  viewW: number,
+  viewH: number,
+  world: RenderWorldState
+): void {
+  const { stage, cameraX, cameraY, shakeX, shakeY, worldTime } = world;
+  const theme = stage.theme;
+
+  ctx.save();
+
+  // 1. Sky gradient
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, viewH);
+  skyGrad.addColorStop(0, theme.skyTop);
+  skyGrad.addColorStop(1, theme.skyBottom);
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, viewW, viewH);
+
+  // 2. Soft sun glow
+  const sunX = viewW * 0.78 - cameraX * 0.03;
+  const sunY = viewH * 0.22;
+  const sunGrad = ctx.createRadialGradient(sunX, sunY, 12, sunX, sunY, 220);
+  sunGrad.addColorStop(0, theme.sunColor);
+  sunGrad.addColorStop(0.28, theme.sunColor + '88');
+  sunGrad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = sunGrad;
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 220, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 3. Far parallax canopy / hills
+  drawParallaxRidge(ctx, viewW, viewH, cameraX * 0.14, theme.farHillColor, 0.62, 190, 48);
+  drawParallaxRidge(ctx, viewW, viewH, cameraX * 0.28, theme.midHillColor, 0.74, 150, 38);
+
+  // 4. Mid-ground ancient tree trunks & hanging lianas
+  drawMidgroundTrees(ctx, viewW, viewH, cameraX * 0.45, theme, worldTime);
+
+  // 5. Camera transform for world-space entities
+  ctx.save();
+  ctx.translate(Math.round(-cameraX + shakeX), Math.round(-cameraY + shakeY));
+
+  // Decorative background vines attached beneath high platforms
+  drawPlatformVines(ctx, stage, theme, worldTime);
+
+  // Wind Updrafts (behind platforms/actors)
+  for (const ud of world.updrafts) {
+    drawUpdraft(ctx, ud, worldTime);
+  }
+
+  // Static platforms
+  for (const p of stage.platforms) {
+    if (p.x + p.w < cameraX - 60 || p.x > cameraX + viewW + 60) continue;
+    drawStaticPlatform(ctx, p.x, p.y, p.w, p.h, p.kind, theme);
+  }
+
+  // Moving platforms
+  for (const mp of world.movingPlatforms) {
+    drawMovingPlatform(ctx, mp, theme);
+  }
+
+  // Crumble platforms
+  for (const cp of world.crumblePlatforms) {
+    drawCrumblePlatform(ctx, cp, theme, worldTime);
+  }
+
+  // Swinging Vines
+  for (const v of world.vines) {
+    drawSwingingVine(ctx, v, theme, worldTime);
+  }
+
+  // Thorns
+  for (const th of stage.thorns) {
+    drawThorns(ctx, th.x, th.y, th.w, th.h);
+  }
+
+  // Bouncy mushrooms
+  for (const m of world.mushrooms) {
+    drawMushroom(ctx, m);
+  }
+
+  // Checkpoint totems
+  for (const cp of world.checkpoints) {
+    drawCheckpoint(ctx, cp.x, cp.y, cp.reached, worldTime);
+  }
+
+  // Goal shrine (locked while boss is alive)
+  const shrineLocked = Boolean(world.boss && world.boss.alive);
+  drawGoalShrine(ctx, stage.goal.x, stage.goal.y, world.goalCleared, shrineLocked, worldTime);
+
+  // Bananas
+  for (const b of world.bananas) {
+    if (!b.collected) {
+      drawBanana(ctx, b.x, b.y, b.bunch, worldTime + b.bobOffset);
+    }
+  }
+
+  // Rolling spiked coconuts
+  for (const c of world.coconuts) {
+    drawRollingCoconut(ctx, c);
+  }
+
+  // Beetles
+  for (const beetle of world.beetles) {
+    if (beetle.alive || beetle.squashTimer > 0) {
+      drawBeetle(ctx, beetle);
+    }
+  }
+
+  // Toucans
+  for (const toucan of world.toucans) {
+    if (toucan.alive) {
+      drawToucan(ctx, toucan, worldTime);
+    }
+  }
+
+  // Gorilla Boss
+  if (world.boss && (world.boss.alive || world.boss.defeatAnimTimer > 0)) {
+    drawGorillaBoss(ctx, world.boss, worldTime);
+  }
+
+  // Gorilla Boss Banana Projectiles
+  for (const bb of world.bossBananas) {
+    if (bb.active) {
+      drawBossBanana(ctx, bb, worldTime);
+    }
+  }
+
+  // Monkey hero
+  drawMonkey(ctx, world.monkey, worldTime);
+
+  // Pooled particles
+  for (const pt of world.particles) {
+    if (!pt.active) continue;
+    const alpha = Math.max(0, pt.life / pt.maxLife);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(pt.x, pt.y);
+    ctx.rotate(pt.rotation);
+    ctx.fillStyle = pt.color;
+    if (pt.shape === 'leaf') {
+      ctx.beginPath();
+      ctx.ellipse(0, 0, pt.size * 1.4, pt.size * 0.7, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (pt.shape === 'star') {
+      drawMiniStar(ctx, 0, 0, pt.size * 1.3);
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.arc(0, 0, pt.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Floating score popups
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const ft of world.floatingTexts) {
+    const alpha = Math.min(1, (ft.life / ft.maxLife) * 1.4);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = '700 16px "JetBrains Mono", monospace';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(11, 29, 19, 0.85)';
+    ctx.strokeText(ft.text, ft.x, ft.y);
+    ctx.fillStyle = ft.color;
+    ctx.fillText(ft.text, ft.x, ft.y);
+    ctx.restore();
+  }
+
+  ctx.restore(); // end camera transform
+
+  // 6. Subtle foreground atmospheric dust motes
+  drawAmbientMotes(ctx, viewW, viewH, cameraX, worldTime, theme.ambientDust);
+
+  ctx.restore();
+}
+
+function drawParallaxRidge(
+  ctx: CanvasRenderingContext2D,
+  viewW: number,
+  viewH: number,
+  scrollX: number,
+  color: string,
+  yRatio: number,
+  period: number,
+  amp: number
+): void {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  const baseY = viewH * yRatio;
+  ctx.moveTo(0, viewH);
+  for (let x = 0; x <= viewW + 40; x += 40) {
+    const wx = x + scrollX;
+    const h = Math.sin(wx / period) * amp + Math.cos(wx / (period * 0.48)) * (amp * 0.45);
+    ctx.lineTo(x, baseY + h);
+  }
+  ctx.lineTo(viewW, viewH);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawMidgroundTrees(
+  ctx: CanvasRenderingContext2D,
+  viewW: number,
+  viewH: number,
+  scrollX: number,
+  theme: StageDefinition['theme'],
+  time: number
+): void {
+  const spacing = 310;
+  const startIdx = Math.floor(scrollX / spacing) - 1;
+  const endIdx = startIdx + Math.ceil(viewW / spacing) + 3;
+
+  for (let i = startIdx; i <= endIdx; i++) {
+    const screenX = i * spacing - scrollX;
+    const trunkW = 36 + ((i * 37) % 24);
+    ctx.fillStyle = theme.trunkColor + '99';
+    ctx.fillRect(screenX, viewH * 0.12, trunkW, viewH * 0.88);
+
+    // Foliage dome at top
+    ctx.fillStyle = theme.canopyLeafDark + 'AA';
+    ctx.beginPath();
+    ctx.arc(screenX + trunkW * 0.5, viewH * 0.14, 78 + ((i * 19) % 26), 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hanging vine
+    const vineSway = Math.sin(time * 1.4 + i) * 7;
+    ctx.strokeStyle = theme.canopyLeafLight + '99';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(screenX + trunkW + 48, 0);
+    ctx.quadraticCurveTo(screenX + trunkW + 52 + vineSway, 110, screenX + trunkW + 45 + vineSway * 1.4, 210 + ((i * 29) % 70));
+    ctx.stroke();
+  }
+}
+
+function drawPlatformVines(
+  ctx: CanvasRenderingContext2D,
+  stage: StageDefinition,
+  theme: StageDefinition['theme'],
+  time: number
+): void {
+  ctx.strokeStyle = theme.canopyLeafLight + '88';
+  ctx.lineWidth = 3;
+  for (let i = 0; i < stage.platforms.length; i++) {
+    const p = stage.platforms[i];
+    if (p.h > 60) continue; // only floating boughs
+    const vineX = p.x + p.w * 0.25;
+    const sway = Math.sin(time * 1.8 + i) * 6;
+    ctx.beginPath();
+    ctx.moveTo(vineX, p.y + p.h);
+    ctx.quadraticCurveTo(vineX + sway, p.y + p.h + 38, vineX + sway * 1.4, p.y + p.h + 72);
+    ctx.stroke();
+  }
+}
+
+function drawStaticPlatform(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  kind: 'earth' | 'wood' | 'stone',
+  theme: StageDefinition['theme']
+): void {
+  if (kind === 'wood') {
+    // Timber bough bridge
+    ctx.fillStyle = '#5C3A21';
+    roundRect(ctx, x, y, w, h, 8);
+    ctx.fill();
+
+    // Wood grain highlight
+    ctx.fillStyle = '#7C5030';
+    roundRect(ctx, x + 3, y + 3, w - 6, 9, 4);
+    ctx.fill();
+
+    // Mossy top lip
+    ctx.fillStyle = theme.mossTop;
+    roundRect(ctx, x + 4, y - 2, w - 8, 9, 4);
+    ctx.fill();
+    ctx.fillStyle = theme.mossHighlight;
+    ctx.fillRect(x + 12, y, w - 24, 3);
+
+    // Rope bindings near ends
+    ctx.fillStyle = '#D6B87C';
+    ctx.fillRect(x + 18, y + 1, 6, h - 2);
+    ctx.fillRect(x + w - 24, y + 1, 6, h - 2);
+    return;
+  }
+
+  if (kind === 'stone') {
+    // Carved ruin block
+    ctx.fillStyle = theme.earthTrim;
+    roundRect(ctx, x, y, w, h, 6);
+    ctx.fill();
+    ctx.fillStyle = theme.earthFill;
+    roundRect(ctx, x + 3, y + 3, w - 6, h - 6, 4);
+    ctx.fill();
+
+    // Carved block seams
+    ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+    ctx.lineWidth = 2;
+    for (let bx = x + 64; bx < x + w - 20; bx += 64) {
+      ctx.beginPath();
+      ctx.moveTo(bx, y + 8);
+      ctx.lineTo(bx, y + Math.min(h - 6, 44));
+      ctx.stroke();
+    }
+
+    // Lush moss cap
+    ctx.fillStyle = theme.mossTop;
+    roundRect(ctx, x - 2, y - 2, w + 4, 13, 5);
+    ctx.fill();
+    ctx.fillStyle = theme.mossHighlight;
+    roundRect(ctx, x + 4, y, w - 8, 4, 2);
+    ctx.fill();
+    return;
+  }
+
+  // Earth cliff platform
+  ctx.fillStyle = theme.earthTrim;
+  roundRect(ctx, x, y, w, h, 10);
+  ctx.fill();
+  ctx.fillStyle = theme.earthFill;
+  roundRect(ctx, x + 4, y + 4, w - 8, h - 4, 8);
+  ctx.fill();
+
+  // Pebbles
+  ctx.fillStyle = 'rgba(0,0,0,0.16)';
+  for (let px = x + 28; px < x + w - 28; px += 58) {
+    ctx.beginPath();
+    ctx.ellipse(px, y + 34 + ((px * 7) % 18), 9, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Grassy moss top with overhangs
+  ctx.fillStyle = theme.mossTop;
+  roundRect(ctx, x - 3, y - 3, w + 6, 16, 7);
+  ctx.fill();
+  ctx.fillStyle = theme.mossHighlight;
+  roundRect(ctx, x + 4, y, w - 8, 5, 3);
+  ctx.fill();
+  for (let tx = x + 14; tx < x + w - 16; tx += 28) {
+    ctx.fillStyle = theme.mossTop;
+    ctx.beginPath();
+    ctx.arc(tx, y + 13, 6, 0, Math.PI);
+    ctx.fill();
+  }
+}
+
+function drawMovingPlatform(
+  ctx: CanvasRenderingContext2D,
+  mp: RuntimeMovingPlatform,
+  theme: StageDefinition['theme']
+): void {
+  // Subtle guide rail dotted line
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+  ctx.setLineDash([5, 6]);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(mp.baseX + mp.w / 2, mp.baseY + mp.h / 2);
+  ctx.lineTo(mp.baseX + mp.dx + mp.w / 2, mp.baseY + mp.dy + mp.h / 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Wooden raft platform with amber side markers
+  ctx.fillStyle = '#4B2E1A';
+  roundRect(ctx, mp.x, mp.y, mp.w, mp.h, 8);
+  ctx.fill();
+  ctx.fillStyle = '#8C5835';
+  roundRect(ctx, mp.x + 3, mp.y + 3, mp.w - 6, mp.h - 8, 6);
+  ctx.fill();
+  ctx.fillStyle = theme.mossTop;
+  roundRect(ctx, mp.x + 6, mp.y - 2, mp.w - 12, 7, 3);
+  ctx.fill();
+
+  // Glowing amber end pegs
+  ctx.fillStyle = '#FBBF24';
+  ctx.beginPath();
+  ctx.arc(mp.x + 12, mp.y + mp.h / 2 + 1, 4, 0, Math.PI * 2);
+  ctx.arc(mp.x + mp.w - 12, mp.y + mp.h / 2 + 1, 4, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawCrumblePlatform(
+  ctx: CanvasRenderingContext2D,
+  cp: RuntimeCrumblePlatform,
+  theme: StageDefinition['theme'],
+  time: number
+): void {
+  if (cp.state === 'fallen') {
+    // Faint outline showing where block will respawn
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+    ctx.setLineDash([4, 4]);
+    ctx.lineWidth = 2;
+    roundRect(ctx, cp.x, cp.y, cp.w, cp.h, 6);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  const jitterX = cp.state === 'shaking' ? Math.sin(time * 58) * 3.5 : 0;
+  const jitterY = cp.state === 'shaking' ? Math.cos(time * 47) * 1.5 : 0;
+  const x = cp.x + jitterX;
+  const y = cp.y + jitterY;
+
+  ctx.fillStyle = '#6B5B4D';
+  roundRect(ctx, x, y, cp.w, cp.h, 6);
+  ctx.fill();
+  ctx.fillStyle = '#8A7665';
+  roundRect(ctx, x + 3, y + 3, cp.w - 6, cp.h - 7, 4);
+  ctx.fill();
+
+  // Cracks
+  ctx.strokeStyle = cp.state === 'shaking' ? '#FEF08A' : '#3E332B';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x + cp.w * 0.35, y + 4);
+  ctx.lineTo(x + cp.w * 0.43, y + cp.h * 0.55);
+  ctx.lineTo(x + cp.w * 0.37, y + cp.h - 3);
+  ctx.moveTo(x + cp.w * 0.68, y + 4);
+  ctx.lineTo(x + cp.w * 0.62, y + cp.h * 0.65);
+  ctx.stroke();
+
+  // Sparse moss spots
+  ctx.fillStyle = theme.mossTop;
+  roundRect(ctx, x + 5, y - 2, cp.w * 0.36, 6, 3);
+  ctx.fill();
+  roundRect(ctx, x + cp.w * 0.56, y - 2, cp.w * 0.34, 6, 3);
+  ctx.fill();
+}
+
+function drawMushroom(ctx: CanvasRenderingContext2D, m: RuntimeMushroom): void {
+  const squash = m.bounceAnim > 0 ? Math.sin(m.bounceAnim * Math.PI) * 0.32 : 0;
+  const capW = m.w * (1 + squash * 0.45);
+  const capH = 16 * (1 - squash);
+  const cx = m.x + m.w / 2;
+  const baseY = m.y + m.h;
+
+  // Stem
+  ctx.fillStyle = '#FDE6C4';
+  roundRect(ctx, cx - 9, baseY - 14, 18, 14, 4);
+  ctx.fill();
+
+  // Springy cap
+  ctx.fillStyle = '#E11D48';
+  ctx.beginPath();
+  ctx.ellipse(cx, baseY - 12 - capH * 0.35, capW / 2, capH, 0, Math.PI, Math.PI * 2);
+  ctx.closePath();
+  ctx.fill();
+
+  // Cap rim
+  ctx.fillStyle = '#BE123C';
+  roundRect(ctx, cx - capW / 2, baseY - 14, capW, 5, 2.5);
+  ctx.fill();
+
+  // Cream spots
+  ctx.fillStyle = '#FFFBEB';
+  ctx.beginPath();
+  ctx.arc(cx - capW * 0.22, baseY - 16 - capH * 0.3, 4, 0, Math.PI * 2);
+  ctx.arc(cx + capW * 0.05, baseY - 18 - capH * 0.45, 5, 0, Math.PI * 2);
+  ctx.arc(cx + capW * 0.25, baseY - 15 - capH * 0.25, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawThorns(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+  const count = Math.max(3, Math.floor(w / 14));
+  const step = w / count;
+
+  // Dark bramble base
+  ctx.fillStyle = '#2A181D';
+  roundRect(ctx, x, y + h - 7, w, 7, 3);
+  ctx.fill();
+
+  for (let i = 0; i < count; i++) {
+    const sx = x + i * step;
+    ctx.fillStyle = '#7F1D1D';
+    ctx.beginPath();
+    ctx.moveTo(sx + 1, y + h - 4);
+    ctx.lineTo(sx + step / 2, y);
+    ctx.lineTo(sx + step - 1, y + h - 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Bright crimson thorn tip highlight for instant readability
+    ctx.fillStyle = '#FB7185';
+    ctx.beginPath();
+    ctx.moveTo(sx + step * 0.34, y + h * 0.42);
+    ctx.lineTo(sx + step / 2, y);
+    ctx.lineTo(sx + step * 0.66, y + h * 0.42);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+function drawBanana(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  bunch: boolean,
+  time: number
+): void {
+  const bob = Math.sin(time * 4.2) * 4;
+  ctx.save();
+  ctx.translate(x, y + bob);
+
+  // Warm glow
+  const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, bunch ? 28 : 20);
+  glow.addColorStop(0, 'rgba(253, 224, 71, 0.48)');
+  glow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(0, 0, bunch ? 28 : 20, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (bunch) {
+    drawSingleBananaShape(ctx, -6, 2, -0.35, 0.92);
+    drawSingleBananaShape(ctx, 6, 2, 0.25, 0.92);
+    drawSingleBananaShape(ctx, 0, -2, -0.05, 1.0);
+  } else {
+    drawSingleBananaShape(ctx, 0, 0, Math.sin(time * 2.5) * 0.14, 1.0);
+  }
+  ctx.restore();
+}
+
+function drawSingleBananaShape(
+  ctx: CanvasRenderingContext2D,
+  ox: number,
+  oy: number,
+  rot: number,
+  scale: number
+): void {
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.rotate(rot);
+  ctx.scale(scale, scale);
+
+  // Banana crescent
+  ctx.fillStyle = '#FACC15';
+  ctx.strokeStyle = '#92400E';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-10, -7);
+  ctx.quadraticCurveTo(6, -11, 11, 6);
+  ctx.quadraticCurveTo(1, -2, -10, -7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Stem tip
+  ctx.fillStyle = '#78350F';
+  ctx.fillRect(-12, -9, 4, 4);
+
+  // Shine highlight
+  ctx.strokeStyle = '#FEF9C3';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(-4, -5);
+  ctx.quadraticCurveTo(4, -5, 7, 1);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawBeetle(ctx: CanvasRenderingContext2D, b: RuntimeBeetle): void {
+  ctx.save();
+  const cx = b.x + b.w / 2;
+  const footY = b.y + b.h;
+  ctx.translate(cx, footY);
+
+  if (!b.alive) {
+    // Squashed pancake
+    ctx.scale(1.35, 0.38);
+  } else {
+    ctx.scale(b.dir, 1);
+  }
+
+  // Scuttling legs
+  const step = Math.sin(b.animPhase) * 3;
+  ctx.strokeStyle = '#1E1B4B';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-10, -4);
+  ctx.lineTo(-13, step);
+  ctx.moveTo(0, -4);
+  ctx.lineTo(0, -step);
+  ctx.moveTo(10, -4);
+  ctx.lineTo(13, step);
+  ctx.stroke();
+
+  // Shell dome
+  ctx.fillStyle = '#DC2626';
+  ctx.beginPath();
+  ctx.arc(0, -5, 16, Math.PI, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // Dark shell rim & spots
+  ctx.fillStyle = '#7F1D1D';
+  ctx.fillRect(-16, -7, 32, 4);
+  ctx.fillStyle = '#FCA5A5';
+  ctx.beginPath();
+  ctx.arc(-5, -13, 3, 0, Math.PI * 2);
+  ctx.arc(4, -15, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eye
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.arc(10, -10, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#0F172A';
+  ctx.beginPath();
+  ctx.arc(11.5, -10, 2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawToucan(ctx: CanvasRenderingContext2D, t: RuntimeToucan, time: number): void {
+  ctx.save();
+  const cx = t.x + t.w / 2;
+  const cy = t.y + t.h / 2;
+
+  // Windup telegraph: dashed lane + pulsing warning ring before swooping
+  if (t.state === 'windup') {
+    const pulse = 0.55 + Math.sin(time * 28) * 0.45;
+    ctx.save();
+    ctx.strokeStyle = `rgba(251, 146, 60, ${0.45 + pulse * 0.4})`;
+    ctx.setLineDash([8, 8]);
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(t.homeX + t.direction * t.swoopDistance, cy);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.strokeStyle = `rgba(249, 115, 22, ${0.65 + pulse * 0.35})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 24 + pulse * 5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.translate(cx, cy);
+  ctx.scale(t.direction, 1);
+
+  // Wing flap
+  const flap = Math.sin(t.wingPhase) * 10;
+  ctx.fillStyle = '#1E293B';
+  ctx.beginPath();
+  ctx.ellipse(-3, -6 - flap * 0.4, 15, 9, -0.35, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Body
+  ctx.fillStyle = '#0F172A';
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 16, 12, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Bright yellow chest
+  ctx.fillStyle = '#FACC15';
+  ctx.beginPath();
+  ctx.ellipse(7, 2, 7, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Iconic large toucan beak
+  ctx.fillStyle = t.state === 'windup' ? '#EF4444' : '#F97316';
+  ctx.beginPath();
+  ctx.moveTo(10, -5);
+  ctx.quadraticCurveTo(28, -4, 28, 4);
+  ctx.lineTo(10, 5);
+  ctx.closePath();
+  ctx.fill();
+
+  // Beak tip
+  ctx.fillStyle = '#1E293B';
+  ctx.beginPath();
+  ctx.arc(26, 2, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eye
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.arc(7, -3, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#0F172A';
+  ctx.beginPath();
+  ctx.arc(8, -3, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawCheckpoint(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  active: boolean,
+  time: number
+): void {
+  ctx.save();
+  // Stone base
+  ctx.fillStyle = '#475569';
+  roundRect(ctx, x - 16, y - 10, 32, 10, 4);
+  ctx.fill();
+
+  // Totem pole
+  ctx.fillStyle = '#78350F';
+  roundRect(ctx, x - 5, y - 64, 10, 56, 3);
+  ctx.fill();
+
+  // Fluttering banner
+  const wave = Math.sin(time * 5) * 3;
+  ctx.fillStyle = active ? '#10B981' : '#94A3B8';
+  ctx.beginPath();
+  ctx.moveTo(x + 4, y - 62);
+  ctx.lineTo(x + 36, y - 54 + wave);
+  ctx.lineTo(x + 4, y - 42);
+  ctx.closePath();
+  ctx.fill();
+
+  // Carved sun emblem at top
+  ctx.fillStyle = active ? '#FDE047' : '#CBD5E1';
+  ctx.beginPath();
+  ctx.arc(x, y - 68, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawGoalShrine(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  cleared: boolean,
+  locked: boolean,
+  time: number
+): void {
+  ctx.save();
+  // Carved archway pillars
+  ctx.fillStyle = '#57534E';
+  roundRect(ctx, x - 34, y - 84, 14, 84, 4);
+  ctx.fill();
+  roundRect(ctx, x + 20, y - 84, 14, 84, 4);
+  ctx.fill();
+
+  // Lintel beam
+  ctx.fillStyle = '#78716C';
+  roundRect(ctx, x - 42, y - 96, 84, 16, 6);
+  ctx.fill();
+
+  if (locked) {
+    // Shimmering barrier across shrine until Gorilla Boss is defeated
+    const pulse = 0.35 + Math.sin(time * 6) * 0.15;
+    ctx.fillStyle = `rgba(244, 63, 94, ${pulse})`;
+    roundRect(ctx, x - 20, y - 80, 40, 80, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#FB7185';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x - 16, y - 62);
+    ctx.lineTo(x + 16, y - 22);
+    ctx.moveTo(x + 16, y - 62);
+    ctx.lineTo(x - 16, y - 22);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  // Glowing golden crown banana totem floating inside arch
+  const hover = Math.sin(time * 3.4) * 5;
+  const glow = ctx.createRadialGradient(x, y - 46 + hover, 4, x, y - 46 + hover, 44);
+  glow.addColorStop(0, cleared ? 'rgba(16, 185, 129, 0.75)' : 'rgba(250, 204, 21, 0.65)');
+  glow.addColorStop(1, 'rgba(250, 204, 21, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(x, y - 46 + hover, 44, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Crown emblem
+  ctx.fillStyle = '#FACC15';
+  ctx.strokeStyle = '#92400E';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(x - 16, y - 34 + hover);
+  ctx.lineTo(x - 18, y - 54 + hover);
+  ctx.lineTo(x - 8, y - 44 + hover);
+  ctx.lineTo(x, y - 58 + hover);
+  ctx.lineTo(x + 8, y - 44 + hover);
+  ctx.lineTo(x + 18, y - 54 + hover);
+  ctx.lineTo(x + 16, y - 34 + hover);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawGorillaBoss(
+  ctx: CanvasRenderingContext2D,
+  boss: RuntimeGorillaBoss,
+  time: number
+): void {
+  ctx.save();
+  const cx = boss.x + boss.w / 2;
+  const footY = boss.y + boss.h;
+
+  // Telegraph rings & zones before attacks
+  if (boss.alive) {
+    const pulse = 0.55 + Math.sin(time * 28) * 0.45;
+    if (boss.state === 'chargeWindup' || boss.state === 'leapWindup') {
+      ctx.strokeStyle =
+        boss.state === 'chargeWindup'
+          ? `rgba(249, 115, 22, ${0.5 + pulse * 0.45})`
+          : `rgba(168, 85, 247, ${0.5 + pulse * 0.45})`;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.ellipse(cx, footY - 4, 42 + pulse * 8, 12 + pulse * 3, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (boss.state === 'chargeWindup') {
+        ctx.save();
+        ctx.strokeStyle = `rgba(251, 146, 60, ${0.45 + pulse * 0.4})`;
+        ctx.setLineDash([10, 8]);
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(cx, footY - 32);
+        ctx.lineTo(cx + boss.facing * 200, footY - 32);
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (boss.state === 'fistWindup') {
+      // Big Fist Punch telegraph zone in front of gorilla
+      const zoneX = boss.facing === 1 ? cx + 10 : cx - 92;
+      ctx.fillStyle = `rgba(239, 68, 68, ${0.14 + pulse * 0.14})`;
+      roundRect(ctx, zoneX, footY - 52, 82, 50, 8);
+      ctx.fill();
+      ctx.save();
+      ctx.strokeStyle = `rgba(248, 113, 113, ${0.55 + pulse * 0.4})`;
+      ctx.setLineDash([7, 6]);
+      ctx.lineWidth = 2.5;
+      roundRect(ctx, zoneX, footY - 52, 82, 50, 8);
+      ctx.stroke();
+      ctx.restore();
+    } else if (boss.state === 'fistSmash' && boss.timer < 0.24) {
+      // Shockwave ring at big fist impact point
+      const p = boss.timer / 0.24;
+      const impactX = cx + boss.facing * (54 + p * 26);
+      ctx.strokeStyle = `rgba(251, 146, 60, ${1 - p})`;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(impactX, footY - 22, 16 + p * 36, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  ctx.translate(cx, footY);
+
+  if (!boss.alive) {
+    const fade = Math.max(0, boss.defeatAnimTimer / 0.8);
+    ctx.globalAlpha = fade;
+    ctx.scale(1.25 - fade * 0.25, fade);
+  }
+
+  ctx.scale(boss.facing * boss.scaleX, boss.scaleY);
+
+  const flash = boss.hitFlashTimer > 0;
+  const enraged = boss.hp <= Math.max(1, Math.floor(boss.maxHp * 0.4));
+  const palettes = {
+    forest: { fur: '#422006', saddle: '#4ADE80', skin: '#78350F' },
+    moss: { fur: '#27363B', saddle: '#5EEAD4', skin: '#475569' },
+    ember: { fur: '#451A1A', saddle: '#FB923C', skin: '#7C2D12' },
+    jade: { fur: '#132A2E', saddle: '#2DD4BF', skin: '#334E52' },
+    silverback: { fur: '#1F2937', saddle: '#94A3B8', skin: '#4B5563' },
+  } as const;
+  const pal = palettes[boss.variant];
+  const furMain = flash ? '#FFFFFF' : pal.fur;
+  const furSilver = flash ? '#FFFFFF' : pal.saddle;
+  const skinTone = flash ? '#FFFFFF' : pal.skin;
+  const fistColor = flash ? '#FFFFFF' : skinTone;
+
+  const chestPound =
+    boss.state === 'chargeWindup' || boss.state === 'idle'
+      ? Math.sin(time * (boss.state === 'chargeWindup' ? 22 : 7)) * 7
+      : 0;
+  const stride =
+    boss.state === 'charge' || boss.state === 'fistWindup' || Math.abs(boss.vx) > 15
+      ? Math.sin(time * 22) * 8
+      : 0;
+
+  // Helper to draw a big muscular gorilla fist with knuckle ridges
+  const drawBigFist = (fx: number, fy: number, radius: number, glow = false) => {
+    if (glow) {
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.35)';
+      ctx.beginPath();
+      ctx.arc(fx, fy, radius + 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = furMain;
+    ctx.beginPath();
+    ctx.arc(fx, fy, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = fistColor;
+    ctx.beginPath();
+    ctx.arc(fx + 2, fy + 1, radius * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+    // Knuckle lines
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(fx + radius * 0.15, fy - radius * 0.45);
+    ctx.lineTo(fx + radius * 0.15, fy + radius * 0.45);
+    ctx.moveTo(fx + radius * 0.5, fy - radius * 0.35);
+    ctx.lineTo(fx + radius * 0.5, fy + radius * 0.35);
+    ctx.stroke();
+  };
+
+  // Back muscular arm + big fist
+  let backElbowX = 22 + stride * 0.6;
+  let backElbowY = -26 + chestPound * 0.4;
+  let backFistX = 26 + stride * 0.7;
+  let backFistY = -10;
+  let backFistRadius = 11.5;
+  let backFistGlow = false;
+
+  if (boss.state === 'bananaWindup') {
+    backElbowX = 2;
+    backElbowY = -64;
+    backFistX = -10;
+    backFistY = -74;
+  } else if (boss.state === 'bananaThrow') {
+    backElbowX = 28;
+    backElbowY = -52;
+    backFistX = 44;
+    backFistY = -44;
+  } else if (boss.state === 'fistWindup') {
+    backElbowX = -10;
+    backElbowY = -48;
+    backFistX = -22;
+    backFistY = -36;
+    backFistRadius = 15;
+    backFistGlow = true;
+  } else if (boss.state === 'fistSmash') {
+    const thrust = Math.sin(Math.min(1, boss.timer / 0.22) * Math.PI * 0.5);
+    backElbowX = 22 + thrust * 16;
+    backElbowY = -36;
+    backFistX = 24 + thrust * 46;
+    backFistY = -20;
+    backFistRadius = 17.5;
+    backFistGlow = boss.timer < 0.24;
+  }
+
+  ctx.strokeStyle = furMain;
+  ctx.lineWidth = 14;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(12, -46);
+  ctx.lineTo(backElbowX, backElbowY);
+  ctx.lineTo(backFistX, backFistY);
+  ctx.stroke();
+  drawBigFist(backFistX, backFistY, backFistRadius, backFistGlow);
+
+  // Held glowing banana during windup before shooting
+  if (boss.state === 'bananaWindup') {
+    const glow = ctx.createRadialGradient(backFistX + 4, backFistY - 6, 2, backFistX + 4, backFistY - 6, 26);
+    glow.addColorStop(0, 'rgba(250, 204, 21, 0.75)');
+    glow.addColorStop(1, 'rgba(249, 115, 22, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(backFistX + 4, backFistY - 6, 26, 0, Math.PI * 2);
+    ctx.fill();
+    drawSingleBananaShape(ctx, backFistX + 4, backFistY - 8, time * 10, 1.35);
+  }
+
+  // Thick legs
+  ctx.strokeStyle = '#111827';
+  ctx.lineWidth = 15;
+  ctx.beginPath();
+  ctx.moveTo(-12, -22);
+  ctx.lineTo(-16 - stride, -5);
+  ctx.moveTo(10, -22);
+  ctx.lineTo(14 + stride, -5);
+  ctx.stroke();
+
+  // Broad Silverback Torso
+  ctx.fillStyle = furMain;
+  ctx.beginPath();
+  ctx.ellipse(-2, -38, 28, 26, -0.15, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Silver back saddle
+  ctx.fillStyle = furSilver;
+  ctx.beginPath();
+  ctx.ellipse(-11, -40, 14, 18, -0.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Chest plate
+  ctx.fillStyle = skinTone;
+  ctx.beginPath();
+  ctx.ellipse(9, -37, 13, 15, 0.1, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Head & heavy brow
+  ctx.fillStyle = furMain;
+  ctx.beginPath();
+  ctx.arc(10, -61, 16, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Gorilla muzzle
+  ctx.fillStyle = skinTone;
+  ctx.beginPath();
+  ctx.ellipse(17, -57, 11, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Fierce eyes
+  ctx.fillStyle = enraged ? '#EF4444' : '#FACC15';
+  ctx.beginPath();
+  ctx.arc(16, -63, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#0F172A';
+  ctx.beginPath();
+  ctx.arc(17.2, -63, 1.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Golden Gorilla King Crown
+  ctx.fillStyle = '#FACC15';
+  ctx.strokeStyle = '#92400E';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, -73);
+  ctx.lineTo(-1, -85);
+  ctx.lineTo(6, -79);
+  ctx.lineTo(11, -88);
+  ctx.lineTo(16, -79);
+  ctx.lineTo(22, -85);
+  ctx.lineTo(20, -73);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Front muscular arm + MASSIVE fist
+  let frontElbowX = -14 - stride * 0.7;
+  let frontElbowY = -24;
+  let frontFistX = -8 - stride * 0.8;
+  let frontFistY = -9;
+  let frontFistRadius = 12;
+  let frontFistGlow = false;
+
+  if (boss.state === 'chargeWindup') {
+    frontElbowX = 6;
+    frontElbowY = -34 + chestPound;
+    frontFistX = 14;
+    frontFistY = -38 - chestPound;
+    frontFistRadius = 13;
+  } else if (boss.state === 'fistWindup') {
+    const tremble = Math.sin(time * 42) * 2.5;
+    frontElbowX = -22;
+    frontElbowY = -56 + tremble;
+    frontFistX = -26;
+    frontFistY = -38 + tremble;
+    frontFistRadius = 18.5;
+    frontFistGlow = true;
+  } else if (boss.state === 'fistSmash') {
+    const thrust = Math.min(1, boss.timer / 0.12);
+    const recover = boss.timer > 0.24 ? (boss.timer - 0.24) / 0.22 : 0;
+    const ext = Math.max(0, thrust - recover * 0.7);
+    frontElbowX = 14 + ext * 18;
+    frontElbowY = -34;
+    frontFistX = 16 + ext * 54;
+    frontFistY = -22 + ext * 6;
+    frontFistRadius = 20;
+    frontFistGlow = boss.timer < 0.24;
+  }
+
+  ctx.strokeStyle = furMain;
+  ctx.lineWidth = 15;
+  ctx.beginPath();
+  ctx.moveTo(-6, -45);
+  ctx.lineTo(frontElbowX, frontElbowY);
+  ctx.lineTo(frontFistX, frontFistY);
+  ctx.stroke();
+  drawBigFist(frontFistX, frontFistY, frontFistRadius, frontFistGlow);
+
+  ctx.restore();
+}
+
+function drawBossBanana(
+  ctx: CanvasRenderingContext2D,
+  bb: RuntimeBossBanana,
+  time: number
+): void {
+  ctx.save();
+  ctx.translate(bb.x, bb.y);
+
+  // Fiery danger aura so player clearly spots thrown boss bananas vs collectible bananas
+  const pulse = 0.55 + Math.sin(time * 24) * 0.2;
+  const glow = ctx.createRadialGradient(0, 0, 3, 0, 0, 24);
+  glow.addColorStop(0, `rgba(249, 115, 22, ${pulse})`);
+  glow.addColorStop(0.6, 'rgba(239, 68, 68, 0.35)');
+  glow.addColorStop(1, 'rgba(239, 68, 68, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(0, 0, 24, 0, Math.PI * 2);
+  ctx.fill();
+
+  drawSingleBananaShape(ctx, 0, 0, bb.rotation, 1.32);
+  ctx.restore();
+}
+
+function drawMonkey(ctx: CanvasRenderingContext2D, m: MonkeyActor, time: number): void {
+  // Blink invisibility during post-hit invulnerability
+  if (m.invulnTimer > 0 && Math.floor(m.invulnTimer * 18) % 2 === 0 && m.hitFlashTimer <= 0) {
+    return;
+  }
+
+  ctx.save();
+  const cx = m.x + m.w / 2;
+  const footY = m.y + m.h;
+  ctx.translate(cx, footY);
+
+  // Double-jump celebratory spin
+  if (m.doubleSpinTimer > 0) {
+    const progress = 1 - m.doubleSpinTimer / 0.28;
+    ctx.translate(0, -m.h / 2);
+    ctx.rotate(m.facing * progress * Math.PI * 2);
+    ctx.translate(0, m.h / 2);
+
+    // Subtle spin wind ring
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.55)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, -m.h / 2, 24, 0, Math.PI * 1.4);
+    ctx.stroke();
+  }
+
+  ctx.scale(m.facing * m.scaleX, m.scaleY);
+
+  const flash = m.hitFlashTimer > 0;
+  const furDark = flash ? '#FFFFFF' : '#7C4425';
+  const furLight = flash ? '#FFFFFF' : '#F3C99F';
+
+  const runSwing = m.grounded ? Math.sin(m.runCycle) * Math.min(1, Math.abs(m.vx) / 220) : 0.7;
+  const tailWag = Math.sin(time * 7 + m.runCycle * 0.5) * 6;
+
+  // Curled monkey tail
+  ctx.strokeStyle = furDark;
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-6, -15);
+  ctx.bezierCurveTo(-22, -12, -28, -32 + tailWag, -18, -38 + tailWag);
+  ctx.stroke();
+
+  // Back leg
+  ctx.strokeStyle = '#5D3118';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(-4, -12);
+  ctx.lineTo(-6 - runSwing * 8, -2);
+  ctx.stroke();
+
+  // Back arm
+  ctx.beginPath();
+  ctx.moveTo(2, -23);
+  ctx.lineTo(10 + runSwing * 7, -14);
+  ctx.stroke();
+
+  // Torso
+  ctx.fillStyle = furDark;
+  ctx.beginPath();
+  ctx.ellipse(0, -19, 11, 13, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Belly patch
+  ctx.fillStyle = furLight;
+  ctx.beginPath();
+  ctx.ellipse(3, -18, 6.5, 8.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Front leg
+  ctx.strokeStyle = furDark;
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(2, -12);
+  ctx.lineTo(5 + runSwing * 9, -2);
+  ctx.stroke();
+
+  // Head
+  ctx.fillStyle = furDark;
+  ctx.beginPath();
+  ctx.arc(2, -35, 11.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Ear
+  ctx.fillStyle = furDark;
+  ctx.beginPath();
+  ctx.arc(-8, -35, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = furLight;
+  ctx.beginPath();
+  ctx.arc(-8, -35, 2.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Face mask & muzzle
+  ctx.fillStyle = furLight;
+  ctx.beginPath();
+  ctx.ellipse(6, -34, 7.5, 6.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(7.5, -31, 6.5, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Red forehead band / belt with trailing ties
+  const headbandColor = flash ? '#FFFFFF' : '#DC2626';
+  const headbandShade = flash ? '#FFFFFF' : '#991B1B';
+  const tieWave = Math.sin(time * 13) * 2.2;
+  ctx.fillStyle = headbandShade;
+  ctx.beginPath();
+  ctx.moveTo(-9, -41);
+  ctx.lineTo(-19 - Math.min(6, Math.abs(m.vx) * 0.02), -44 + tieWave);
+  ctx.lineTo(-16, -38 + tieWave * 0.5);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = headbandColor;
+  roundRect(ctx, -9, -43, 21, 5.5, 2);
+  ctx.fill();
+  ctx.fillStyle = headbandShade;
+  ctx.fillRect(-9, -39, 21, 1.5);
+  ctx.fillStyle = headbandColor;
+  ctx.beginPath();
+  ctx.arc(-9.5, -40.5, 2.6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eyes (blink briefly every few seconds)
+  const blinking = m.blinkTimer > 0 && m.blinkTimer < 0.11;
+  if (blinking) {
+    ctx.strokeStyle = '#1E1B18';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(4, -36);
+    ctx.lineTo(8, -36);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(6.5, -36, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#18181B';
+    ctx.beginPath();
+    ctx.arc(7.6, -36, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Cheerful smile
+  ctx.strokeStyle = '#4A2611';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(7, -30.5, 3, 0.1, Math.PI * 0.85);
+  ctx.stroke();
+
+  // Front arm
+  ctx.strokeStyle = furDark;
+  ctx.lineWidth = 5.5;
+  ctx.beginPath();
+  ctx.moveTo(-1, -24);
+  if (!m.grounded) {
+    ctx.lineTo(7, -34);
+  } else {
+    ctx.lineTo(-4 - runSwing * 8, -14);
+  }
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawSwingingVine(
+  ctx: CanvasRenderingContext2D,
+  v: RuntimeVine,
+  theme: StageDefinition['theme'],
+  time: number
+): void {
+  const tipX = v.anchorX + Math.sin(v.angle) * v.length;
+  const tipY = v.anchorY + Math.cos(v.angle) * v.length;
+
+  ctx.save();
+  // Branch canopy mount
+  ctx.fillStyle = theme.trunkColor;
+  ctx.beginPath();
+  ctx.arc(v.anchorX, v.anchorY, 8, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Braided liana rope
+  ctx.strokeStyle = '#3F6212';
+  ctx.lineWidth = 6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(v.anchorX, v.anchorY);
+  ctx.lineTo(tipX, tipY);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#84CC16';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(v.anchorX, v.anchorY);
+  ctx.lineTo(tipX, tipY);
+  ctx.stroke();
+
+  // Leafy grab handle knot at tip
+  const knotGlow = 0.35 + Math.sin(time * 4 + v.anchorX) * 0.12;
+  ctx.fillStyle = `rgba(190, 242, 100, ${knotGlow})`;
+  ctx.beginPath();
+  ctx.arc(tipX, tipY, 15, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#65A30D';
+  ctx.beginPath();
+  ctx.arc(tipX, tipY, 7, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Small leaves along vine
+  for (const t of [0.32, 0.66]) {
+    const lx = v.anchorX + Math.sin(v.angle) * v.length * t;
+    const ly = v.anchorY + Math.cos(v.angle) * v.length * t;
+    ctx.fillStyle = '#4D7C0F';
+    ctx.beginPath();
+    ctx.ellipse(lx + 7, ly, 7, 3.5, v.angle + 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawUpdraft(
+  ctx: CanvasRenderingContext2D,
+  ud: RuntimeUpdraft,
+  time: number
+): void {
+  ctx.save();
+  // Rising wind column gradient
+  const grad = ctx.createLinearGradient(0, ud.y + ud.h, 0, ud.y);
+  grad.addColorStop(0, 'rgba(167, 243, 208, 0.32)');
+  grad.addColorStop(0.6, 'rgba(204, 251, 241, 0.18)');
+  grad.addColorStop(1, 'rgba(204, 251, 241, 0)');
+  ctx.fillStyle = grad;
+  roundRect(ctx, ud.x, ud.y, ud.w, ud.h, 12);
+  ctx.fill();
+
+  // Animated upward wind streaks
+  ctx.strokeStyle = 'rgba(236, 253, 245, 0.55)';
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 4; i++) {
+    const laneX = ud.x + ud.w * (0.2 + i * 0.2) + Math.sin(time * 4 + i) * 4;
+    const cycle = ((time * 1.4 + i * 0.27) % 1);
+    const bottomY = ud.y + ud.h - cycle * (ud.h - 24);
+    const topY = Math.max(ud.y, bottomY - 36);
+    ctx.globalAlpha = (1 - cycle) * 0.85;
+    ctx.beginPath();
+    ctx.moveTo(laneX, bottomY);
+    ctx.lineTo(laneX, topY);
+    ctx.stroke();
+  }
+
+  // Stone vent base
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#334155';
+  roundRect(ctx, ud.x - 4, ud.y + ud.h - 10, ud.w + 8, 12, 4);
+  ctx.fill();
+  ctx.fillStyle = '#5EEAD4';
+  roundRect(ctx, ud.x + 6, ud.y + ud.h - 10, ud.w - 12, 4, 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawRollingCoconut(ctx: CanvasRenderingContext2D, c: RuntimeCoconut): void {
+  ctx.save();
+  const cx = c.x + c.w / 2;
+  const cy = c.y + c.h / 2;
+  const r = c.w / 2;
+
+  ctx.translate(cx, cy);
+  ctx.rotate(c.rotation);
+
+  // Spiky studs around rim
+  ctx.fillStyle = '#F43F5E';
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI * 2) / 8;
+    ctx.save();
+    ctx.rotate(a);
+    ctx.beginPath();
+    ctx.moveTo(-3.5, -r + 2);
+    ctx.lineTo(0, -r - 5);
+    ctx.lineTo(3.5, -r + 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Carved dark coconut boulder body
+  ctx.fillStyle = '#451A03';
+  ctx.beginPath();
+  ctx.arc(0, 0, r - 1, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#78350F';
+  ctx.beginPath();
+  ctx.arc(-2, -2, r - 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Three coconut eyes / wood grain rings
+  ctx.fillStyle = '#290F02';
+  ctx.beginPath();
+  ctx.arc(-4, -4, 2.5, 0, Math.PI * 2);
+  ctx.arc(4, -3, 2.5, 0, Math.PI * 2);
+  ctx.arc(0, 4, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawAmbientMotes(
+  ctx: CanvasRenderingContext2D,
+  viewW: number,
+  viewH: number,
+  cameraX: number,
+  time: number,
+  color: string
+): void {
+  ctx.fillStyle = color;
+  for (let i = 0; i < 18; i++) {
+    const mx = ((i * 173 - cameraX * 0.55 + time * (12 + (i % 4) * 5)) % (viewW + 40) + viewW + 40) % (viewW + 40) - 20;
+    const my = ((i * 97 + Math.sin(time * 0.9 + i) * 32) % viewH + viewH) % viewH;
+    const r = 1.6 + (i % 3) * 0.9;
+    ctx.beginPath();
+    ctx.arc(mx, my, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawMiniStar(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number): void {
+  ctx.beginPath();
+  for (let i = 0; i < 5; i++) {
+    const a1 = (i * Math.PI * 2) / 5 - Math.PI / 2;
+    const a2 = a1 + Math.PI / 5;
+    const x1 = cx + Math.cos(a1) * r;
+    const y1 = cy + Math.sin(a1) * r;
+    const x2 = cx + Math.cos(a2) * (r * 0.45);
+    const y2 = cy + Math.sin(a2) * (r * 0.45);
+    if (i === 0) ctx.moveTo(x1, y1);
+    else ctx.lineTo(x1, y1);
+    ctx.lineTo(x2, y2);
+  }
+  ctx.closePath();
+}
+
+function roundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+): void {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  ctx.lineTo(x + radius, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
