@@ -3,10 +3,12 @@ import { Lock, Star, Timer, Trophy, UserRound, Volume2, VolumeX } from 'lucide-r
 import type { PlayMode } from '../App';
 import type { AccountState } from '../lib/account';
 import { formatTrialTime, TrialBests } from '../game/timeTrials';
-import { STAGES } from '../game/levels';
+import { CATEGORIES, categoryOf, STAGES } from '../game/levels';
 import {
+  categoryStars,
   getStageRecord,
   isStageUnlocked,
+  nextStageInCategory,
   MAX_STARS,
   Progress,
   totalStars,
@@ -62,12 +64,26 @@ export function TitleScreen({
   const selectedPlayable = playable(selectedStage);
   const selectedTrialBest = trialBests[selectedStage];
 
+  const category = categoryOf(selectedStage);
+  const clearedIn = (stages: number[]) => stages.filter((i) => getStageRecord(progress, i).cleared);
+
   const switchMode = (next: PlayMode) => {
     if (next === mode) return;
     if (next === 'trial' && !getStageRecord(progress, selectedStage).cleared && clearedStages.length) {
-      onSelectStage(clearedStages[clearedStages.length - 1]);
+      // Prefer a cleared stage in the same category, else the latest cleared anywhere.
+      const here = clearedIn(category.stages);
+      onSelectStage(here.length ? here[here.length - 1] : clearedStages[clearedStages.length - 1]);
     }
     onModeChange(next);
+  };
+
+  const selectCategory = (stages: number[], id: (typeof CATEGORIES)[number]['id']) => {
+    if (trial) {
+      const cleared = clearedIn(stages);
+      if (cleared.length) onSelectStage(cleared[cleared.length - 1]);
+    } else {
+      onSelectStage(nextStageInCategory(progress, id));
+    }
   };
 
   return (
@@ -195,14 +211,46 @@ export function TitleScreen({
             })}
           </div>
 
-          {/* Clean Stage Selector Segmented Buttons */}
+          {/* Difficulty categories: each has its own chain of 5 stages */}
+          <div className="mb-2 flex flex-wrap gap-2" role="tablist" aria-label="Difficulty">
+            {CATEGORIES.map((c) => {
+              const active = c.id === category.id;
+              const disabled = trial && clearedIn(c.stages).length === 0;
+              const stars = categoryStars(progress, c.id);
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  disabled={disabled}
+                  title={disabled ? `Clear a ${c.name} stage to unlock its time trial` : undefined}
+                  onClick={() => selectCategory(c.stages, c.id)}
+                  className={`flex min-h-[40px] items-center gap-2 rounded-xl border px-3.5 text-sm font-bold whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40 ${
+                    active
+                      ? 'border-[#FACC15] bg-[#FACC15]/15 text-[#FACC15]'
+                      : 'border-[#F7F9F2]/15 bg-[#0B1D13]/75 text-[#D8E6D9] hover:bg-[#193B27]'
+                  }`}
+                >
+                  {c.name}
+                  <span className="flex items-center gap-0.5 font-mono-tabular text-xs font-semibold opacity-80">
+                    <Star className="h-3 w-3 fill-current" aria-hidden="true" />
+                    {stars}/{c.stages.length * 3}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Stages of the chosen category */}
           <div className="mb-5">
             <div
               className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-[#F7F9F2]/15 bg-[#0B1D13]/75 p-1"
               role="group"
-              aria-label="Select starting stage"
+              aria-label={`${category.name} stages`}
             >
-              {STAGES.map((st, idx) => {
+              {category.stages.map((idx, pos) => {
+                const st = STAGES[idx];
                 const active = selectedStage === idx;
                 const unlocked = playable(idx);
                 const rec = getStageRecord(progress, idx);
@@ -215,14 +263,14 @@ export function TitleScreen({
                       disabled
                       aria-label={
                         trial
-                          ? `${idx + 1}. ${st.name} (time trial locked: clear this stage first)`
-                          : `${idx + 1}. ${st.name} (locked: clear stage ${idx} first)`
+                          ? `${pos + 1}. ${st.name} (time trial locked: clear this stage first)`
+                          : `${pos + 1}. ${st.name} (locked: clear ${STAGES[category.stages[pos - 1]]?.name ?? 'the previous stage'} first)`
                       }
                       className="flex min-h-[44px] cursor-not-allowed flex-col items-start justify-center rounded-lg px-3 py-1 text-sm font-semibold whitespace-nowrap shrink-0 text-[#D8E6D9]/45"
                     >
                       <span className="flex items-center gap-1.5">
                         <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                        {idx + 1}. {st.name}
+                        {pos + 1}. {st.name}
                       </span>
                     </button>
                   );
@@ -240,7 +288,7 @@ export function TitleScreen({
                     }`}
                   >
                     <span>
-                      {idx + 1}. {st.name}
+                      {pos + 1}. {st.name}
                     </span>
                     {trial ? (
                       <span

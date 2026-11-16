@@ -1,4 +1,5 @@
 import { Timer, Trophy } from 'lucide-react';
+import { categoryOf } from '../game/levels';
 import { StageRecord, starsForRun } from '../game/progress';
 import { formatTrialTime } from '../game/timeTrials';
 import { GameState, StageSummary } from '../game/types';
@@ -61,7 +62,7 @@ export function GameModal({
     : isStageClear
       ? 'Stage Clear'
       : isVictory
-        ? 'Crown Totem Claimed'
+        ? `${summary ? categoryOf(summary.stageIndex).name : ''} Complete!`
         : 'Out of Hearts';
 
   const subtitle = isTrialClear
@@ -73,7 +74,13 @@ export function GameModal({
     : isStageClear
       ? `You cleared ${summary?.stageName ?? 'this stage'}.`
       : isVictory
-        ? 'You mastered every jungle stage and conquered the Moonlit Temple.'
+        ? `You cleared all ${summary ? categoryOf(summary.stageIndex).stages.length : 5} ${
+            summary ? categoryOf(summary.stageIndex).name : ''
+          } stages. ${
+            summary && categoryOf(summary.stageIndex).id !== 'hard'
+              ? 'Ready for a tougher category?'
+              : 'The whole jungle bows to you.'
+          }`
         : 'The jungle hazards got the best of you this run.';
 
   return (

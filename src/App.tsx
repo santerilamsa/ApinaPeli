@@ -12,12 +12,13 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { TitleScreen } from './components/TitleScreen';
 import { soundFX } from './game/audio';
 import { PlatformerEngine } from './game/engine';
-import { STAGES } from './game/levels';
+import { categoryOf, STAGES } from './game/levels';
 import {
   getStageRecord,
   isStageUnlocked,
   loadProgress,
   mergeProgress,
+  nextStageInCategory,
   nextStageToPlay,
   Progress,
   progressEquals,
@@ -344,14 +345,25 @@ export default function App() {
     engineRef.current?.advanceNextStage();
   }, []);
 
+  const summaryRef = useRef<StageSummary | null>(null);
+  summaryRef.current = summary;
+
+  /** After finishing a category: replay it from its first stage. */
   const handlePlayAgain = useCallback(() => {
+    const done = summaryRef.current;
     setSummary(null);
-    engineRef.current?.startNewGame(0);
+    engineRef.current?.startNewGame(done ? categoryOf(done.stageIndex).stages[0] : 0);
   }, []);
 
   const handleBackToTitle = useCallback(() => {
+    const done = summaryRef.current;
     setSummary(null);
-    setSelectedStage(nextStageToPlay(progressRef.current));
+    // Stay in the category just played, on its next stage to play.
+    setSelectedStage((sel) => {
+      if (done?.timeTrial) return sel;
+      const cat = categoryOf(done ? done.stageIndex : sel).id;
+      return nextStageInCategory(progressRef.current, cat);
+    });
     engineRef.current?.returnToTitle();
   }, []);
 

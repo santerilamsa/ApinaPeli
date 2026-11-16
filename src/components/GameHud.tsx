@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, ArrowUp, Magnet, Pause, Shield, Timer, Volume2, VolumeX, Zap } from 'lucide-react';
 import { PointerEvent as ReactPointerEvent, ReactNode, useRef, useState } from 'react';
+import { categoryOf, positionInCategory } from '../game/levels';
 import { formatTrialTime } from '../game/timeTrials';
 import { HudSnapshot } from '../game/types';
 
@@ -235,7 +236,10 @@ export function GameHud({
           )}
           <div className={`${hud.timeTrial ? 'hidden' : 'flex'} flex-col items-center rounded-xl border border-[#3C7A47]/40 bg-[#0B1D13]/82 px-4 py-2 text-center shadow-md`}>
             <div className="flex items-center gap-2 text-sm font-semibold text-[#F7F9F2]">
-              <span>Stage {hud.stageIndex + 1}/{hud.stageCount}</span>
+              <span>
+                {categoryOf(hud.stageIndex).name} {positionInCategory(hud.stageIndex) + 1}/
+                {categoryOf(hud.stageIndex).stages.length}
+              </span>
               <span aria-hidden="true">·</span>
               <span className="text-[#FACC15]">{hud.stageName}</span>
             </div>

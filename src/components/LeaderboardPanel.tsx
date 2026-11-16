@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Pencil, Star, Timer, Trophy, UserRound, X } from 'lucide-react';
 import type { LeaderboardBoard } from '../App';
-import { STAGES } from '../game/levels';
+import { categoryOf, positionInCategory, STAGE_ORDER, STAGES } from '../game/levels';
 import { formatTrialTime } from '../game/timeTrials';
 import type { AccountState } from '../lib/account';
 import { fetchTopScores, fetchTopTimes, getMyUid, loadNickname, saveNickname } from '../lib/leaderboard';
@@ -77,6 +77,8 @@ export function LeaderboardPanel({
   }, [board, stageIndex, reloadKey]);
 
   const stage = STAGES[stageIndex];
+  // Browse in menu order: Easy 1-5, Medium 1-5, Hard 1-5.
+  const orderPos = STAGE_ORDER.indexOf(stageIndex);
   const iconBtn =
     'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#F7F9F2]/20 bg-[#193B27] text-[#F7F9F2] hover:bg-[#224E35] disabled:opacity-35 disabled:hover:bg-[#193B27] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]';
 
@@ -128,23 +130,23 @@ export function LeaderboardPanel({
           <button
             type="button"
             aria-label="Previous stage"
-            disabled={stageIndex === 0}
-            onClick={() => onStageChange(stageIndex - 1)}
+            disabled={orderPos <= 0}
+            onClick={() => onStageChange(STAGE_ORDER[orderPos - 1])}
             className={iconBtn}
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
           <div className="min-w-0 flex-1 text-center">
             <div className="text-xs font-medium text-[#9CB8A3]">
-              Stage {stageIndex + 1}/{STAGES.length}
+              {categoryOf(stageIndex).name} {positionInCategory(stageIndex) + 1}/{categoryOf(stageIndex).stages.length}
             </div>
             <div className="truncate font-semibold text-[#FACC15]">{stage.name}</div>
           </div>
           <button
             type="button"
             aria-label="Next stage"
-            disabled={stageIndex === STAGES.length - 1}
-            onClick={() => onStageChange(stageIndex + 1)}
+            disabled={orderPos >= STAGE_ORDER.length - 1}
+            onClick={() => onStageChange(STAGE_ORDER[orderPos + 1])}
             className={iconBtn}
           >
             <ChevronRight className="h-5 w-5" />

@@ -1,4 +1,4 @@
-import { STAGES } from './levels';
+import { CATEGORIES, categoryOf, CategoryId, STAGES } from './levels';
 import { StageSummary } from './types';
 
 /**
@@ -48,17 +48,35 @@ export function totalStars(progress: Progress): number {
 
 export const MAX_STARS = STAGES.length * 3;
 
-/** Stage 1 is always open; every later stage opens once the one before it is cleared. */
+/**
+ * The first stage of each category (Easy, Medium, Hard) is always open; every
+ * later stage opens once the one before it in the same category is cleared.
+ */
 export function isStageUnlocked(progress: Progress, stageIndex: number): boolean {
-  return stageIndex === 0 || getStageRecord(progress, stageIndex - 1).cleared;
+  const order = categoryOf(stageIndex).stages;
+  const pos = order.indexOf(stageIndex);
+  return pos <= 0 || getStageRecord(progress, order[pos - 1]).cleared;
 }
 
-/** The furthest unlocked stage that has not been cleared yet (or the last stage). */
+/** The first uncleared stage of a category (or its last stage once all are cleared). */
+export function nextStageInCategory(progress: Progress, category: CategoryId): number {
+  const order = CATEGORIES.find((c) => c.id === category)!.stages;
+  return order.find((i) => !getStageRecord(progress, i).cleared) ?? order[order.length - 1];
+}
+
+/** Where to pick up: the first category that still has an uncleared stage. */
 export function nextStageToPlay(progress: Progress): number {
-  for (let i = 0; i < STAGES.length; i++) {
-    if (!getStageRecord(progress, i).cleared) return i;
+  for (const c of CATEGORIES) {
+    const open = c.stages.find((i) => !getStageRecord(progress, i).cleared);
+    if (open !== undefined) return open;
   }
-  return STAGES.length - 1;
+  const last = CATEGORIES[CATEGORIES.length - 1].stages;
+  return last[last.length - 1];
+}
+
+export function categoryStars(progress: Progress, category: CategoryId): number {
+  const order = CATEGORIES.find((c) => c.id === category)!.stages;
+  return order.reduce((sum, i) => sum + countStars(getStageRecord(progress, i)), 0);
 }
 
 export function starsForRun(summary: StageSummary): RunStars {

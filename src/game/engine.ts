@@ -1,5 +1,5 @@
 import { soundFX } from './audio';
-import { STAGES } from './levels';
+import { categoryOf, nextInCategory, STAGES } from './levels';
 import {
   FloatingText,
   MAGNET_RADIUS,
@@ -328,13 +328,15 @@ export class PlatformerEngine {
 
   public advanceNextStage(): void {
     soundFX.unlock();
-    if (this.stageIndex + 1 < STAGES.length) {
+    // Stages run in order within their category (Easy / Medium / Hard).
+    const next = nextInCategory(this.stageIndex);
+    if (next !== null) {
       this.hearts = Math.min(MAX_HEARTS, this.hearts + 1);
-      this.loadStage(this.stageIndex + 1, true);
+      this.loadStage(next, true);
       this.setGameState('PLAYING');
       this.startLoop();
     } else {
-      this.startNewGame(0);
+      this.startNewGame(categoryOf(this.stageIndex).stages[0]);
     }
   }
 
@@ -1488,7 +1490,8 @@ export class PlatformerEngine {
           timeTrial: false,
         };
 
-        if (this.stageIndex + 1 < STAGES.length) {
+        // Last stage of a category = category complete (victory screen).
+        if (nextInCategory(this.stageIndex) !== null) {
           soundFX.playStageClear();
           this.setGameState('STAGE_CLEAR');
           this.callbacks.onStageClear(summary);

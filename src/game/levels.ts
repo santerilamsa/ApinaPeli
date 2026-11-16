@@ -1,105 +1,8 @@
-import { StageDefinition, StageTheme } from './types';
+import { EXTRA_STAGES } from './levelsExtra';
+import { THEMES } from './themes';
+import { StageDefinition } from './types';
 
-const THEMES: Record<'meadow' | 'canopy' | 'ruins' | 'sunset' | 'lagoon' | 'moonlit', StageTheme> = {
-  meadow: {
-    id: 'meadow',
-    skyTop: '#2E7D6B',
-    skyBottom: '#E6F2B8',
-    sunColor: '#FEF08A',
-    farHillColor: '#3A7D63',
-    midHillColor: '#245E49',
-    trunkColor: '#4A3121',
-    canopyLeafDark: '#1A4733',
-    canopyLeafLight: '#4CA65B',
-    earthFill: '#543825',
-    earthTrim: '#3B2516',
-    mossTop: '#65C454',
-    mossHighlight: '#9BE374',
-    ambientDust: 'rgba(254, 249, 195, 0.48)',
-  },
-  canopy: {
-    id: 'canopy',
-    skyTop: '#235943',
-    skyBottom: '#D6DF9B',
-    sunColor: '#FDE68A',
-    farHillColor: '#2B5B44',
-    midHillColor: '#1B4332',
-    trunkColor: '#3B281B',
-    canopyLeafDark: '#143625',
-    canopyLeafLight: '#3C7A47',
-    earthFill: '#4A3121',
-    earthTrim: '#342014',
-    mossTop: '#4CA64C',
-    mossHighlight: '#80CF66',
-    ambientDust: 'rgba(254, 243, 199, 0.42)',
-  },
-  ruins: {
-    id: 'ruins',
-    skyTop: '#163840',
-    skyBottom: '#78B2A5',
-    sunColor: '#E0F2FE',
-    farHillColor: '#1E4A4B',
-    midHillColor: '#143638',
-    trunkColor: '#2C3D39',
-    canopyLeafDark: '#102B2B',
-    canopyLeafLight: '#2E6F65',
-    earthFill: '#445354',
-    earthTrim: '#2E3A3B',
-    mossTop: '#47A88C',
-    mossHighlight: '#7AD4B4',
-    ambientDust: 'rgba(204, 251, 241, 0.36)',
-  },
-  sunset: {
-    id: 'sunset',
-    skyTop: '#2E1F47',
-    skyBottom: '#F59E6C',
-    sunColor: '#FDBA74',
-    farHillColor: '#48284A',
-    midHillColor: '#321D36',
-    trunkColor: '#3B2228',
-    canopyLeafDark: '#261426',
-    canopyLeafLight: '#6B3E52',
-    earthFill: '#543534',
-    earthTrim: '#392121',
-    mossTop: '#D97746',
-    mossHighlight: '#FBBF6E',
-    ambientDust: 'rgba(254, 215, 170, 0.44)',
-  },
-  lagoon: {
-    id: 'lagoon',
-    skyTop: '#133C4B',
-    skyBottom: '#99E2D0',
-    sunColor: '#CCFBF1',
-    farHillColor: '#1B525E',
-    midHillColor: '#133D47',
-    trunkColor: '#2E3436',
-    canopyLeafDark: '#0F3036',
-    canopyLeafLight: '#2D8A7B',
-    earthFill: '#3B4D52',
-    earthTrim: '#263438',
-    mossTop: '#2DD4BF',
-    mossHighlight: '#99F6E4',
-    ambientDust: 'rgba(204, 251, 241, 0.44)',
-  },
-  moonlit: {
-    id: 'moonlit',
-    skyTop: '#121530',
-    skyBottom: '#4C518C',
-    sunColor: '#E0E7FF',
-    farHillColor: '#20244A',
-    midHillColor: '#161936',
-    trunkColor: '#242338',
-    canopyLeafDark: '#12142B',
-    canopyLeafLight: '#434173',
-    earthFill: '#383A52',
-    earthTrim: '#242638',
-    mossTop: '#6366F1',
-    mossHighlight: '#A5B4FC',
-    ambientDust: 'rgba(224, 231, 255, 0.42)',
-  },
-};
-
-export const STAGES: StageDefinition[] = [
+const BASE_STAGES: StageDefinition[] = [
   // =========================================================================
   // STAGE 1: BREEZE MEADOW (Easy · Long: wind updrafts, swinging vines, coconuts)
   // =========================================================================
@@ -807,3 +710,43 @@ export const STAGES: StageDefinition[] = [
     },
   },
 ];
+
+/**
+ * All stages. Saves, leaderboards and time trials refer to a stage by its index
+ * here, so new stages are only ever appended: never reorder this list.
+ */
+export const STAGES: StageDefinition[] = [...BASE_STAGES, ...EXTRA_STAGES];
+
+export type CategoryId = 'easy' | 'medium' | 'hard';
+
+export interface StageCategory {
+  id: CategoryId;
+  name: string;
+  /** Stage indices (into STAGES) in play order; each opens when the one before it is cleared. */
+  stages: number[];
+}
+
+export const CATEGORIES: StageCategory[] = [
+  { id: 'easy', name: 'Easy', stages: [0, 1, 2, 7, 8] },
+  { id: 'medium', name: 'Medium', stages: [3, 4, 9, 10, 11] },
+  { id: 'hard', name: 'Hard', stages: [5, 12, 13, 6, 14] },
+];
+
+/** Every stage in menu order (Easy 1-5, Medium 1-5, Hard 1-5). */
+export const STAGE_ORDER: number[] = CATEGORIES.flatMap((c) => c.stages);
+
+export function categoryOf(stageIndex: number): StageCategory {
+  return CATEGORIES.find((c) => c.stages.includes(stageIndex)) ?? CATEGORIES[0];
+}
+
+/** 0-based position of the stage inside its category. */
+export function positionInCategory(stageIndex: number): number {
+  return Math.max(0, categoryOf(stageIndex).stages.indexOf(stageIndex));
+}
+
+/** The stage after this one in the same category, or null if it was the last. */
+export function nextInCategory(stageIndex: number): number | null {
+  const c = categoryOf(stageIndex);
+  const i = c.stages.indexOf(stageIndex);
+  return i >= 0 && i + 1 < c.stages.length ? c.stages[i + 1] : null;
+}
