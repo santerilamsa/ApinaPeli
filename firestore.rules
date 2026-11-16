@@ -1,0 +1,40 @@
+rules_version = '2';
+
+// Canopy Dash leaderboard rules. Paste into Firebase console -> Firestore -> Rules.
+//
+// leaderboards/stage-{n}/scores/{uid}: one entry per player per stage.
+// Anyone may read. A signed-in (anonymous) player may only write their own
+// entry, only with sane values, and may never lower their stored score.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /leaderboards/{stageId}/scores/{uid} {
+      function validEntry() {
+        let d = request.resource.data;
+        return stageId.matches('stage-[0-9]{1,2}')
+          && d.keys().hasOnly(['name', 'score', 'time', 'updatedAt'])
+          && d.keys().hasAll(['name', 'score', 'time', 'updatedAt'])
+          // Same rule as normalizeNickname() in src/lib/leaderboard.ts
+          && d.name is string && d.name.matches('[\\p{L}\\p{N} _-]{2,16}')
+          // Upper bound is well above what one stage can award; stops absurd values.
+          && d.score is int && d.score >= 0 && d.score <= 50000
+          && d.time is int && d.time >= 3 && d.time <= 3600
+          && d.updatedAt == request.time;
+      }
+
+      function isOwner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+
+      allow read: if true;
+      allow create: if isOwner() && validEntry();
+      allow update: if isOwner() && validEntry()
+        && request.resource.data.score >= resource.data.score;
+      allow delete: if false;
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

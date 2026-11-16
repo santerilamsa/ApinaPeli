@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameHud } from './components/GameHud';
 import { GameModal } from './components/GameModal';
+import { LeaderboardPanel } from './components/LeaderboardPanel';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { TitleScreen } from './components/TitleScreen';
 import { soundFX } from './game/audio';
@@ -22,6 +23,7 @@ import {
   StageRecord,
 } from './game/progress';
 import { GameState, HudSnapshot, StageSummary } from './game/types';
+import { leaderboardEnabled } from './lib/leaderboard';
 
 const BEST_SCORE_KEY = 'canopy_dash_best_score_v1';
 
@@ -78,6 +80,11 @@ export default function App() {
 
   const selectedStageRef = useRef<number>(selectedStage);
   selectedStageRef.current = selectedStage;
+
+  // Stage shown in the leaderboard panel; null while the panel is closed.
+  const [leaderboardStage, setLeaderboardStage] = useState<number | null>(null);
+  const leaderboardOpenRef = useRef(false);
+  leaderboardOpenRef.current = leaderboardStage !== null;
 
   // Engine callbacks are registered once, so they read the latest progress through a ref.
   const progressRef = useRef<Progress>(progress);
@@ -185,7 +192,14 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const isTyping = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
+      // Let text fields (leaderboard nickname) receive Space/Enter/M normally.
+      if (isTyping(e)) return;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
         e.preventDefault();
       }
@@ -198,6 +212,10 @@ export default function App() {
       const current = gameStateRef.current;
 
       if (current === 'TITLE_MENU') {
+        if (leaderboardOpenRef.current) {
+          if (e.code === 'Escape') setLeaderboardStage(null);
+          return;
+        }
         if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
           handleStart(selectedStageRef.current);
         }
@@ -273,6 +291,15 @@ export default function App() {
           onStart={handleStart}
           muted={muted}
           onToggleMute={handleToggleMute}
+          onOpenLeaderboard={leaderboardEnabled ? () => setLeaderboardStage(selectedStage) : undefined}
+        />
+      )}
+
+      {gameState === 'TITLE_MENU' && leaderboardStage !== null && (
+        <LeaderboardPanel
+          stageIndex={leaderboardStage}
+          onStageChange={setLeaderboardStage}
+          onClose={() => setLeaderboardStage(null)}
         />
       )}
 

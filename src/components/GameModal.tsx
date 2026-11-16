@@ -1,5 +1,7 @@
 import { StageRecord, starsForRun } from '../game/progress';
 import { GameState, StageSummary } from '../game/types';
+import { leaderboardEnabled } from '../lib/leaderboard';
+import { LeaderboardSubmit } from './LeaderboardSubmit';
 import { StarRow } from './StarRow';
 
 interface GameModalProps {
@@ -111,6 +113,10 @@ export function GameModal({
             </div>
           );
         })()}
+
+        {leaderboardEnabled && summary && (isStageClear || isVictory) && (
+          <LeaderboardSubmit summary={summary} />
+        )}
 
         {/* Summary Metrics for Clear / Victory / Game Over */}
         {summary && !isPaused && (

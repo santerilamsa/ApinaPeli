@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Lock, Star, Volume2, VolumeX } from 'lucide-react';
+import { Lock, Star, Trophy, Volume2, VolumeX } from 'lucide-react';
 import { STAGES } from '../game/levels';
 import {
   getStageRecord,
@@ -19,6 +19,8 @@ interface TitleScreenProps {
   onStart: (stageIdx: number) => void;
   muted: boolean;
   onToggleMute: () => void;
+  /** Present only when the online leaderboard is configured. */
+  onOpenLeaderboard?: () => void;
 }
 
 export function TitleScreen({
@@ -29,6 +31,7 @@ export function TitleScreen({
   onStart,
   muted,
   onToggleMute,
+  onOpenLeaderboard,
 }: TitleScreenProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const selectedRecord = getStageRecord(progress, selectedStage);
@@ -239,6 +242,17 @@ export function TitleScreen({
             >
               Start Game
             </button>
+
+            {onOpenLeaderboard && (
+              <button
+                type="button"
+                onClick={onOpenLeaderboard}
+                className="flex min-h-[48px] items-center gap-2 rounded-xl border border-[#F7F9F2]/25 bg-[#0B1D13]/75 px-4 text-sm font-semibold text-[#F7F9F2] hover:bg-[#193B27] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]"
+              >
+                <Trophy className="h-4 w-4 text-[#FACC15]" aria-hidden="true" />
+                Leaderboard
+              </button>
+            )}
 
             <div className="flex flex-col gap-1 text-sm font-medium text-[#D8E6D9]">
               <div className="flex items-center gap-2" aria-label={`${starsEarned} of ${MAX_STARS} stars collected`}>
