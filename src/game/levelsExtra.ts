@@ -89,8 +89,6 @@ export const EXTRA_STAGES: StageDefinition[] = [
       { x: 2929, y: 492, minX: 2794, maxX: 3033, speed: 101 },
     ],
     powerUps: [
-      { x: 330, y: 558, kind: 'magnet' },
-      { x: 2049, y: 557, kind: 'speed' },
       { x: 4920, y: 538, kind: 'shield' },
     ],
     boss: { name: 'Grove Guardian', variant: 'forest', speedScale: 0.84, x: 5320, y: 580, arenaMinX: 4895, arenaMaxX: 5490, triggerX: 4830, hp: 3 },
@@ -177,8 +175,6 @@ export const EXTRA_STAGES: StageDefinition[] = [
       { x: 4690, y: 640, minX: 4580, maxX: 4770, speed: 100 },
     ],
     powerUps: [
-      { x: 330, y: 558, kind: 'magnet' },
-      { x: 2159, y: 537, kind: 'speed' },
       { x: 5030, y: 538, kind: 'shield' },
     ],
     boss: { name: 'Hollow Brute', variant: 'moss', speedScale: 0.9, x: 5430, y: 580, arenaMinX: 5005, arenaMaxX: 5600, triggerX: 4940, hp: 3 },
@@ -268,8 +264,6 @@ export const EXTRA_STAGES: StageDefinition[] = [
       { x: 2551, y: 584, minX: 2440, maxX: 2632, speed: 100 },
     ],
     powerUps: [
-      { x: 330, y: 558, kind: 'magnet' },
-      { x: 2115, y: 499, kind: 'speed' },
       { x: 4841, y: 458, kind: 'shield' },
     ],
     boss: { name: 'Falls Keeper', variant: 'jade', speedScale: 1, x: 5241, y: 500, arenaMinX: 4816, arenaMaxX: 5411, triggerX: 4751, hp: 4 },
@@ -353,8 +347,6 @@ export const EXTRA_STAGES: StageDefinition[] = [
       { x: 2971, y: 494, minX: 2860, maxX: 3052, speed: 93 },
     ],
     powerUps: [
-      { x: 330, y: 558, kind: 'magnet' },
-      { x: 2146, y: 598, kind: 'speed' },
       { x: 5076, y: 458, kind: 'shield' },
     ],
     boss: { name: 'Causeway Colossus', variant: 'moss', speedScale: 1.05, x: 5476, y: 500, arenaMinX: 5051, arenaMaxX: 5646, triggerX: 4986, hp: 4 },
@@ -454,8 +446,6 @@ export const EXTRA_STAGES: StageDefinition[] = [
       { x: 4587, y: 640, minX: 4453, maxX: 4690, speed: 96 },
     ],
     powerUps: [
-      { x: 330, y: 558, kind: 'magnet' },
-      { x: 2078, y: 590, kind: 'speed' },
       { x: 5545, y: 458, kind: 'shield' },
     ],
     boss: { name: 'Cliff Chieftain', variant: 'ember', speedScale: 1.1, x: 5945, y: 500, arenaMinX: 5520, arenaMaxX: 6115, triggerX: 5455, hp: 4 },
@@ -537,8 +527,6 @@ export const EXTRA_STAGES: StageDefinition[] = [
     ],
     coconuts: [],
     powerUps: [
-      { x: 330, y: 558, kind: 'magnet' },
-      { x: 2094, y: 598, kind: 'speed' },
       { x: 5597, y: 458, kind: 'shield' },
     ],
     boss: { name: 'Gorge Tyrant', variant: 'ember', speedScale: 1.2, x: 5997, y: 500, arenaMinX: 5572, arenaMaxX: 6167, triggerX: 5507, hp: 5 },
@@ -628,8 +616,6 @@ export const EXTRA_STAGES: StageDefinition[] = [
     ],
     coconuts: [],
     powerUps: [
-      { x: 330, y: 558, kind: 'magnet' },
-      { x: 2169, y: 598, kind: 'speed' },
       { x: 5783, y: 458, kind: 'shield' },
     ],
     boss: { name: 'Storm Ape', variant: 'jade', speedScale: 1.26, x: 6183, y: 500, arenaMinX: 5758, arenaMaxX: 6353, triggerX: 5693, hp: 5 },
@@ -731,8 +717,6 @@ export const EXTRA_STAGES: StageDefinition[] = [
     ],
     coconuts: [],
     powerUps: [
-      { x: 330, y: 558, kind: 'magnet' },
-      { x: 3103, y: 598, kind: 'speed' },
       { x: 7109, y: 458, kind: 'shield' },
     ],
     boss: { name: 'Peak King', variant: 'silverback', speedScale: 1.32, x: 7509, y: 500, arenaMinX: 7084, arenaMaxX: 7679, triggerX: 7019, hp: 6 },

@@ -316,13 +316,8 @@ function generate(spec: Spec, worldH: number) {
   };
   const goal = { x: arena.x + 790, y: arena.y };
 
-  // Power-ups: magnet on the start block, speed near checkpoint 1, shield at the arena edge
-  const cp1Block = route[cpIdx[0]];
-  const powerUps = [
-    { x: 330, y: 600 - 42, kind: 'magnet' },
-    { x: Math.round(cp1Block.x + cp1Block.w - 60), y: cp1Block.y - 42, kind: 'speed' },
-    { x: arena.x + 70, y: arena.y - 42, kind: 'shield' },
-  ];
+  // Shield power-up at the edge of the boss arena
+  const powerUps = [{ x: arena.x + 70, y: arena.y - 42, kind: 'shield' }];
 
   return {
     stage: {
