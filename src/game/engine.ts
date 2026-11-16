@@ -134,6 +134,7 @@ export class PlatformerEngine {
 
     window.addEventListener('blur', this.handleWindowBlur);
     window.addEventListener('resize', this.handleResize);
+    window.addEventListener('orientationchange', this.handleResize);
     this.handleResize();
   }
 
@@ -141,6 +142,7 @@ export class PlatformerEngine {
     this.stopLoop();
     window.removeEventListener('blur', this.handleWindowBlur);
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('orientationchange', this.handleResize);
   }
 
   private handleResize = (): void => {
@@ -152,6 +154,9 @@ export class PlatformerEngine {
     this.canvas.style.width = `${width}px`;
     this.canvas.style.height = `${height}px`;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // iOS can leave the page scrolled after an orientation change, which
+    // misaligns touches with the HUD buttons.
+    window.scrollTo(0, 0);
   };
 
   private handleWindowBlur = (): void => {

@@ -23,7 +23,7 @@ export function TitleScreen({
   const [imgFailed, setImgFailed] = useState(false);
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-[#0B1D13] text-[#F7F9F2]">
+    <div className="relative h-dvh w-full overflow-hidden bg-[#0B1D13] text-[#F7F9F2]">
       {/* Illustrated Key Art Backdrop with CSS Fallback */}
       {!imgFailed ? (
         <img
@@ -72,7 +72,8 @@ export function TitleScreen({
       </div>
 
       {/* Left-Aligned Hero Lockup Over Calm Negative Space */}
-      <div className="relative z-10 flex h-full flex-col justify-between px-6 py-8 sm:px-12 sm:py-12 lg:px-16">
+      {/* Scrolls vertically when the menu is taller than the screen (phone in landscape). */}
+      <div className="relative z-10 flex h-full flex-col justify-between overflow-y-auto overscroll-contain [touch-action:pan-y] px-6 py-8 sm:px-12 sm:py-12 lg:px-16">
         <div className="my-auto max-w-lg">
           {/* Bespoke Inline SVG Title Lockup */}
           <div className="mb-4">

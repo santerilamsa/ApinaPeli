@@ -22,6 +22,17 @@
     font-family: var(--font-body);
     background-color: #0b1d13;
     touch-action: none;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  /* Pin the document so iOS (standalone PWA) cannot scroll or shift it when
+     the device rotates; a shifted page puts tap targets out of line with the
+     rendered buttons. */
+  body {
+    position: fixed;
+    inset: 0;
+    overscroll-behavior: none;
   }
 }
 
