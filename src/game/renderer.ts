@@ -46,6 +46,28 @@ export interface RuntimeBeetle {
   alive: boolean;
   squashTimer: number;
   animPhase: number;
+  /**
+   * The ground patroller takes a world's look and habits: a beetle in the jungle,
+   * a hopping frog in the swamp, a charging goat in the mountains, a scarab in the temple.
+   */
+  kind: 'beetle' | 'frog' | 'goat' | 'scarab';
+  /** Ground level (top y when standing), for the frog's hops. */
+  baseY: number;
+  vy: number;
+  /** Frog: time on the ground before the next hop. Goat: windup / rest time. */
+  timer: number;
+  /** Goat: 'walk', 'windup', 'charge' or 'rest'. */
+  mode: 'walk' | 'windup' | 'charge' | 'rest';
+}
+
+/** Temple floor spikes: hidden, then a rattle, then up for a moment. */
+export interface RuntimeSpikeTrap {
+  x: number;
+  /** Floor top under the trap. */
+  y: number;
+  w: number;
+  /** Seconds into the cycle (SPIKE_CYCLE long). */
+  t: number;
 }
 
 export interface RuntimeToucan {
@@ -137,6 +159,8 @@ export interface RuntimeBossBanana {
   rotation: number;
   spin: number;
   active: boolean;
+  /** What is thrown: a banana (gorilla), a water blob (croc) or a rock (stone giant). */
+  kind?: 'banana' | 'water' | 'rock';
 }
 
 export interface RuntimeGorillaBoss {
@@ -188,7 +212,11 @@ export interface RuntimeGorillaBoss {
     | 'slamWindup'
     | 'slam'
     | 'armRest'
-    | 'walls';
+    | 'walls'
+    | 'stuck'
+    | 'boulderWindup'
+    | 'rollWindup'
+    | 'roll';
   timer: number;
   attackCounter: number;
   shotsFired: number;
@@ -214,8 +242,8 @@ export interface RuntimeGorillaBoss {
   combo: number;
   /** Stone golem's arm, a platform while it rests after a slam. */
   arm: { x: number; y: number; w: number; h: number } | null;
-  /** Stone walls raised by the golem (rise 0..1, life seconds). */
-  walls: { x: number; y: number; w: number; h: number; full: number; rise: number; life: number }[];
+  /** Stone pillars raised by the golem: cracks first (warn), then they rise (0..1) and stand for life seconds. */
+  walls: { x: number; y: number; w: number; h: number; full: number; rise: number; life: number; warn: number }[];
 }
 
 /** Ground shockwave from a boss landing; jump over it. */
@@ -236,6 +264,8 @@ export interface RuntimeRainCoconut {
   /** Seconds left before it starts to fall (warning marker shown meanwhile). */
   warn: number;
   rotation: number;
+  /** A falling rock instead of a coconut. */
+  rock?: boolean;
 }
 
 export interface RuntimeSpider {
@@ -335,6 +365,7 @@ export interface RenderWorldState {
   crumblePlatforms: RuntimeCrumblePlatform[];
   mushrooms: RuntimeMushroom[];
   beetles: RuntimeBeetle[];
+  spikes: RuntimeSpikeTrap[];
   toucans: RuntimeToucan[];
   bananas: RuntimeBanana[];
   vines: RuntimeVine[];
@@ -495,10 +526,15 @@ export function renderGameWorld(
     drawRollingCoconut(ctx, c);
   }
 
-  // Beetles
+  // Temple floor spikes
+  for (const sp of world.spikes) drawSpikeTrap(ctx, sp, worldTime);
+
+  // Beetles (and their world variants)
   for (const beetle of world.beetles) {
     if (beetle.alive || beetle.squashTimer > 0) {
-      drawBeetle(ctx, beetle);
+      if (beetle.kind === 'frog') drawFrog(ctx, beetle);
+      else if (beetle.kind === 'goat') drawGoat(ctx, beetle, worldTime);
+      else drawBeetle(ctx, beetle);
     }
   }
 
@@ -1393,6 +1429,10 @@ function drawRainCoconut(ctx: CanvasRenderingContext2D, rc: RuntimeRainCoconut, 
   ctx.restore();
 
   if (rc.warn > 0) return;
+  if (rc.rock) {
+    drawRock(ctx, rc.x, rc.y, 16, rc.rotation);
+    return;
+  }
   // The falling coconut
   ctx.save();
   ctx.translate(rc.x, rc.y);
@@ -1481,17 +1521,21 @@ function drawBeetle(ctx: CanvasRenderingContext2D, b: RuntimeBeetle): void {
   ctx.lineTo(13, step);
   ctx.stroke();
 
-  // Shell dome
-  ctx.fillStyle = '#DC2626';
+  // Shell dome (a golden scarab in the temple)
+  const scarab = b.kind === 'scarab';
+  ctx.fillStyle = scarab ? '#CA8A04' : '#DC2626';
   ctx.beginPath();
   ctx.arc(0, -5, 16, Math.PI, 0);
   ctx.closePath();
   ctx.fill();
 
   // Dark shell rim & spots
-  ctx.fillStyle = '#7F1D1D';
+  ctx.fillStyle = scarab ? '#713F12' : '#7F1D1D';
   ctx.fillRect(-16, -7, 32, 4);
-  ctx.fillStyle = '#FCA5A5';
+  if (scarab) {
+    ctx.fillRect(-1, -20, 2, 13);
+  }
+  ctx.fillStyle = scarab ? '#2DD4BF' : '#FCA5A5';
   ctx.beginPath();
   ctx.arc(-5, -13, 3, 0, Math.PI * 2);
   ctx.arc(4, -15, 2.5, 0, Math.PI * 2);
@@ -1507,6 +1551,143 @@ function drawBeetle(ctx: CanvasRenderingContext2D, b: RuntimeBeetle): void {
   ctx.arc(11.5, -10, 2, 0, Math.PI * 2);
   ctx.fill();
 
+  ctx.restore();
+}
+
+const SPIKE_CYCLE = 2.6;
+
+function drawSpikeTrap(ctx: CanvasRenderingContext2D, sp: RuntimeSpikeTrap, time: number): void {
+  // Height 0..1: hidden 0-1.2 s, rattling tips 1.2-1.6 s, up 1.6-2.6 s
+  const t = sp.t % SPIKE_CYCLE;
+  let k = 0;
+  if (t >= 1.2 && t < 1.6) k = 0.18 + Math.sin(time * 60) * 0.05;
+  else if (t >= 1.6) k = Math.min(1, (t - 1.6) / 0.08) * (t > 2.45 ? Math.max(0, (SPIKE_CYCLE - t) / 0.15) : 1);
+  ctx.save();
+  // Slot in the floor
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+  ctx.fillRect(sp.x - 2, sp.y - 2, sp.w + 4, 4);
+  if (k > 0) {
+    const h = 24 * k;
+    ctx.fillStyle = '#D6D3D1';
+    ctx.strokeStyle = '#57534E';
+    ctx.lineWidth = 1.5;
+    const n = Math.max(2, Math.round(sp.w / 12));
+    const sw = sp.w / n;
+    for (let i = 0; i < n; i++) {
+      ctx.beginPath();
+      ctx.moveTo(sp.x + i * sw, sp.y);
+      ctx.lineTo(sp.x + i * sw + sw / 2, sp.y - h);
+      ctx.lineTo(sp.x + (i + 1) * sw, sp.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawFrog(ctx: CanvasRenderingContext2D, b: RuntimeBeetle): void {
+  ctx.save();
+  ctx.translate(b.x + b.w / 2, b.y + b.h);
+  if (!b.alive) ctx.scale(1.35, 0.38);
+  else ctx.scale(b.dir, 1);
+  const airborne = b.alive && b.y < b.baseY - 1;
+  // Back legs: tucked on the ground, stretched in a hop
+  ctx.fillStyle = '#15803D';
+  if (airborne) {
+    ctx.fillRect(-20, -8, 12, 5);
+    ctx.fillRect(-26, -5, 8, 4);
+  } else {
+    ctx.beginPath();
+    ctx.ellipse(-9, -6, 9, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Body
+  ctx.fillStyle = '#22C55E';
+  ctx.beginPath();
+  ctx.ellipse(0, -11, 14, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#BBF7D0';
+  ctx.beginPath();
+  ctx.ellipse(3, -6, 9, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Spots
+  ctx.fillStyle = '#166534';
+  ctx.beginPath();
+  ctx.arc(-5, -15, 2.5, 0, Math.PI * 2);
+  ctx.arc(-9, -10, 2, 0, Math.PI * 2);
+  ctx.fill();
+  // Eyes on top
+  for (const ex of [4, 11]) {
+    ctx.fillStyle = '#22C55E';
+    ctx.beginPath();
+    ctx.arc(ex, -20, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(ex, -21, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.arc(ex + 1, -21, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Front legs
+  ctx.fillStyle = '#15803D';
+  ctx.fillRect(7, -4, 4, 4);
+  ctx.restore();
+}
+
+function drawGoat(ctx: CanvasRenderingContext2D, b: RuntimeBeetle, time: number): void {
+  ctx.save();
+  const cx = b.x + b.w / 2;
+  const footY = b.y + b.h;
+  if (b.alive && b.mode === 'windup') {
+    // Pawing the ground: dust and a warning arrow
+    const pulse = 0.55 + Math.sin(time * 28) * 0.45;
+    dashedLine(ctx, cx, footY - 16, cx + b.dir * 150, footY - 16, `rgba(251, 146, 60, ${0.4 + pulse * 0.4})`);
+  }
+  ctx.translate(cx, footY);
+  if (!b.alive) ctx.scale(1.35, 0.38);
+  else ctx.scale(b.dir, 1);
+  const run = b.mode === 'charge' ? 3 : 1;
+  const step = Math.sin(b.animPhase * run) * 3;
+  // Legs
+  ctx.fillStyle = '#57534E';
+  ctx.fillRect(-13, -12, 5, 12 + step * 0.5);
+  ctx.fillRect(-4, -12, 5, 12 - step * 0.5);
+  ctx.fillRect(6, -12, 5, 12 + step * 0.5);
+  ctx.fillRect(13, -12, 5, 12 - step * 0.5);
+  // Shaggy body
+  ctx.fillStyle = '#F5F5F4';
+  ctx.beginPath();
+  ctx.ellipse(0, -18, 19, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#E7E5E4';
+  ctx.fillRect(-14, -12, 28, 4);
+  // Head (lowered when charging)
+  const headY = b.mode === 'charge' || b.mode === 'windup' ? -16 : -24;
+  ctx.fillStyle = '#F5F5F4';
+  ctx.beginPath();
+  ctx.ellipse(19, headY, 7, 6, 0.3, 0, Math.PI * 2);
+  ctx.fill();
+  // Curled horns
+  ctx.strokeStyle = '#78716C';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(15, headY - 4, 6, Math.PI * 1.1, Math.PI * 2.2);
+  ctx.stroke();
+  // Beard and eye
+  ctx.fillStyle = '#D6D3D1';
+  ctx.beginPath();
+  ctx.moveTo(21, headY + 4);
+  ctx.lineTo(24, headY + 11);
+  ctx.lineTo(18, headY + 5);
+  ctx.fill();
+  ctx.fillStyle = b.mode === 'charge' ? '#DC2626' : '#0F172A';
+  ctx.beginPath();
+  ctx.arc(21, headY - 1, 1.6, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 
@@ -2045,132 +2226,212 @@ function drawEagleBoss(ctx: CanvasRenderingContext2D, boss: RuntimeGorillaBoss, 
   ctx.restore();
 }
 
-// ---------------- Stone golem ----------------
+// ---------------- Stone giant ----------------
 function drawGolemBoss(ctx: CanvasRenderingContext2D, boss: RuntimeGorillaBoss, time: number): void {
   const flash = boss.hitFlashTimer > 0;
-  const stone = flash ? '#FFFFFF' : boss.mega ? '#57534E' : '#78716C';
-  const stoneDark = flash ? '#E7E5E4' : '#44403C';
+  const stone = flash ? '#FFFFFF' : boss.phase2 ? '#8A6F64' : boss.mega ? '#6B6560' : '#8C857D';
+  const stoneDark = flash ? '#E7E5E4' : '#4A4541';
   const moss = '#4D7C0F';
   const glow = boss.phase2 ? '#F87171' : '#22D3EE';
   const pulse = 0.55 + Math.sin(time * 28) * 0.45;
   const floor = boss.floorY;
   ctx.save();
 
-  // Raised stone walls
+  // Pillars: glowing cracks as a warning, then stone columns
   for (const w of boss.walls) {
+    if (w.warn > 0) {
+      ctx.fillStyle = `rgba(239, 68, 68, ${0.25 + pulse * 0.25})`;
+      ctx.fillRect(w.x - 4, floor - 6, w.w + 8, 6);
+      ctx.strokeStyle = `rgba(254, 202, 202, ${0.6 + pulse * 0.4})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(w.x, floor - 2);
+      ctx.lineTo(w.x + w.w * 0.3, floor - 5);
+      ctx.lineTo(w.x + w.w * 0.55, floor - 1);
+      ctx.lineTo(w.x + w.w, floor - 4);
+      ctx.stroke();
+      continue;
+    }
     if (w.h <= 0) continue;
     ctx.fillStyle = stoneDark;
     ctx.fillRect(w.x, w.y, w.w, w.h);
-    ctx.fillStyle = stone;
+    ctx.fillStyle = '#8C857D';
     ctx.fillRect(w.x + 4, w.y + 4, w.w - 8, w.h - 4);
     ctx.fillStyle = stoneDark;
-    for (let yy = w.y + 30; yy < floor - 6; yy += 34) ctx.fillRect(w.x + 4, yy, w.w - 8, 3);
+    for (let yy = w.y + 28; yy < floor - 6; yy += 30) ctx.fillRect(w.x + 4, yy, w.w - 8, 3);
     ctx.fillStyle = moss;
     ctx.fillRect(w.x, w.y, w.w, 5);
   }
 
-  if (boss.alive && boss.state === 'slamWindup') {
-    // Red zone where the fist will land
-    ctx.fillStyle = `rgba(239, 68, 68, ${0.14 + pulse * 0.14})`;
-    ctx.fillRect(boss.targetX - 45, floor - 90, 90, 90);
-    ctx.save();
-    ctx.strokeStyle = `rgba(248, 113, 113, ${0.55 + pulse * 0.4})`;
-    ctx.setLineDash([7, 6]);
-    ctx.lineWidth = 2.5;
-    ctx.strokeRect(boss.targetX - 45, floor - 90, 90, 90);
-    ctx.restore();
-  }
-
-  // Arm: raised while winding up, lying on the ground as a bridge after the slam
-  const shoulderX = boss.x + 6;
-  const shoulderY = boss.y + boss.h * 0.35;
-  if (boss.alive && boss.arm) {
-    const a = boss.arm;
-    ctx.fillStyle = stoneDark;
-    ctx.fillRect(a.x, a.y, a.w, a.h);
-    ctx.fillStyle = stone;
-    ctx.fillRect(a.x + 3, a.y + 3, a.w - 6, a.h - 6);
-    ctx.fillStyle = moss;
-    ctx.fillRect(a.x, a.y, a.w, 4);
-    // Fist resting on the ground
-    ctx.fillStyle = stoneDark;
-    ctx.fillRect(a.x - 6, a.y, 60, floor - a.y);
-    ctx.fillStyle = stone;
-    ctx.fillRect(a.x - 2, a.y + 4, 52, floor - a.y - 4);
-    // Upper arm from the shoulder down to the bridge
-    ctx.strokeStyle = stoneDark;
-    ctx.lineWidth = 26;
-    ctx.beginPath();
-    ctx.moveTo(shoulderX, shoulderY);
-    ctx.lineTo(a.x + a.w - 4, a.y + 10);
-    ctx.stroke();
-  } else if (boss.alive) {
-    const raised = boss.state === 'slamWindup' ? Math.min(1, boss.timer / 0.4) : 0;
-    const handX = shoulderX - 30 - raised * 10;
-    const handY = shoulderY + 90 - raised * 200;
-    ctx.strokeStyle = stoneDark;
-    ctx.lineWidth = 26;
-    ctx.beginPath();
-    ctx.moveTo(shoulderX, shoulderY);
-    ctx.lineTo(handX, handY);
-    ctx.stroke();
-    ctx.fillStyle = stone;
-    ctx.fillRect(handX - 24, handY - 20, 48, 44);
-  }
-
-  // Body
   const cx = boss.x + boss.w / 2;
-  ctx.translate(cx, boss.y + boss.h);
-  applyDefeatFade(ctx, boss);
-  ctx.scale(boss.scaleX, boss.scaleY);
-  const W = boss.w;
-  const H = boss.h;
-  ctx.fillStyle = stoneDark;
-  ctx.fillRect(-W / 2, -H, W, H);
-  ctx.fillStyle = stone;
-  ctx.fillRect(-W / 2 + 5, -H + 5, W - 10, H - 5);
-  // Stone block seams
-  ctx.fillStyle = stoneDark;
-  for (let yy = -H + 60; yy < -10; yy += 52) ctx.fillRect(-W / 2 + 5, yy, W - 10, 3);
-  ctx.fillRect(-2, -H * 0.55, 4, H * 0.3);
-  // Moss and vines
-  ctx.fillStyle = moss;
-  ctx.fillRect(-W / 2, -H, W, 6);
-  ctx.fillRect(-W / 2 + 10, -H, 8, 40);
-  ctx.fillRect(W / 2 - 22, -H + 70, 6, 50);
-  // Face: glowing eyes, angrier when hurt
-  const eyeY = -H + 50;
-  ctx.fillStyle = glow;
-  ctx.globalAlpha *= 0.75 + Math.sin(time * 4) * 0.25;
-  ctx.fillRect(-W * 0.32, eyeY, W * 0.2, 9);
-  ctx.fillRect(W * 0.08, eyeY, W * 0.2, 9);
-  ctx.globalAlpha = boss.alive ? 1 : Math.max(0, boss.defeatAnimTimer / 0.8);
-  ctx.fillStyle = stoneDark;
-  ctx.fillRect(-W * 0.25, eyeY + 30, W * 0.5, 8);
-  // The crystal on its head: the weak point (dim while guarded)
-  const guarded = boss.stompGuard > 0;
-  const crystalH = boss.mega ? 34 : 26;
-  ctx.fillStyle = guarded ? '#64748B' : glow;
-  ctx.beginPath();
-  ctx.moveTo(0, -H - crystalH);
-  ctx.lineTo(14, -H - 4);
-  ctx.lineTo(0, -H + 2);
-  ctx.lineTo(-14, -H - 4);
-  ctx.closePath();
-  ctx.fill();
-  if (!guarded && boss.alive) {
-    ctx.strokeStyle = `rgba(255, 255, 255, ${0.3 + pulse * 0.3})`;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  }
-  if (boss.mega) {
-    // Mega: stone horns
-    ctx.fillStyle = stoneDark;
+  if (boss.alive && boss.state === 'slamWindup') {
+    // Both sides of the giant: the shockwaves start here
+    ctx.strokeStyle = `rgba(248, 113, 113, ${0.5 + pulse * 0.45})`;
+    ctx.lineWidth = 3.5;
     for (const side of [-1, 1]) {
       ctx.beginPath();
-      ctx.moveTo(side * (W / 2 - 4), -H);
-      ctx.lineTo(side * (W / 2 + 14), -H - 30);
-      ctx.lineTo(side * (W / 2 - 22), -H);
+      ctx.ellipse(cx + side * (boss.w * 0.7), floor - 4, 30 + pulse * 6, 8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  if (boss.alive && boss.state === 'rollWindup') {
+    dashedLine(ctx, cx, floor - 30, cx + boss.facing * 260, floor - 30, `rgba(251, 146, 60, ${0.45 + pulse * 0.4})`);
+  }
+
+  ctx.translate(cx, boss.y + boss.h);
+  applyDefeatFade(ctx, boss);
+  ctx.scale(boss.facing * boss.scaleX, boss.scaleY);
+  const W = boss.w;
+  const H = boss.h;
+  const vulnerable = boss.alive && boss.state === 'stuck';
+  const crystal = (x: number, y: number, size: number) => {
+    ctx.fillStyle = vulnerable ? glow : '#64748B';
+    ctx.beginPath();
+    ctx.moveTo(x, y - size);
+    ctx.lineTo(x + size * 0.5, y - 4);
+    ctx.lineTo(x, y + 2);
+    ctx.lineTo(x - size * 0.5, y - 4);
+    ctx.closePath();
+    ctx.fill();
+    if (vulnerable) {
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.4 + pulse * 0.5})`;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+  };
+
+  const rolling = boss.state === 'roll' || (boss.state === 'rollWindup' && boss.timer > 0.25);
+  if (rolling) {
+    // Curled up into a boulder
+    const r = W * 0.5;
+    ctx.save();
+    ctx.translate(0, -r);
+    ctx.rotate(boss.state === 'roll' ? (boss.x / r) * boss.facing : Math.sin(time * 30) * 0.08);
+    ctx.fillStyle = stoneDark;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = stone;
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = stoneDark;
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r * 0.2, Math.sin(a) * r * 0.2);
+      ctx.lineTo(Math.cos(a + 0.3) * (r - 5), Math.sin(a + 0.3) * (r - 5));
+      ctx.stroke();
+    }
+    ctx.fillStyle = moss;
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 2, -0.6, 0.6);
+    ctx.lineTo(0, 0);
+    ctx.fill();
+    ctx.restore();
+    ctx.restore();
+    return;
+  }
+
+  const walking = boss.alive && boss.state === 'idle';
+  const step = walking ? Math.sin(time * 7) : 0;
+  const bob = walking ? Math.abs(step) * 3 : 0;
+
+  // Legs
+  ctx.fillStyle = stoneDark;
+  ctx.fillRect(-W * 0.34, -H * 0.3 - step * 3, W * 0.26, H * 0.3 + step * 3);
+  ctx.fillRect(W * 0.08, -H * 0.3 + step * 3, W * 0.26, H * 0.3 - step * 3);
+  ctx.fillStyle = stone;
+  ctx.fillRect(-W * 0.31, -H * 0.27 - step * 3, W * 0.2, H * 0.24);
+  ctx.fillRect(W * 0.11, -H * 0.27 + step * 3, W * 0.2, H * 0.24);
+
+  ctx.translate(0, -bob);
+  // Arms: hand positions by state
+  let hand: [number, number];
+  const st = boss.state;
+  if (st === 'slamWindup') hand = [W * 0.3, -H * 1.15 - Math.min(1, boss.timer / 0.3) * 10];
+  else if (st === 'stuck' || st === 'slam' || st === 'walls') hand = [W * 0.66, -10];
+  else if (st === 'boulderWindup' || st === 'rain') hand = [W * 0.12, -H * 1.12];
+  else hand = [W * 0.52, -H * 0.32 + step * 6];
+  const shoulderY = -H * 0.74;
+  // Back arm first (darker), then the body, then the front arm
+  ctx.strokeStyle = stoneDark;
+  ctx.lineCap = 'round';
+  ctx.lineWidth = W * 0.2;
+  ctx.beginPath();
+  ctx.moveTo(-W * 0.36, shoulderY);
+  ctx.lineTo(-hand[0], hand[1]);
+  ctx.stroke();
+  ctx.fillStyle = stoneDark;
+  ctx.fillRect(-hand[0] - W * 0.14, hand[1] - W * 0.12, W * 0.28, W * 0.26);
+
+  // Torso
+  ctx.fillStyle = stoneDark;
+  ctx.fillRect(-W * 0.44, -H * 0.88, W * 0.88, H * 0.62);
+  ctx.fillStyle = stone;
+  ctx.fillRect(-W * 0.4, -H * 0.85, W * 0.8, H * 0.56);
+  ctx.fillStyle = stoneDark;
+  ctx.fillRect(-W * 0.4, -H * 0.6, W * 0.8, 3);
+  ctx.fillRect(-1.5, -H * 0.85, 3, H * 0.25);
+  // Glowing rune on the chest
+  ctx.fillStyle = glow;
+  ctx.globalAlpha *= 0.6 + Math.sin(time * 3) * 0.25;
+  ctx.fillRect(-W * 0.08, -H * 0.5, W * 0.16, 4);
+  ctx.fillRect(-2, -H * 0.56, 4, H * 0.12);
+  ctx.globalAlpha = boss.alive ? 1 : Math.max(0, boss.defeatAnimTimer / 0.8);
+  ctx.fillStyle = moss;
+  ctx.fillRect(-W * 0.44, -H * 0.88, W * 0.88, 5);
+  ctx.fillRect(-W * 0.3, -H * 0.88, 6, 26);
+
+  // Head, set a little forward
+  ctx.fillStyle = stoneDark;
+  ctx.fillRect(-W * 0.18, -H, W * 0.42, H * 0.16);
+  ctx.fillStyle = stone;
+  ctx.fillRect(-W * 0.15, -H + 3, W * 0.36, H * 0.13);
+  ctx.fillStyle = glow;
+  const eyeH = boss.phase2 || st === 'slamWindup' || st === 'rollWindup' ? 4 : 6;
+  ctx.fillRect(W * 0.02, -H * 0.93, W * 0.07, eyeH);
+  ctx.fillRect(W * 0.13, -H * 0.93, W * 0.07, eyeH);
+  // Crystal on the head: the weak spot, glowing only while it is stuck
+  crystal(W * 0.03, -H, boss.mega ? 30 : 24);
+  if (boss.mega) {
+    ctx.fillStyle = stoneDark;
+    for (const dx of [-W * 0.18, W * 0.22]) {
+      ctx.beginPath();
+      ctx.moveTo(dx - 6, -H);
+      ctx.lineTo(dx + (dx < 0 ? -10 : 10), -H - 22);
+      ctx.lineTo(dx + 6, -H);
+      ctx.fill();
+    }
+  }
+
+  // Front arm
+  ctx.strokeStyle = stone;
+  ctx.lineWidth = W * 0.2;
+  ctx.beginPath();
+  ctx.moveTo(W * 0.36, shoulderY);
+  ctx.lineTo(hand[0], hand[1]);
+  ctx.stroke();
+  ctx.fillStyle = stone;
+  ctx.fillRect(hand[0] - W * 0.14, hand[1] - W * 0.12, W * 0.28, W * 0.26);
+  ctx.fillStyle = stoneDark;
+  ctx.fillRect(hand[0] - W * 0.14, hand[1] + W * 0.02, W * 0.28, 3);
+  if (st === 'boulderWindup') {
+    // The rock it is about to throw
+    ctx.restore();
+    ctx.save();
+    drawRock(ctx, cx, boss.y - 26, 20, time * 2);
+  }
+  if (vulnerable) {
+    // Dizzy stars over the stuck giant
+    ctx.restore();
+    ctx.save();
+    ctx.fillStyle = '#FDE047';
+    for (let i = 0; i < 3; i++) {
+      const a = time * 4 + (i / 3) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * 28, boss.y - 40 + Math.sin(a) * 7, 3.5, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -2465,11 +2726,56 @@ function drawGorillaBoss(
   ctx.restore();
 }
 
+/** A rough grey boulder (stone giant throws, falling rocks). */
+function drawRock(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rotation: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rotation);
+  ctx.fillStyle = '#78716C';
+  ctx.strokeStyle = '#44403C';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const rr = r * (i % 2 === 0 ? 1 : 0.84);
+    if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#A8A29E';
+  ctx.beginPath();
+  ctx.arc(-r * 0.3, -r * 0.3, r * 0.28, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawBossBanana(
   ctx: CanvasRenderingContext2D,
   bb: RuntimeBossBanana,
   time: number
 ): void {
+  if (bb.kind === 'rock') {
+    drawRock(ctx, bb.x, bb.y, 15, bb.rotation);
+    return;
+  }
+  if (bb.kind === 'water') {
+    ctx.save();
+    ctx.fillStyle = 'rgba(94, 234, 212, 0.85)';
+    ctx.strokeStyle = 'rgba(15, 118, 110, 0.9)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(bb.x, bb.y, 12, 10, Math.atan2(bb.vy, bb.vx), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+    ctx.beginPath();
+    ctx.arc(bb.x - 3, bb.y - 3, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
   ctx.save();
   ctx.translate(bb.x, bb.y);
 

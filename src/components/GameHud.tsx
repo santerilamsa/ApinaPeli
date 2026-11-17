@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight, ArrowUp, Magnet, Pause, Shield, Timer, Volume2, VolumeX, Zap } from 'lucide-react';
-import { PointerEvent as ReactPointerEvent, ReactNode, useRef, useState } from 'react';
+import { PointerEvent as ReactPointerEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { categoryOf, DAILY_INDEX, dailyTier, positionInCategory } from '../game/levels';
-import { categoryName, t, useLang } from '../i18n';
+import { categoryName, t, TKey, useLang } from '../i18n';
 import { formatTrialTime } from '../game/timeTrials';
 import { HudSnapshot } from '../game/types';
 
@@ -146,6 +146,43 @@ interface GameHudProps {
   onTouchInput: (control: 'left' | 'right' | 'jump', pressed: boolean) => void;
 }
 
+/** Card shown for a few seconds when a boss fight starts: name, title and how to hit it. */
+function BossIntro({ hud }: { hud: HudSnapshot }) {
+  const [shownFor, setShownFor] = useState<string | null>(null);
+  const [visible, setVisible] = useState(false);
+  const name = hud.bossName;
+
+  useEffect(() => {
+    if (!name) {
+      setShownFor(null);
+      return;
+    }
+    if (shownFor === name) return;
+    setShownFor(name);
+    setVisible(true);
+    const id = window.setTimeout(() => setVisible(false), 2800);
+    return () => window.clearTimeout(id);
+    // Only a new boss (name appearing) starts the card.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name]);
+
+  if (!visible || !name || !hud.bossSpecies) return null;
+  const species = hud.bossSpecies;
+  return (
+    <div className="pointer-events-none fixed inset-x-0 top-[22%] z-20 flex justify-center px-4" role="status" aria-live="polite">
+      <div className="animate-toast-in flex max-w-sm flex-col items-center gap-1 rounded-2xl border-2 border-[#FB7185]/70 bg-[#0B1D13]/92 px-6 py-4 text-center shadow-2xl">
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-[#FB7185]">
+          {t('bossIntroLabel')}
+          {hud.bossMega && <span className="rounded bg-[#FACC15] px-1.5 py-0.5 text-[10px] tracking-wider text-[#0B1D13]">MEGA</span>}
+        </div>
+        <div className="font-display text-2xl font-extrabold text-[#F7F9F2]">{name}</div>
+        <div className="text-sm font-semibold text-[#FACC15]">{t(`bossTitle_${species}` as TKey)}</div>
+        <div className="mt-1 text-xs text-[#C7DACB]">{t(`bossHint_${species}` as TKey)}</div>
+      </div>
+    </div>
+  );
+}
+
 export function GameHud({
   hud,
   muted,
@@ -156,6 +193,7 @@ export function GameHud({
   useLang();
   return (
     <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-4 sm:p-5">
+      <BossIntro hud={hud} />
       {/* Top Perimeter Status Clusters (<15% viewport height, no backdrop-filter over canvas) */}
       <div className="flex items-start justify-between gap-4">
         {/* Top-Left: Hearts, Bananas, Score, then active power-ups */}

@@ -62,6 +62,10 @@ const en = {
   wardrobe: 'Wardrobe',
 
   // Categories
+  world_easy: 'Jungle',
+  world_medium: 'Swamp',
+  world_hard: 'Mountains',
+  world_expert: 'Temple',
   cat_easy: 'Easy',
   cat_medium: 'Medium',
   cat_hard: 'Hard',
@@ -205,6 +209,15 @@ const en = {
   popBlocked: 'BLOCKED!',
   popStorm: 'STORM PHASE!',
   popEnraged: 'ENRAGED!',
+  bossIntroLabel: 'Boss',
+  bossTitle_gorilla: 'Guardian of the Jungle',
+  bossTitle_croc: 'Lord of the Swamp',
+  bossTitle_eagle: 'Ruler of the Peaks',
+  bossTitle_golem: 'Keeper of the Temple',
+  bossHint_gorilla: 'Jump on its head',
+  bossHint_croc: 'Jump on its back while it rests on the surface',
+  bossHint_eagle: 'Jump on it when it lands after a dive',
+  bossHint_golem: 'Hit the crystal while its fists are stuck',
   popAchievement: 'Achievement!',
 
   // Daily
@@ -322,6 +335,10 @@ const fi: Record<TKey, string> = {
   achievements: 'Saavutukset',
   wardrobe: 'Vaatekaappi',
 
+  world_easy: 'Viidakko',
+  world_medium: 'Suo',
+  world_hard: 'Vuoret',
+  world_expert: 'Temppeli',
   cat_easy: 'Helppo',
   cat_medium: 'Keskivaikea',
   cat_hard: 'Vaikea',
@@ -458,6 +475,15 @@ const fi: Record<TKey, string> = {
   popBlocked: 'TORJUTTU!',
   popStorm: 'MYRSKYVAIHE!',
   popEnraged: 'RAIVOISSAAN!',
+  bossIntroLabel: 'Pomo',
+  bossTitle_gorilla: 'Viidakon vartija',
+  bossTitle_croc: 'Suon valtias',
+  bossTitle_eagle: 'Vuorten hallitsija',
+  bossTitle_golem: 'Temppelin vartija',
+  bossHint_gorilla: 'Hyppää sen päähän',
+  bossHint_croc: 'Hyppää selkään, kun se lepää pinnalla',
+  bossHint_eagle: 'Hyppää päälle, kun se laskeutuu syöksyn jälkeen',
+  bossHint_golem: 'Osu kristalliin, kun nyrkit ovat jumissa maassa',
   popAchievement: 'Saavutus!',
 
   dailyTitle: 'Päivän haaste',

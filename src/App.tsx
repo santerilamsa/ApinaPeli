@@ -133,6 +133,8 @@ export default function App() {
     checkpointReached: false,
     elapsedSeconds: 0,
     bossName: null,
+    bossSpecies: null,
+    bossMega: false,
     bossHp: 0,
     bossMaxHp: 0,
     magnetSeconds: 0,
@@ -224,6 +226,8 @@ export default function App() {
     setAchievements(all);
     if (announce) setToasts((q) => [...q, ...fresh]);
   }, []);
+
+  const dismissToast = useCallback(() => setToasts((q) => q.slice(1)), []);
 
   const persistStats = useCallback((force: boolean) => {
     const now = Date.now();
@@ -746,7 +750,7 @@ export default function App() {
         />
       )}
 
-      <AchievementToast queue={toasts} onDone={() => setToasts((q) => q.slice(1))} />
+      <AchievementToast queue={toasts} onDone={dismissToast} />
 
       <OfflineIndicator />
     </main>

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Award } from 'lucide-react';
 import { AchievementId } from '../game/achievements';
 import { t, TKey, useLang } from '../i18n';
@@ -8,13 +8,17 @@ import { soundFX } from '../game/audio';
 export function AchievementToast({ queue, onDone }: { queue: AchievementId[]; onDone: () => void }) {
   useLang();
   const current = queue[0];
+  // Keep the latest callback without restarting the toast: the parent re-renders
+  // on every banana, and a restart replayed the chime and reset the timer each time.
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
 
   useEffect(() => {
     if (!current) return;
     soundFX.playCheckpoint();
-    const id = window.setTimeout(onDone, 3200);
+    const id = window.setTimeout(() => onDoneRef.current(), 3200);
     return () => window.clearTimeout(id);
-  }, [current, onDone]);
+  }, [current]);
 
   if (!current) return null;
   return (

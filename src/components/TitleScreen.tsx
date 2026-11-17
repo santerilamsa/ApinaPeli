@@ -14,11 +14,11 @@ import {
   Progress,
   totalStars,
 } from '../game/progress';
-import { categoryName, stageSubtitle, t, useLang } from '../i18n';
+import { categoryName, stageSubtitle, t, TKey, useLang } from '../i18n';
 import { PWAInstallButton } from './PWAInstallButton';
 import { MonkeyPreview } from './MonkeyPreview';
 import type { OutfitId } from '../game/outfits';
-import { StarRow } from './StarRow';
+import { WorldMap } from './WorldMap';
 
 interface TitleScreenProps {
   bestScore: number;
@@ -261,7 +261,10 @@ export function TitleScreen({
                       : 'border-[#F7F9F2]/15 bg-[#0B1D13]/75 text-[#D8E6D9] hover:bg-[#193B27]'
                   }`}
                 >
-                  {categoryName(c.id)}
+                  <span className="flex flex-col items-start leading-tight">
+                    <span>{t(`world_${c.id}` as TKey)}</span>
+                    <span className="text-[10px] font-semibold opacity-75">{categoryName(c.id)}</span>
+                  </span>
                   <span className="flex items-center gap-0.5 font-mono-tabular text-xs font-semibold opacity-80">
                     <Star className="h-3 w-3 fill-current" aria-hidden="true" />
                     {stars}/{c.stages.length * 3}
@@ -273,78 +276,21 @@ export function TitleScreen({
 
           {/* Stages of the chosen category */}
           <div className="mb-5">
-            <div
-              className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-[#F7F9F2]/15 bg-[#0B1D13]/75 p-1"
-              role="group"
-              aria-label={t('categoryStages', { category: categoryName(category.id) })}
-            >
-              {category.stages.map((idx, pos) => {
-                const st = STAGES[idx];
-                const active = selectedStage === idx;
-                const unlocked = playable(idx);
-                const rec = getStageRecord(progress, idx);
-                const best = trialBests[idx];
-                if (!unlocked) {
-                  return (
-                    <button
-                      key={st.id}
-                      type="button"
-                      disabled
-                      aria-label={
-                        trial
-                          ? t('stageLockedTrial', { n: pos + 1, name: st.name })
-                          : t('stageLocked', {
-                              n: pos + 1,
-                              name: st.name,
-                              prev: STAGES[category.stages[pos - 1]]?.name ?? t('previousStage'),
-                            })
-                      }
-                      className="flex min-h-[44px] cursor-not-allowed flex-col items-start justify-center rounded-lg px-3 py-1 text-sm font-semibold whitespace-nowrap shrink-0 text-[#D8E6D9]/45"
-                    >
-                      <span className="flex items-center gap-1.5">
-                        <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                        {pos + 1}. {st.name}
-                      </span>
-                    </button>
-                  );
-                }
-                return (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => onSelectStage(idx)}
-                    aria-pressed={active}
-                    className={`flex min-h-[44px] flex-col items-start justify-center rounded-lg px-3 py-1 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15] ${
-                      active
-                        ? 'bg-[#FACC15] text-[#0B1D13]'
-                        : 'text-[#D8E6D9] hover:bg-[#193B27] hover:text-[#F7F9F2]'
-                    }`}
-                  >
-                    <span>
-                      {pos + 1}. {st.name}
-                    </span>
-                    {trial ? (
-                      <span
-                        className={`font-mono-tabular text-xs ${active ? 'text-[#0B1D13]' : 'text-[#9CB8A3]'}`}
-                      >
-                        {best ? formatTrialTime(best.timeMs) : '–:––.––'}
-                      </span>
-                    ) : (
-                      <StarRow
-                        earned={[rec.cleared, rec.allBananas, rec.noHit]}
-                        tone={active ? 'onYellow' : 'onDark'}
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+            <WorldMap
+              category={category}
+              progress={progress}
+              selectedStage={selectedStage}
+              trial={trial}
+              trialBests={trialBests}
+              playable={playable}
+              onSelectStage={onSelectStage}
+            />
 
             {STAGES[selectedStage] && (
               <div className="mt-2.5 flex flex-col gap-1.5 text-xs font-medium text-[#C7DACB]">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold text-[#FACC15]">
-                    {categoryName(category.id)}
+                    {category.stages.indexOf(selectedStage) + 1}. {STAGES[selectedStage].name}
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>{stageSubtitle(STAGES[selectedStage].id, STAGES[selectedStage].subtitle)}</span>

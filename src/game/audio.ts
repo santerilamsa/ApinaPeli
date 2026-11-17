@@ -208,6 +208,44 @@ class SoundEngine {
     this.tone(580, 320, 0.09, 'sine', 0.07, 0.02);
   }
 
+  // ---- Boss voices by species ----
+  public playCrocHiss(): void {
+    this.tone(240, 150, 0.42, 'sawtooth', 0.05);
+    this.tone(95, 60, 0.4, 'triangle', 0.11);
+  }
+
+  /** Double jaw snap. */
+  public playCrocSnap(): void {
+    this.tone(330, 90, 0.08, 'square', 0.12);
+    this.tone(270, 70, 0.1, 'sawtooth', 0.1, 0.07);
+  }
+
+  public playSplash(): void {
+    this.tone(950, 300, 0.12, 'sine', 0.06);
+    this.tone(620, 180, 0.2, 'triangle', 0.08, 0.03);
+    this.tone(400, 120, 0.22, 'sine', 0.05, 0.07);
+  }
+
+  public playEagleScreech(): void {
+    this.tone(1500, 950, 0.36, 'sawtooth', 0.045);
+    this.tone(1900, 1150, 0.3, 'triangle', 0.06, 0.05);
+  }
+
+  public playWingFlap(): void {
+    this.tone(210, 110, 0.14, 'sine', 0.09);
+    this.tone(190, 100, 0.14, 'sine', 0.08, 0.16);
+  }
+
+  public playGolemRumble(): void {
+    this.tone(72, 44, 0.65, 'sawtooth', 0.11);
+    this.tone(56, 36, 0.6, 'triangle', 0.15, 0.05);
+  }
+
+  public playGolemStomp(): void {
+    this.tone(78, 30, 0.32, 'triangle', 0.2);
+    this.tone(52, 26, 0.34, 'sawtooth', 0.1, 0.01);
+  }
+
   public playBossPunch(): void {
     this.tone(175, 48, 0.16, 'sawtooth', 0.12);
     this.tone(110, 38, 0.19, 'triangle', 0.15, 0.02);

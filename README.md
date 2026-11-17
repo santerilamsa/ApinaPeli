@@ -54,7 +54,10 @@ sovelluksena (PWA) puhelimella ja tietokoneella, myös ilman nettiyhteyttä.
 
 ### Kentät ja vaikeustasot
 Kenttiä on 20, jaettuna neljään kategoriaan, joissa kussakin on 5 kenttää.
-Jokainen kategoria on oma maailmansa, jolla on oma maisemansa ja pomonsa:
+Jokainen kategoria on oma maailmansa, jolla on oma maisemansa, pomonsa ja
+vihollisensa: suossa hyppivät sammakot, vuorilla puskevat vuohet ja temppelissä
+skarabeukset sekä lattiasta nousevat piikit. Valikossa kentät näkyvät
+maailmakarttana, jonka viimeinen pysäkki on pomo:
 
 | Helppo (Easy) | Keskivaikea (Medium) | Vaikea (Hard) | Mestari (Expert) |
 |---|---|---|---|
@@ -77,7 +80,8 @@ kaatunut. Pomoon osutaan hyppäämällä sen päälle, ja jokaisen osuman jälke
 nopeutuu, eikä samaa osumaa voi toistaa heti. Areenalla on tasanteita, joille voi
 hypätä karkuun.
 
-Pomo saa uuden tempun jokaisessa kategorian kentässä. Viidennen kentän pomo on
+Pomotaistelun alussa näytetään esittelyruutu, jossa on pomon nimi ja vinkki,
+miten siihen osutaan. Pomo saa uuden tempun jokaisessa kategorian kentässä. Viidennen kentän pomo on
 mega-versio: isompi, ja puolessa välissä elämiä se raivostuu (toinen vaihe).
 
 | Maailma | Pomo | Miten voitetaan |
@@ -85,7 +89,7 @@ mega-versio: isompi, ja puolessa välissä elämiä se raivostuu (toinen vaihe).
 | Viidakko | Gorilla | Banaaniheitot, loikat ja lyönnit; hyppää päähän |
 | Suo | Krokotiili | Ui piilossa ja nappaa kuplien kohdalta; hyppää selkään, kun se lepää pinnalla. Myöhemmin hännänisku, tuplanappaus ja vesisylky |
 | Vuoret | Jättiläiskotka | Lentää ulottumattomissa, syöksyy merkittyyn kohtaan ja jää hetkeksi maahan: silloin päälle. Myöhemmin kivisade ja siipituuli |
-| Temppeli | Muinainen kivijättiläinen | Iskee nyrkin maahan, ja käsi jää sillaksi päähän asti; nostaa kiviseiniä seinähyppyjä varten. Osu päässä olevaan kristalliin |
+| Temppeli | Muinainen kivijättiläinen | Kävelee kohti ja iskee nyrkit maahan (shokkiaallot), jolloin nyrkit jäävät hetkeksi jumiin: hyppää päähän ja osu kristalliin. Myöhemmin kivenheitto, maasta nousevat pilarit ja kieriminen kivipallona |
 
 ### Tähdet ja pisteet
 Jokaisesta kentästä voi saada 3 tähteä: **läpäisy**, **kaikki banaanit** ja
