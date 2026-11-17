@@ -111,7 +111,7 @@ const ARENA_EXTRA = 300;
 
 /**
  * Returns a copy of the stage with a wider boss arena (everything past it moves
- * right) and escape ledges to jump onto: one near the start and one at the end.
+ * right) and escape ledges to jump onto: one near the start and one past the middle.
  * The golem stands in the way of the end, so it gets one high ledge instead,
  * which doubles as the step up to its head.
  */
@@ -126,7 +126,9 @@ function roomierArena(stage: StageDefinition, species: BossSpecies): StageDefini
   );
   const ledge = (x: number, rise: number) => ({ x: Math.round(x), y: b.y - rise, w: 150, h: 28, kind: 'stone' as const });
   if (species === 'golem') platforms.push(ledge(b.arenaMinX + 190, 200));
-  else platforms.push(ledge(b.arenaMinX + 190, 105), ledge(maxX - 170, 105));
+  // The second ledge sits a bit past the middle, not at the far end: a ledge at the
+  // end let the boss pin the monkey under it against the arena edge.
+  else platforms.push(ledge(b.arenaMinX + 190, 105), ledge(b.arenaMinX + (maxX - b.arenaMinX) * 0.6 - 75, 105));
   return {
     ...stage,
     width: stage.width + ARENA_EXTRA,
