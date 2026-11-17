@@ -130,7 +130,7 @@ const ARENA_EXTRA = 300;
 
 /**
  * Returns a copy of the stage with a wider boss arena (everything past it moves
- * right) and escape ledges to jump onto: one near the start and one past the middle.
+ * right) and one escape ledge to jump onto, a bit past the middle.
  */
 function roomierArena(stage: StageDefinition): StageDefinition {
   const b = stage.boss;
@@ -142,9 +142,9 @@ function roomierArena(stage: StageDefinition): StageDefinition {
     p === arena ? { ...p, w: p.w + ARENA_EXTRA } : p.x >= b.arenaMaxX ? { ...p, x: p.x + ARENA_EXTRA } : p
   );
   const ledge = (x: number, rise: number) => ({ x: Math.round(x), y: b.y - rise, w: 150, h: 28, kind: 'stone' as const });
-  // The second ledge sits a bit past the middle, not at the far end: a ledge at the
-  // end let the boss pin the monkey under it against the arena edge.
-  platforms.push(ledge(b.arenaMinX + 190, 105), ledge(b.arenaMinX + (maxX - b.arenaMinX) * 0.6 - 75, 105));
+  // One ledge a bit past the middle: not at the far end, where the boss could pin
+  // the monkey under it against the arena edge.
+  platforms.push(ledge(b.arenaMinX + (maxX - b.arenaMinX) * 0.6 - 75, 105));
   return {
     ...stage,
     width: stage.width + ARENA_EXTRA,
@@ -1128,6 +1128,10 @@ export class PlatformerEngine {
     let touchedWall: -1 | 0 | 1 = 0;
     for (const s of solids) {
       if (rectsOverlap(m, s.rect)) {
+        // Feet only just inside the top (a rising lift met the monkey as it landed, or
+        // a tiny step): that is a floor, left to the vertical pass. Pushing sideways
+        // here used to shove the monkey off the edge of a moving platform.
+        if (m.y + m.h - s.rect.y <= 12) continue;
         const tallEnough = s.rect.h >= MIN_WALL_HEIGHT && !s.crumble;
         if (m.vx > 0) {
           m.x = s.rect.x - m.w;

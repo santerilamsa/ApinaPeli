@@ -77,11 +77,10 @@ edellinen on läpäisty.
 ### Pomot
 Jokaisen kentän lopussa on maailman pomo, ja maali aukeaa vasta, kun pomo on
 kaatunut. Pomoon osutaan hyppäämällä sen päälle, ja jokaisen osuman jälkeen se
-nopeutuu, eikä samaa osumaa voi toistaa heti. Areenalla on tasanteita, joille voi
+nopeutuu, eikä samaa osumaa voi toistaa heti. Areenalla on tasanne, jolle voi
 hypätä karkuun.
 
-Pomotaistelun alussa näytetään esittelyruutu, jossa on pomon nimi ja vinkki,
-miten siihen osutaan. Pomo saa uuden tempun jokaisessa kategorian kentässä. Viidennen kentän pomo on
+Pomo saa uuden tempun jokaisessa kategorian kentässä. Viidennen kentän pomo on
 mega-versio: isompi, ja puolessa välissä elämiä se raivostuu (toinen vaihe).
 
 | Maailma | Pomo | Miten voitetaan |
