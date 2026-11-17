@@ -28,8 +28,6 @@ sovelluksena (PWA) puhelimella ja tietokoneella, myös ilman nettiyhteyttä.
 | Hosting | **Vercel** | Julkaisu automaattisesti jokaisesta pushista |
 | Työkalut | **tsx** | Kenttägeneraattorin ajaminen |
 
-> `motion`, `@google/genai` ja `express` ovat `package.json`:ssa alkuperäisestä
-> projektipohjasta, mutta koodi ei käytä niitä.
 
 ---
 
