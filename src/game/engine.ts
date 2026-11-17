@@ -1,5 +1,7 @@
+import { t, TKey } from '../i18n';
+import { OutfitId } from './outfits';
 import { soundFX } from './audio';
-import { categoryOf, nextInCategory, STAGES } from './levels';
+import { categoryOf, DAILY_INDEX, dailyTier, getStage, nextInCategory, STAGES } from './levels';
 import {
   FloatingText,
   MAGNET_RADIUS,
@@ -17,7 +19,10 @@ import {
   RuntimeMushroom,
   RuntimePowerUp,
   RuntimeRainCoconut,
+  RuntimeBat,
+  RuntimeHedgehog,
   RuntimeShockwave,
+  RuntimeSpider,
   RuntimeToucan,
   RuntimeUpdraft,
   RuntimeVine,
@@ -44,6 +49,15 @@ const DOUBLE_JUMP_VELOCITY = -615;
 const STOMP_BOUNCE_VELOCITY = -560;
 const COYOTE_TIME = 0.115;
 const JUMP_BUFFER_TIME = 0.15; // a press shortly before landing still jumps
+
+// Wall slide & wall jump
+const WALL_SLIDE_SPEED = 150;
+const WALL_JUMP_VY = -660;
+const WALL_JUMP_VX = 370;
+const WALL_COYOTE = 0.12;
+const WALL_JUMP_LOCK = 0.16;
+/** Only solids at least this tall count as walls (not thin floating ledges). */
+const MIN_WALL_HEIGHT = 60;
 const MAX_HEARTS = 3;
 const PARTICLE_POOL_SIZE = 140;
 
@@ -79,10 +93,11 @@ const BOSS_PATTERNS: Record<BossStyle, { normal: BossAttack[]; phase2?: BossAtta
   },
 };
 
-const STYLE_BY_CATEGORY: Record<'easy' | 'medium' | 'hard', BossStyle> = {
+const STYLE_BY_CATEGORY: Record<'easy' | 'medium' | 'hard' | 'expert', BossStyle> = {
   easy: 'thrower',
   medium: 'brawler',
   hard: 'storm',
+  expert: 'storm',
 };
 
 // Power-ups
@@ -93,10 +108,10 @@ const SPEED_ACCEL_MULT = 1.35;
 const MAGNET_PULL_SPEED = 560;
 /** Timed power-ups blink for this many seconds before running out. */
 const POWER_UP_WARNING = 2;
-const POWER_UP_LABEL: Record<PowerUpKind, { text: string; color: string }> = {
-  magnet: { text: 'MAGNET!', color: '#FDA4AF' },
-  shield: { text: 'SHIELD!', color: '#7DD3FC' },
-  speed: { text: 'SPEED!', color: '#FCD34D' },
+const POWER_UP_LABEL: Record<PowerUpKind, { text: TKey; color: string }> = {
+  magnet: { text: 'popMagnet', color: '#FDA4AF' },
+  shield: { text: 'popShield', color: '#7DD3FC' },
+  speed: { text: 'popSpeed', color: '#FCD34D' },
 };
 
 interface Rect {
@@ -112,7 +127,17 @@ export interface EngineCallbacks {
   onStageClear: (summary: StageSummary) => void;
   onVictory: (summary: StageSummary) => void;
   onGameOver: (summary: StageSummary) => void;
+  /** Gameplay events for stats and achievements. */
+  onEvent?: (event: GameEvent) => void;
 }
+
+export type GameEvent =
+  | 'wallJump'
+  | 'banana'
+  | 'enemyStomp'
+  | 'bossDefeated'
+  | 'shieldBlock'
+  | 'hurt';
 
 export class PlatformerEngine {
   private canvas: HTMLCanvasElement;
@@ -175,6 +200,9 @@ export class PlatformerEngine {
   private boss: RuntimeGorillaBoss | null = null;
   private bossBananas: RuntimeBossBanana[] = [];
   private shockwaves: RuntimeShockwave[] = [];
+  private spiders: RuntimeSpider[] = [];
+  private hedgehogs: RuntimeHedgehog[] = [];
+  private bats: RuntimeBat[] = [];
   private rainCoconuts: RuntimeRainCoconut[] = [];
   private particles: Particle[] = [];
   private floatingTexts: FloatingText[] = [];
@@ -226,6 +254,12 @@ export class PlatformerEngine {
   }
 
   private dpr = 1;
+  private outfit: OutfitId = 'classic';
+
+  /** Outfit drawn on the player's monkey. */
+  public setOutfit(id: OutfitId): void {
+    this.outfit = id;
+  }
 
   /**
    * Visible world size and the zoom that maps it onto the screen. Never shows
@@ -425,12 +459,16 @@ export class PlatformerEngine {
       invulnTimer: 0,
       hitFlashTimer: 0,
       blinkTimer: 2.2,
+      wallDir: 0,
+      wallTimer: 0,
+      wallJumpLock: 0,
+      wallSliding: false,
     };
   }
 
   private loadStage(idx: number, resetScoreOnFreshRun: boolean): void {
     this.stageIndex = idx;
-    this.stage = STAGES[idx];
+    this.stage = getStage(idx);
     this.bananasCollected = 0;
     this.checkpointReached = false;
     this.goalCleared = false;
@@ -575,6 +613,40 @@ export class PlatformerEngine {
     this.bossBananas = [];
     this.shockwaves = [];
     this.rainCoconuts = [];
+    this.spiders = (this.stage.spiders ?? []).map((s, i) => ({
+      x: s.x,
+      anchorY: s.y,
+      y: s.y + 20,
+      drop: s.drop,
+      speed: s.speed ?? 1.6,
+      phase: s.phase ?? i * 1.3,
+      alive: true,
+      squashTimer: 0,
+    }));
+    this.hedgehogs = (this.stage.hedgehogs ?? []).map((h) => ({
+      x: h.x,
+      y: h.y - 24,
+      w: 36,
+      h: 24,
+      minX: h.minX,
+      maxX: h.maxX,
+      speed: h.speed,
+      dir: -1,
+      animPhase: Math.random() * 6,
+    }));
+    this.bats = (this.stage.bats ?? []).map((b) => ({
+      homeX: b.x,
+      homeY: b.y,
+      x: b.x,
+      y: b.y,
+      vx: 0,
+      vy: 0,
+      state: 'hang',
+      timer: 0,
+      alive: true,
+      squashTimer: 0,
+      wingPhase: Math.random() * 6,
+    }));
     if (this.stage.boss) {
       const b = this.stage.boss;
       this.boss = {
@@ -605,7 +677,7 @@ export class PlatformerEngine {
         scaleY: 1,
         defeatAnimTimer: 0,
         stompGuard: 0,
-        style: STYLE_BY_CATEGORY[categoryOf(idx).id],
+        style: STYLE_BY_CATEGORY[idx === DAILY_INDEX ? dailyTier() : categoryOf(idx).id],
         phase2: false,
       };
     } else {
@@ -713,6 +785,7 @@ export class PlatformerEngine {
 
     // 5. Update Enemies, Coconuts & Boss
     this.updateBeetles(dt);
+    this.updateCritters(dt);
     this.updateToucans(dt);
     this.updateCoconuts(dt);
     this.updateGorillaBoss(dt);
@@ -799,7 +872,11 @@ export class PlatformerEngine {
     }
 
     // Horizontal acceleration
-    const moveDir = (this.heldRight ? 1 : 0) - (this.heldLeft ? 1 : 0);
+    if (m.wallJumpLock > 0) m.wallJumpLock = Math.max(0, m.wallJumpLock - dt);
+    if (m.wallTimer > 0) m.wallTimer = Math.max(0, m.wallTimer - dt);
+    const rawDir = (this.heldRight ? 1 : 0) - (this.heldLeft ? 1 : 0);
+    let moveDir = rawDir;
+    if (m.wallJumpLock > 0 && moveDir === -Math.sign(m.vx)) moveDir = 0;
     const boosted = this.speedTimer > 0;
     const accel = (m.grounded ? MOVE_ACCEL_GROUND : MOVE_ACCEL_AIR) * (boosted ? SPEED_ACCEL_MULT : 1);
     const maxRun = MAX_RUN_SPEED * (boosted ? SPEED_RUN_MULT : 1);
@@ -847,6 +924,29 @@ export class PlatformerEngine {
         m.scaleY = 1.26;
         this.spawnBurst(m.x + m.w / 2, m.y + m.h, 6, '#DCFCE7', 'circle', 120);
         soundFX.playJump(false);
+      } else if (
+        m.wallTimer > 0 &&
+        m.wallDir !== 0 &&
+        (rawDir !== m.wallDir || m.jumpsRemaining === 0)
+      ) {
+        // Wall jump: push off the wall by jumping without holding toward it
+        // (or when the double jump is used up). Holding toward the wall with a
+        // jump left still double-jumps upward, so a short jump can be rescued.
+        // The wall jump gives the double jump back.
+        const away = -m.wallDir as 1 | -1;
+        m.vy = WALL_JUMP_VY;
+        m.vx = away * WALL_JUMP_VX;
+        m.facing = away;
+        m.jumpsRemaining = 1;
+        m.jumpBufferTimer = 0;
+        m.wallTimer = 0;
+        m.wallDir = 0;
+        m.wallJumpLock = WALL_JUMP_LOCK;
+        m.scaleX = 0.8;
+        m.scaleY = 1.24;
+        this.spawnBurst(m.x + (away === 1 ? 0 : m.w), m.y + m.h * 0.6, 8, '#E7E5E4', 'circle', 150);
+        soundFX.playJump(false);
+        this.callbacks.onEvent?.('wallJump');
       } else if (m.jumpsRemaining > 0) {
         m.vy = DOUBLE_JUMP_VELOCITY;
         m.jumpsRemaining = 0;
@@ -899,14 +999,34 @@ export class PlatformerEngine {
     m.x += m.vx * dt;
     m.x = Math.max(0, Math.min(this.stage.width - m.w, m.x));
 
+    let touchedWall: -1 | 0 | 1 = 0;
     for (const s of solids) {
       if (rectsOverlap(m, s.rect)) {
+        const tallEnough = s.rect.h >= MIN_WALL_HEIGHT && !s.crumble;
         if (m.vx > 0) {
           m.x = s.rect.x - m.w;
           m.vx = 0;
+          if (tallEnough) touchedWall = 1;
         } else if (m.vx < 0) {
           m.x = s.rect.x + s.rect.w;
           m.vx = 0;
+          if (tallEnough) touchedWall = -1;
+        }
+      }
+    }
+    // Pressing into a wall in the air: remember it (short grace time) and slide slowly.
+    m.wallSliding = false;
+    if (touchedWall !== 0 && !wasGrounded) {
+      m.wallDir = touchedWall;
+      m.wallTimer = WALL_COYOTE;
+      if (m.vy > WALL_SLIDE_SPEED) {
+        m.vy = WALL_SLIDE_SPEED;
+      }
+      if (m.vy > 0) {
+        m.wallSliding = true;
+        m.facing = touchedWall;
+        if (Math.random() < 0.25) {
+          this.spawnBurst(m.x + (touchedWall === 1 ? m.w : 0), m.y + m.h * 0.5, 1, '#E7E5E4', 'circle', 40);
         }
       }
     }
@@ -928,6 +1048,8 @@ export class PlatformerEngine {
           }
           m.vy = 0;
           m.grounded = true;
+          m.wallTimer = 0;
+          m.wallDir = 0;
           if (s.crumble && s.crumble.state === 'solid') {
             s.crumble.state = 'shaking';
             s.crumble.timer = 0.48;
@@ -1006,10 +1128,126 @@ export class PlatformerEngine {
           this.hitstopTimer = 0.045;
           this.shakeIntensity = 6.5;
           this.addScore(150, b.x + b.w / 2, b.y - 10, '#FDE047');
+          this.callbacks.onEvent?.('enemyStomp');
           this.spawnBurst(b.x + b.w / 2, b.y + b.h / 2, 14, '#FCA5A5', 'star', 240);
           soundFX.playStomp();
         } else {
           this.damageMonkey(m.x < b.x ? -1 : 1, false);
+        }
+      }
+    }
+  }
+
+  /** Stomp check shared by stompable enemies; returns true if the monkey bounced off. */
+  private tryStomp(top: number, dt: number): boolean {
+    const m = this.monkey;
+    if (!(m.vy > 0 && m.y + m.h - m.vy * dt <= top + 14)) return false;
+    m.vy = STOMP_BOUNCE_VELOCITY;
+    m.jumpsRemaining = 1;
+    m.scaleX = 1.24;
+    m.scaleY = 0.78;
+    this.hitstopTimer = 0.045;
+    this.shakeIntensity = 6.5;
+    soundFX.playStomp();
+    this.callbacks.onEvent?.('enemyStomp');
+    return true;
+  }
+
+  /** Spiders, hedgehogs and bats. */
+  private updateCritters(dt: number): void {
+    const m = this.monkey;
+    const mcx = m.x + m.w / 2;
+    const mcy = m.y + m.h / 2;
+
+    for (const sp of this.spiders) {
+      if (!sp.alive) {
+        if (sp.squashTimer > 0) sp.squashTimer -= dt;
+        continue;
+      }
+      // Ease down, pause, climb back up: smooth 0..1 wave
+      const t = 0.5 - 0.5 * Math.cos(this.worldTime * sp.speed + sp.phase);
+      sp.y = sp.anchorY + 20 + sp.drop * Math.min(1, t * 1.15);
+      const box = { x: sp.x - 13, y: sp.y - 12, w: 26, h: 26 };
+      if (rectsOverlap(m, box)) {
+        if (this.tryStomp(box.y, dt)) {
+          sp.alive = false;
+          sp.squashTimer = 0.45;
+          this.addScore(150, sp.x, sp.y - 16, '#FDE047');
+          this.spawnBurst(sp.x, sp.y, 12, '#C4B5FD', 'star', 220);
+        } else {
+          this.damageMonkey(mcx < sp.x ? -1 : 1, false);
+        }
+      }
+    }
+
+    for (const hh of this.hedgehogs) {
+      hh.x += hh.dir * hh.speed * dt;
+      hh.animPhase += dt * 12;
+      if (hh.x <= hh.minX) {
+        hh.x = hh.minX;
+        hh.dir = 1;
+      } else if (hh.x + hh.w >= hh.maxX) {
+        hh.x = hh.maxX - hh.w;
+        hh.dir = -1;
+      }
+      if (rectsOverlap(m, hh)) {
+        // Spikes: landing on it hurts too, and pops the monkey up and away.
+        const fromAbove = m.vy > 0 && m.y + m.h - m.vy * dt <= hh.y + 14;
+        this.damageMonkey(mcx < hh.x + hh.w / 2 ? -1 : 1, false);
+        if (fromAbove) m.vy = -380;
+      }
+    }
+
+    for (const bat of this.bats) {
+      bat.wingPhase += dt * 18;
+      if (!bat.alive) {
+        if (bat.squashTimer > 0) {
+          bat.squashTimer -= dt;
+          bat.y += 220 * dt;
+        }
+        continue;
+      }
+      bat.timer += dt;
+      if (bat.state === 'hang') {
+        const dx = mcx - bat.homeX;
+        if (Math.abs(dx) < 240 && mcy > bat.homeY && mcy - bat.homeY < 340 && bat.timer > 0.6) {
+          // Dive at where the monkey is now
+          bat.state = 'dive';
+          bat.timer = 0;
+          const dist = Math.max(1, Math.hypot(dx, mcy - bat.homeY));
+          bat.vx = (dx / dist) * 330;
+          bat.vy = ((mcy - bat.homeY) / dist) * 330;
+        }
+      } else if (bat.state === 'dive') {
+        bat.x += bat.vx * dt;
+        bat.y += bat.vy * dt + Math.sin(bat.timer * 14) * 0.6;
+        if (bat.timer > 0.9) {
+          bat.state = 'return';
+          bat.timer = 0;
+        }
+      } else {
+        const dx = bat.homeX - bat.x;
+        const dy = bat.homeY - bat.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 6) {
+          bat.x = bat.homeX;
+          bat.y = bat.homeY;
+          bat.state = 'hang';
+          bat.timer = 0;
+        } else {
+          bat.x += (dx / dist) * Math.min(dist, 200 * dt);
+          bat.y += (dy / dist) * Math.min(dist, 200 * dt);
+        }
+      }
+      const box = { x: bat.x - 12, y: bat.y - 10, w: 24, h: 20 };
+      if (bat.state !== 'hang' && rectsOverlap(m, box)) {
+        if (this.tryStomp(box.y, dt)) {
+          bat.alive = false;
+          bat.squashTimer = 0.6;
+          this.addScore(200, bat.x, bat.y - 14, '#FDE047');
+          this.spawnBurst(bat.x, bat.y, 12, '#A5B4FC', 'star', 220);
+        } else {
+          this.damageMonkey(mcx < bat.x ? -1 : 1, false);
         }
       }
     }
@@ -1066,6 +1304,7 @@ export class PlatformerEngine {
           this.hitstopTimer = 0.05;
           this.shakeIntensity = 7;
           this.addScore(200, t.x + t.w / 2, t.y, '#FDE047');
+          this.callbacks.onEvent?.('enemyStomp');
           this.spawnBurst(t.x + t.w / 2, t.y + t.h / 2, 16, '#FDBA74', 'star', 260);
           soundFX.playStomp();
         } else {
@@ -1416,6 +1655,7 @@ export class PlatformerEngine {
           this.addScore(1000, bcx, boss.y - 14, '#FDE047');
           this.spawnBurst(bcx, boss.y + boss.h / 2, 34, '#FACC15', 'star', 340);
           soundFX.playBossDefeat();
+          this.callbacks.onEvent?.('bossDefeated');
         } else {
           boss.state = 'hurt';
           boss.timer = 0;
@@ -1428,7 +1668,7 @@ export class PlatformerEngine {
               x: bcx,
               y: boss.y - 40,
               vy: -40,
-              text: 'STORM PHASE!',
+              text: t('popStorm'),
               color: '#FCA5A5',
               life: 1.4,
               maxLife: 1.4,
@@ -1610,6 +1850,7 @@ export class PlatformerEngine {
         this.addScore(pts, b.x, b.y - 12, '#FEF08A');
         this.spawnBurst(b.x, b.y, b.bunch ? 16 : 9, '#FDE047', 'star', 180);
         soundFX.playBanana(b.bunch);
+        this.callbacks.onEvent?.('banana');
       }
     }
 
@@ -1671,8 +1912,12 @@ export class PlatformerEngine {
           timeTrial: false,
         };
 
-        // Last stage of a category = category complete (victory screen).
-        if (nextInCategory(this.stageIndex) !== null) {
+        if (this.stageIndex === DAILY_INDEX) {
+          soundFX.playVictory();
+          this.setGameState('DAILY_CLEAR');
+          this.callbacks.onStageClear({ ...summary, daily: true });
+        } else if (nextInCategory(this.stageIndex) !== null) {
+          // Last stage of a category = category complete (victory screen).
           soundFX.playStageClear();
           this.setGameState('STAGE_CLEAR');
           this.callbacks.onStageClear(summary);
@@ -1756,7 +2001,7 @@ export class PlatformerEngine {
       x,
       y: y - 24,
       vy: -46,
-      text: label.text,
+      text: t(label.text),
       color: label.color,
       life: 1.1,
       maxLife: 1.1,
@@ -1813,12 +2058,13 @@ export class PlatformerEngine {
         x: m.x + m.w / 2,
         y: m.y - 14,
         vy: -50,
-        text: 'BLOCKED!',
+        text: t('popBlocked'),
         color: '#7DD3FC',
         life: 0.9,
         maxLife: 0.9,
       });
       soundFX.playShieldBreak();
+      this.callbacks.onEvent?.('shieldBlock');
       this.emitHud(true);
       return;
     }
@@ -1989,6 +2235,7 @@ export class PlatformerEngine {
   }
 
   private render(): void {
+    this.monkey.outfit = this.outfit;
     const { w: viewW, h: viewH, zoom } = this.view();
     // Draw in world units; the transform scales them onto the screen.
     this.ctx.setTransform(this.dpr * zoom, 0, 0, this.dpr * zoom, 0, 0);
@@ -2021,6 +2268,9 @@ export class PlatformerEngine {
       boss: this.boss,
       bossBananas: this.bossBananas,
       shockwaves: this.shockwaves,
+      spiders: this.spiders,
+      hedgehogs: this.hedgehogs,
+      bats: this.bats,
       rainCoconuts: this.rainCoconuts,
       particles: this.particles,
       floatingTexts: this.floatingTexts,

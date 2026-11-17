@@ -38,26 +38,35 @@ sovelluksena (PWA) puhelimella ja tietokoneella, myös ilman nettiyhteyttä.
 ### Pelaaminen
 - **Liikkuminen:** nuolet / A–D tai ruudun napit. **Hyppy:** välilyönti / W / ↑.
   Ilmassa voi hypätä toisen kerran (tuplahyppy pyörähdyksellä).
+- **Seinähyppy:** kun apina osuu ilmassa korkeaan seinään ja suunta on seinää
+  kohti, se liukuu hitaasti alas. Hyppy **päästämällä suunnasta irti** ponnistaa
+  seinästä poispäin ja antaa tuplahypyn takaisin. Jos suunta on yhä seinää kohti,
+  hyppy on tavallinen tuplahyppy ylöspäin, joten lyhyeksi jäänyt hyppy pelastuu.
 - **Hypyn korkeus** riippuu siitä, kuinka kauan hyppynappia pitää pohjassa.
   Peli antaa armoa: hypyn voi aloittaa vielä hetken reunalta pudottuaan
   ("coyote time"), ja juuri ennen laskeutumista painettu hyppy lasketaan.
-- **Viholliset:** kovakuoriaiset ja tukaanit kaatuvat hyppäämällä niiden päälle.
-  Piikit, vierivät kookospähkinät ja kuopat satuttavat.
+- **Viholliset:** kovakuoriaiset, tukaanit, hämähäkit (laskeutuvat langassa) ja
+  lepakot (syöksyvät lähelle tultaessa) kaatuvat hyppäämällä niiden päälle.
+  **Siilin** päälle ei voi hypätä: sen yli on hypättävä. Piikit, vierivät
+  kookospähkinät ja kuopat satuttavat.
 - **Kentän osat:** liikkuvat lautat, murenevat kivet, pomppusienet, keinuvat
   liaanit ja ylöspäin puhaltavat tuulet.
 - **Sydämiä on 3.** Kuoppaan pudotessa palataan viimeiseen tarkistuspisteeseen.
 - **Kilpi** pomoareenan reunalla ottaa yhden osuman vastaan.
 
 ### Kentät ja vaikeustasot
-Kenttiä on 15, jaettuna kolmeen kategoriaan, joissa kussakin on 5 kenttää:
+Kenttiä on 20, jaettuna neljään kategoriaan, joissa kussakin on 5 kenttää:
 
-| Easy | Medium | Hard |
-|---|---|---|
-| Breeze Meadow | Mossy Ruins | Emerald Rapids |
-| Vine Lagoon | Sunset Summit | Thorn Gorge |
-| Sunlit Canopy | Waterfall Steps | Storm Canopy |
-| Banana Grove | Crumbling Causeway | Moonlit Temple |
-| Firefly Hollow | Toucan Cliffs | Silverback Peak |
+| Helppo (Easy) | Keskivaikea (Medium) | Vaikea (Hard) | Mestari (Expert) |
+|---|---|---|---|
+| Breeze Meadow | Mossy Ruins | Emerald Rapids | Spider Hollow |
+| Vine Lagoon | Sunset Summit | Thorn Gorge | Hedgehog Ridge |
+| Sunlit Canopy | Waterfall Steps | Storm Canopy | Bat Caverns |
+| Banana Grove | Crumbling Causeway | Moonlit Temple | Ember Spires |
+| Firefly Hollow | Toucan Cliffs | Silverback Peak | Moonlit Gauntlet |
+
+Mestari-kentissä on seiniä, jotka voi ylittää vain seinähypyllä, sekä hämähäkit,
+siilit ja lepakot.
 
 Jokaisen kategorian ensimmäinen kenttä on aina auki. Seuraava aukeaa, kun
 edellinen on läpäisty.
@@ -71,13 +80,31 @@ areenan toiselle puolelle ja nopeutuu, eikä samaa osumaa voi toistaa heti.
 |---|---|---|
 | Easy | Heittäjä | Banaaniheitot, loikat, lyönti lähelle |
 | Medium | Tappelija | Rynnistys ja loikat, joista lähtee shokkiaaltoja maata pitkin |
-| Hard | Myrsky | Kuten tappelija, ja puolessa välissä elämiä kookossade, jonka putoamiskohdat näkyvät maassa |
+| Hard ja Expert | Myrsky | Kuten tappelija, ja puolessa välissä elämiä kookossade, jonka putoamiskohdat näkyvät maassa |
 
 ### Tähdet ja pisteet
 Jokaisesta kentästä voi saada 3 tähteä: **läpäisy**, **kaikki banaanit** ja
 **ei yhtään osumaa**. Tähdet kerätään toisistaan riippumatta ja ne säilyvät.
 Pisteitä saa banaaneista, vihollisista, tarkistuspisteistä, pomosta ja
 jäljelle jääneistä sydämistä.
+
+### Päivän haaste
+Joka päivä uusi kenttä, sama kaikille pelaajille. Kenttä rakennetaan päivämäärästä
+(UTC) samalla generaattorilla kuin pelin muut generoidut kentät, ja viikonpäivä
+määrää vaikeuden. Päivän haasteella on oma tulostaulunsa (`daily/{päivä}/scores`).
+Se ei vaikuta tähtiin eikä kenttien avautumiseen.
+
+### Saavutukset ja vaatekaappi
+- **Saavutuksia** on 17, esimerkiksi 100 banaania, 25 seinähyppyä, kaikki kategorian
+  kentät ja päivän haaste kolmena päivänä. Uudesta saavutuksesta tulee ilmoitus
+  ruudun yläreunaan.
+- **Asut** aukeavat tähdillä (5, 10, 15, 25, 35, 45 ja 60 tähteä): otsanauhan ja
+  turkin värejä, lehväkruunu, aurinkolasit, merirosvohattu, kruunu ja kosminen
+  turkki. Valittu asu näkyy pelissä ja tulostauluissa.
+
+### Kieli ja asetukset
+Asetuksista (ratas-ikoni) vaihdetaan kieli **suomi / englanti** ja äänet päälle
+tai pois. Kieli valitaan ensimmäisellä kerralla laitteen kielen mukaan.
 
 ### Aika-ajo
 Läpäistyn kentän voi ajaa kelloa vastaan. Paras ajo tallentuu ja toistuu
@@ -86,11 +113,14 @@ Aika-ajosta ei saa tähtiä eikä pisteitä.
 
 ### Tulostaulukot, tilit ja tallennus
 - **Paikallisesti** (selaimen `localStorage`) tallentuvat tähdet, avatut kentät,
-  parhaat tulokset, aika-ajojen haamut ja nimimerkki.
+  parhaat tulokset, aika-ajojen haamut, tilastot, saavutukset, asu, kieli ja
+  nimimerkki.
 - **Tulostaulukot** (Firestore): paras pistemäärä ja nopein aika jokaiselle
-  kentälle. Pelaaja saa automaattisesti anonyymin Firebase-tunnuksen.
+  kentälle sekä päivän haasteen tulokset. Pelaaja saa automaattisesti anonyymin
+  Firebase-tunnuksen.
 - **Tili** (sähköposti ja salasana) yhdistetään anonyymiin tunnukseen. Silloin
-  edistyminen tallentuu pilveen (`players/{uid}`) ja kulkee laitteelta toiselle.
+  edistyminen, tilastot, saavutukset ja asu tallentuvat pilveen (`players/{uid}`)
+  ja kulkevat laitteelta toiselle.
   Kirjautuessa laitteen ja pilven tiedot yhdistetään niin, ettei mitään katoa.
 - **Tietoturvasäännöt** ([`firestore.rules`](firestore.rules)): kuka tahansa voi
   lukea tulostaulukot, mutta jokainen voi kirjoittaa vain omaa riviään ja vain
@@ -116,11 +146,17 @@ piilotetaan.
 src/
   App.tsx              Sovelluksen tila: pelimoottori, valikot, tallennus ja synkronointi
   main.tsx             Käynnistys
+  i18n.ts              Suomen- ja englanninkieliset tekstit
   game/
-    engine.ts          Pelisilmukka, fysiikka, viholliset, pomot, lisävoimat, aika-ajo
-    renderer.ts        Kaikki piirtäminen canvasille
-    levels.ts          Alkuperäiset kentät ja kategoriat (Easy / Medium / Hard)
-    levelsExtra.ts     Generaattorilla tehdyt kentät
+    engine.ts          Pelisilmukka, fysiikka, viholliset, pomot, seinähyppy, aika-ajo
+    renderer.ts        Kaikki piirtäminen canvasille (myös asut)
+    levels.ts          Alkuperäiset kentät ja kategoriat
+    levelsExtra.ts     Generoidut Easy/Medium/Hard-kentät
+    levelsExpert.ts    Generoidut Mestari-kentät
+    generator.ts       Kenttägeneraattori (hyppyjen tarkistus pelin fysiikalla)
+    daily.ts           Päivän haaste
+    achievements.ts    Tilastot ja saavutukset
+    outfits.ts         Asut
     themes.ts          Kenttien väriteemat
     progress.ts        Tähdet, avautuvat kentät ja tallennuksen yhdistäminen
     timeTrials.ts      Aika-ajojen ennätykset ja haamut
@@ -132,7 +168,7 @@ src/
     leaderboard.ts     Tulostaulukot ja nimimerkki
     account.ts         Tilit ja pilvitallennus
 scripts/
-  generate-levels.ts   Kenttägeneraattori
+  generate-levels.ts   Kirjoittaa generoidut kentät tiedostoihin
 firestore.rules        Firestoren tietoturvasäännöt
 FIREBASE.md            Firebasen käyttöönotto-ohje
 ```
@@ -147,10 +183,12 @@ FIREBASE.md            Firebasen käyttöönotto-ohje
   tarkistuspisteet ja pomo.
 
 ### Kenttägeneraattori
-[`scripts/generate-levels.ts`](scripts/generate-levels.ts) rakentaa kenttiä
-siemenluvun ja vaikeustason perusteella. Jokainen reitin hyppy simuloidaan pelin
-omalla fysiikalla ennen kuin se hyväksytään. Vaikeustaso määrää, kuinka suurella
-varmuusmarginaalilla hypyn on onnistuttava, ja tarvitaanko tuplahyppyä.
+[`src/game/generator.ts`](src/game/generator.ts) rakentaa kenttiä siemenluvun ja
+vaikeustason perusteella. Jokainen reitin hyppy simuloidaan pelin omalla
+fysiikalla ennen kuin se hyväksytään. Vaikeustaso määrää, kuinka suurella
+varmuusmarginaalilla hypyn on onnistuttava ja tarvitaanko tuplahyppyä tai
+seinähyppyä. Samaa generaattoria käyttävät kiinteät kentät
+([`scripts/generate-levels.ts`](scripts/generate-levels.ts)) ja päivän haaste.
 
 ```bash
 npx tsx scripts/generate-levels.ts

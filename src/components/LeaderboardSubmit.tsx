@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Trophy } from 'lucide-react';
-import { loadNickname, saveNickname, submitStageScore, SubmitResult } from '../lib/leaderboard';
+import { loadNickname, saveNickname, submitDailyScore, submitStageScore, SubmitResult } from '../lib/leaderboard';
 import { StageSummary } from '../game/types';
+import { t, useLang } from '../i18n';
 import { NicknameForm } from './NicknameForm';
 
 type Status =
@@ -11,7 +12,8 @@ type Status =
   | { kind: 'error' };
 
 /** Shown on the stage clear screen: sends this clear to the online leaderboard. */
-export function LeaderboardSubmit({ summary }: { summary: StageSummary }) {
+export function LeaderboardSubmit({ summary, dailyKey }: { summary: StageSummary; dailyKey?: string }) {
+  useLang();
   const [nickname, setNickname] = useState<string | null>(() => loadNickname());
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const sentFor = useRef<StageSummary | null>(null);
@@ -22,7 +24,10 @@ export function LeaderboardSubmit({ summary }: { summary: StageSummary }) {
   const send = (name: string) => {
     sentFor.current = summary;
     setStatus({ kind: 'sending' });
-    submitStageScore(summary.stageIndex, name, summary.stageScore, summary.elapsedSeconds)
+    (dailyKey
+      ? submitDailyScore(dailyKey, name, summary.stageScore, summary.elapsedSeconds)
+      : submitStageScore(summary.stageIndex, name, summary.stageScore, summary.elapsedSeconds)
+    )
       .then((result) => setStatus({ kind: 'done', result }))
       .catch(() => setStatus({ kind: 'error' }));
   };
@@ -38,7 +43,7 @@ export function LeaderboardSubmit({ summary }: { summary: StageSummary }) {
     return (
       <div className="mt-4 rounded-xl border border-[#3C7A47]/50 bg-[#0B1D13]/60 p-3">
         <NicknameForm
-          submitLabel="Submit"
+          submitLabel={t('submit')}
           onSave={(name) => {
             saveNickname(name);
             setNickname(name);
@@ -55,22 +60,24 @@ export function LeaderboardSubmit({ summary }: { summary: StageSummary }) {
       aria-live="polite"
     >
       <Trophy className="h-4 w-4 shrink-0 text-[#FACC15]" aria-hidden="true" />
-      {status.kind === 'sending' && <span>Sending to leaderboard…</span>}
+      {status.kind === 'sending' && <span>{t('sendingScore')}</span>}
       {status.kind === 'done' && (
         <span>
-          <span className="font-bold text-[#FACC15]">#{status.result.rank}</span> on this stage
-          {status.result.improved ? ' · new personal best!' : ` · your best ${status.result.bestScore.toLocaleString()}`}
+          <span className="font-bold text-[#FACC15]">{t('rankOnStage', { rank: status.result.rank })}</span>
+          {status.result.improved
+            ? t('newPersonalBest')
+            : t('yourBest', { best: status.result.bestScore.toLocaleString() })}
         </span>
       )}
       {status.kind === 'error' && (
         <span>
-          Couldn't reach the leaderboard.{' '}
+          {t('reachError')}{' '}
           <button
             type="button"
             onClick={() => send(nickname)}
             className="font-semibold text-[#FACC15] underline-offset-2 hover:underline"
           >
-            Retry
+            {t('retry')}
           </button>
         </span>
       )}

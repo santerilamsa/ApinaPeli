@@ -1,5 +1,7 @@
-import { Timer, Trophy } from 'lucide-react';
+import { CalendarDays, Timer, Trophy } from 'lucide-react';
+import { getDaily } from '../game/daily';
 import { categoryOf } from '../game/levels';
+import { categoryName, t, useLang } from '../i18n';
 import { StageRecord, starsForRun } from '../game/progress';
 import { formatTrialTime } from '../game/timeTrials';
 import { GameState, StageSummary } from '../game/types';
@@ -38,6 +40,7 @@ export function GameModal({
   onBackToTitle,
   onOpenLeaderboard,
 }: GameModalProps) {
+  useLang();
   if (gameState === 'PLAYING' || gameState === 'TITLE_MENU') {
     return null;
   }
@@ -47,41 +50,46 @@ export function GameModal({
   const isVictory = gameState === 'VICTORY';
   const isGameOver = gameState === 'GAME_OVER';
   const isTrialClear = gameState === 'TRIAL_CLEAR';
+  const isDailyClear = gameState === 'DAILY_CLEAR';
   const inTrial = Boolean(summary?.timeTrial);
   const newRecord =
     isTrialClear && summary !== null && (trialPrevBestMs === null || summary.timeMs < trialPrevBestMs);
 
-  const heading = isTrialClear
+  const cat = summary ? categoryOf(summary.stageIndex) : null;
+  const catName = cat ? categoryName(cat.id) : '';
+  const stageName = summary?.stageName ?? t('thisStage');
+
+  const heading = isDailyClear
+    ? t('dailyDone')
+    : isTrialClear
     ? newRecord
       ? trialPrevBestMs === null
-        ? 'Time Set!'
-        : 'New Record!'
-      : 'Time Trial Done'
+        ? t('timeSet')
+        : t('newRecord')
+      : t('trialDone')
     : isPaused
-    ? 'Game Paused'
+    ? t('paused')
     : isStageClear
-      ? 'Stage Clear'
+      ? t('stageClear')
       : isVictory
-        ? `${summary ? categoryOf(summary.stageIndex).name : ''} Complete!`
-        : 'Out of Hearts';
+        ? t('categoryComplete', { category: catName })
+        : t('outOfHearts');
 
-  const subtitle = isTrialClear
-    ? `${summary?.stageName ?? 'Stage'} · ${
-        newRecord ? 'your ghost will race this run next time.' : 'race your ghost again to beat it.'
-      }`
+  const subtitle = isDailyClear
+    ? t('dailyDoneText')
+    : isTrialClear
+    ? t(newRecord ? 'ghostWillRace' : 'raceAgainToBeat', { stage: summary?.stageName ?? t('stage') })
     : isPaused
-    ? 'Catch your breath in the canopy before leaping back in.'
+    ? t('pausedText')
     : isStageClear
-      ? `You cleared ${summary?.stageName ?? 'this stage'}.`
+      ? t('youCleared', { stage: stageName })
       : isVictory
-        ? `You cleared all ${summary ? categoryOf(summary.stageIndex).stages.length : 5} ${
-            summary ? categoryOf(summary.stageIndex).name : ''
-          } stages. ${
-            summary && categoryOf(summary.stageIndex).id !== 'hard'
-              ? 'Ready for a tougher category?'
-              : 'The whole jungle bows to you.'
-          }`
-        : 'The jungle hazards got the best of you this run.';
+        ? t('categoryDone', {
+            n: cat ? cat.stages.length : 5,
+            category: catName,
+            extra: cat && cat.id !== 'hard' && cat.id !== 'expert' ? t('tougherNext') : t('jungleBows'),
+          })
+        : t('gameOverText');
 
   return (
     <div
@@ -95,7 +103,7 @@ export function GameModal({
         <h2
           id="game-modal-title"
           className={`font-display text-3xl font-extrabold tracking-tight ${
-            isVictory || isStageClear || isTrialClear
+            isVictory || isStageClear || isTrialClear || isDailyClear
               ? 'text-[#FACC15]'
               : isGameOver
                 ? 'text-[#FB7185]'
@@ -116,12 +124,14 @@ export function GameModal({
               <div className="font-mono-tabular text-sm font-semibold">
                 {summary.timeMs < trialPrevBestMs ? (
                   <span className="text-[#6EE7B7]">
-                    −{formatTrialTime(trialPrevBestMs - summary.timeMs)} faster than your best
+                    {t('fasterThanBest', { diff: formatTrialTime(trialPrevBestMs - summary.timeMs) })}
                   </span>
                 ) : (
                   <span className="text-[#FB7185]">
-                    +{formatTrialTime(summary.timeMs - trialPrevBestMs)} behind your best (
-                    {formatTrialTime(trialPrevBestMs)})
+                    {t('behindBest', {
+                      diff: formatTrialTime(summary.timeMs - trialPrevBestMs),
+                      best: formatTrialTime(trialPrevBestMs),
+                    })}
                   </span>
                 )}
               </div>
@@ -130,6 +140,9 @@ export function GameModal({
         )}
 
         {leaderboardEnabled && summary && isTrialClear && <TrialSubmit summary={summary} />}
+        {leaderboardEnabled && summary && isDailyClear && (
+          <LeaderboardSubmit summary={summary} dailyKey={getDaily().key} />
+        )}
 
         {/* Stars earned on this clear; newly earned ones pop in. */}
         {summary && (isStageClear || isVictory) && (() => {
@@ -144,9 +157,9 @@ export function GameModal({
           const newCount = fresh.filter(Boolean).length;
           const newBest = before !== null && before.bestScore > 0 && summary.stageScore > before.bestScore;
           const criteria: [string, boolean][] = [
-            ['Clear', run.cleared],
-            ['All bananas', run.allBananas],
-            ['No hits', run.noHit],
+            [t('clearStar'), run.cleared],
+            [t('allBananasStar'), run.allBananas],
+            [t('noHitsStar'), run.noHit],
           ];
           return (
             <div className="mt-5 flex flex-col items-center gap-2 text-[#F7F9F2]">
@@ -160,7 +173,7 @@ export function GameModal({
               </div>
               {(newCount > 0 || newBest) && (
                 <div className="text-xs font-semibold text-[#6EE7B7]">
-                  {[newCount > 0 && `+${newCount} new star${newCount > 1 ? 's' : ''}`, newBest && 'New stage best!']
+                  {[newCount > 0 && (newCount > 1 ? t('newStars', { n: newCount }) : t('newStar')), newBest && t('newStageBest')]
                     .filter(Boolean)
                     .join(' · ')}
                 </div>
@@ -177,19 +190,19 @@ export function GameModal({
         {summary && !isPaused && !inTrial && (
           <div className="mt-6 grid grid-cols-3 gap-3 border-y border-[#F7F9F2]/12 py-4">
             <div>
-              <div className="text-xs font-medium text-[#9CB8A3]">Score</div>
+              <div className="text-xs font-medium text-[#9CB8A3]">{t('score')}</div>
               <div className="mt-1 font-mono-tabular text-lg font-bold text-[#FACC15]">
                 {summary.score.toLocaleString()}
               </div>
             </div>
             <div>
-              <div className="text-xs font-medium text-[#9CB8A3]">Bananas</div>
+              <div className="text-xs font-medium text-[#9CB8A3]">{t('bananas')}</div>
               <div className="mt-1 font-mono-tabular text-lg font-bold text-[#F7F9F2]">
                 {summary.bananasCollected}/{summary.bananasTotal}
               </div>
             </div>
             <div>
-              <div className="text-xs font-medium text-[#9CB8A3]">Time</div>
+              <div className="text-xs font-medium text-[#9CB8A3]">{t('time')}</div>
               <div className="mt-1 font-mono-tabular text-lg font-bold text-[#F7F9F2]">
                 {summary.elapsedSeconds}s
               </div>
@@ -197,9 +210,10 @@ export function GameModal({
           </div>
         )}
 
-        {!isPaused && !inTrial && bestScore > 0 && (
+        {/* The all-time best belongs to adventure runs, not the daily challenge */}
+        {!isPaused && !inTrial && !isDailyClear && bestScore > 0 && (
           <div className="mt-4 flex items-center justify-between text-xs font-medium text-[#B7CEBC]">
-            <span>Best Score</span>
+            <span>{t('bestScore')}</span>
             <span className="font-mono-tabular font-bold text-[#FACC15]">
               {bestScore.toLocaleString()}
             </span>
@@ -214,7 +228,18 @@ export function GameModal({
               onClick={onResume}
               className="min-h-[46px] w-full rounded-xl bg-[#FACC15] px-5 py-2.5 font-display text-base font-bold text-[#0B1D13] transition-colors duration-150 hover:bg-[#FDE047] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F7F9F2]"
             >
-              Resume
+              {t('resume')}
+            </button>
+          )}
+
+          {isDailyClear && (
+            <button
+              type="button"
+              onClick={onRestartStage}
+              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#FACC15] px-5 py-2.5 font-display text-base font-bold text-[#0B1D13] transition-colors duration-150 hover:bg-[#FDE047] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F7F9F2]"
+            >
+              <CalendarDays className="h-4 w-4" aria-hidden="true" />
+              {t('dailyAgain')}
             </button>
           )}
 
@@ -225,7 +250,7 @@ export function GameModal({
               className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#FACC15] px-5 py-2.5 font-display text-base font-bold text-[#0B1D13] transition-colors duration-150 hover:bg-[#FDE047] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F7F9F2]"
             >
               <Timer className="h-4 w-4" aria-hidden="true" />
-              Race Again
+              {t('raceAgain')}
             </button>
           )}
 
@@ -235,7 +260,7 @@ export function GameModal({
               onClick={onNextStage}
               className="min-h-[46px] w-full rounded-xl bg-[#FACC15] px-5 py-2.5 font-display text-base font-bold text-[#0B1D13] transition-colors duration-150 hover:bg-[#FDE047] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F7F9F2]"
             >
-              Next Stage
+              {t('nextStage')}
             </button>
           )}
 
@@ -245,7 +270,7 @@ export function GameModal({
               onClick={onPlayAgain}
               className="min-h-[46px] w-full rounded-xl bg-[#FACC15] px-5 py-2.5 font-display text-base font-bold text-[#0B1D13] transition-colors duration-150 hover:bg-[#FDE047] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F7F9F2]"
             >
-              Play Again
+              {t('playAgain')}
             </button>
           )}
 
@@ -259,18 +284,18 @@ export function GameModal({
                   : 'border border-[#F7F9F2]/20 bg-[#193B27] text-[#F7F9F2] hover:bg-[#224E35]'
               }`}
             >
-              {inTrial ? 'Retry Time Trial' : 'Restart Stage'}
+              {inTrial ? t('retryTrial') : t('restartStage')}
             </button>
           )}
 
-          {onOpenLeaderboard && (isStageClear || isVictory || isTrialClear) && (
+          {onOpenLeaderboard && (isStageClear || isVictory || isTrialClear || isDailyClear) && (
             <button
               type="button"
               onClick={onOpenLeaderboard}
               className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#F7F9F2]/20 bg-[#193B27] px-5 py-2.5 font-display text-base font-bold text-[#F7F9F2] transition-colors duration-150 hover:bg-[#224E35] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]"
             >
               <Trophy className="h-4 w-4 text-[#FACC15]" aria-hidden="true" />
-              Leaderboard
+              {t('leaderboard')}
             </button>
           )}
 
@@ -279,7 +304,7 @@ export function GameModal({
             onClick={onBackToTitle}
             className="min-h-[44px] w-full rounded-xl border border-[#F7F9F2]/18 bg-transparent px-5 py-2.5 text-sm font-semibold text-[#D8E6D9] transition-colors duration-150 hover:bg-[#193B27]/60 hover:text-[#F7F9F2] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]"
           >
-            Back to Title
+            {t('backToTitle')}
           </button>
         </div>
       </div>

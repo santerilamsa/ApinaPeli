@@ -9,10 +9,27 @@ import { AccountPanel } from './components/AccountPanel';
 import { GameModal } from './components/GameModal';
 import { LeaderboardPanel } from './components/LeaderboardPanel';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { SettingsPanel } from './components/SettingsPanel';
+import { AchievementsPanel } from './components/AchievementsPanel';
+import { WardrobePanel } from './components/WardrobePanel';
+import { isOutfitUnlocked, loadOutfit, OutfitId, saveOutfit } from './game/outfits';
+import { AchievementToast } from './components/AchievementToast';
+import {
+  AchievementId,
+  evaluateAchievements,
+  loadAchievements,
+  loadStats,
+  mergeStats,
+  saveAchievements,
+  saveStats,
+  Stats,
+} from './game/achievements';
+import type { GameEvent } from './game/engine';
 import { TitleScreen } from './components/TitleScreen';
 import { soundFX } from './game/audio';
 import { PlatformerEngine } from './game/engine';
-import { categoryOf, STAGES } from './game/levels';
+import { categoryOf, DAILY_INDEX, setDailyStage, STAGES } from './game/levels';
+import { getDaily, loadDailyBest, saveDailyBest } from './game/daily';
 import {
   getStageRecord,
   isStageUnlocked,
@@ -24,6 +41,7 @@ import {
   progressEquals,
   recordStageClear,
   saveProgress,
+  totalStars,
   StageRecord,
 } from './game/progress';
 import { loadTrialBests, recordTrialRun, TrialBests } from './game/timeTrials';
@@ -43,9 +61,12 @@ export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
 type Panel =
   | { kind: 'leaderboard'; stage: number; board: LeaderboardBoard }
   | { kind: 'account' }
+  | { kind: 'settings' }
+  | { kind: 'achievements' }
+  | { kind: 'wardrobe' }
   | null;
 
-export type LeaderboardBoard = 'score' | 'time';
+export type LeaderboardBoard = 'score' | 'time' | 'daily';
 export type PlayMode = 'adventure' | 'trial';
 
 const BEST_SCORE_KEY = 'canopy_dash_best_score_v1';
@@ -139,6 +160,8 @@ export default function App() {
   trialBestsRef.current = trialBests;
   // Best time before the run that just finished, so the result screen can compare.
   const [trialPrevBestMs, setTrialPrevBestMs] = useState<number | null>(null);
+  // Today's daily challenge best on this device (null = not cleared today)
+  const [dailyBest, setDailyBest] = useState<number | null>(() => loadDailyBest(getDaily().key));
   const panelOpenRef = useRef(false);
   panelOpenRef.current = panel !== null;
 
@@ -154,6 +177,68 @@ export default function App() {
   const progressRef = useRef<Progress>(progress);
   progressRef.current = progress;
 
+  // --- Stats & achievements ---
+  const statsRef = useRef<Stats>(loadStats());
+  const [achievements, setAchievements] = useState<AchievementId[]>(() => loadAchievements());
+  const achievementsRef = useRef<AchievementId[]>(achievements);
+  achievementsRef.current = achievements;
+  const [toasts, setToasts] = useState<AchievementId[]>([]);
+
+  // Outfit: chosen look, only if its star requirement is met
+  const [outfit, setOutfit] = useState<OutfitId>(() => loadOutfit());
+  const outfitRef = useRef<OutfitId>(outfit);
+  outfitRef.current = outfit;
+  const statsSavedAt = useRef(0);
+
+  /** Unlocks any achievement whose rule is now met; `announce` shows a toast for each. */
+  const checkAchievements = useCallback((announce: boolean) => {
+    const met = evaluateAchievements({
+      stats: statsRef.current,
+      progress: progressRef.current,
+      trials: trialBestsRef.current,
+    });
+    const fresh = met.filter((id) => !achievementsRef.current.includes(id));
+    if (fresh.length === 0) return;
+    const all = [...achievementsRef.current, ...fresh];
+    achievementsRef.current = all;
+    saveAchievements(all);
+    setAchievements(all);
+    if (announce) setToasts((q) => [...q, ...fresh]);
+  }, []);
+
+  const persistStats = useCallback((force: boolean) => {
+    const now = Date.now();
+    if (!force && now - statsSavedAt.current < 3000) return;
+    statsSavedAt.current = now;
+    saveStats(statsRef.current);
+  }, []);
+
+  const onGameEvent = useCallback(
+    (ev: GameEvent) => {
+      const s = statsRef.current;
+      if (ev === 'banana') s.bananas += 1;
+      else if (ev === 'enemyStomp') s.stomps += 1;
+      else if (ev === 'bossDefeated') s.bosses += 1;
+      else if (ev === 'wallJump') s.wallJumps += 1;
+      else if (ev === 'shieldBlock') s.shieldBlocks += 1;
+      persistStats(false);
+      checkAchievements(true);
+    },
+    [checkAchievements, persistStats]
+  );
+  const onGameEventRef = useRef(onGameEvent);
+  onGameEventRef.current = onGameEvent;
+
+  useEffect(() => {
+    const wearable = isOutfitUnlocked(outfit, totalStars(progress)) ? outfit : 'classic';
+    engineRef.current?.setOutfit(wearable);
+  }, [outfit, progress]);
+
+  // Progress made before achievements existed unlocks them quietly (no toast flood).
+  useEffect(() => {
+    checkAchievements(false);
+  }, [checkAchievements]);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -167,6 +252,8 @@ export default function App() {
       saveProgress(after);
       setRecordBeforeClear(getStageRecord(before, stageSummary.stageIndex));
       setProgress(after);
+      persistStats(true);
+      checkAchievements(true);
       pushCloudSaveRef.current({ bestScore: Math.max(bestScoreRef.current, stageSummary.score) });
     };
 
@@ -176,11 +263,23 @@ export default function App() {
         onStateChange: (nextState) => {
           setGameState(nextState);
         },
+        onEvent: (ev) => onGameEventRef.current(ev),
         onHudUpdate: (nextHud) => {
           setHud(nextHud);
           setBestScore((prev) => (nextHud.bestScore > prev ? nextHud.bestScore : prev));
         },
         onStageClear: (stageSummary) => {
+          if (stageSummary.daily) {
+            // Daily challenge: its own best and leaderboard; no stars or unlocks.
+            const key = getDaily().key;
+            saveDailyBest(key, stageSummary.stageScore);
+            setDailyBest(loadDailyBest(key));
+            if (!statsRef.current.dailyDays.includes(key)) statsRef.current.dailyDays.push(key);
+            persistStats(true);
+            checkAchievements(true);
+            setSummary(stageSummary);
+            return;
+          }
           if (stageSummary.timeTrial) {
             // Time trials don't award stars or score; they keep the fastest run.
             const prev = trialBestsRef.current[stageSummary.stageIndex];
@@ -193,6 +292,8 @@ export default function App() {
                 engineRef.current?.setGhostToBeat(stageSummary.ghost);
               }
             }
+            persistStats(true);
+            checkAchievements(true);
             setSummary(stageSummary);
             return;
           }
@@ -206,6 +307,7 @@ export default function App() {
           setBestScore((prev) => (stageSummary.score > prev ? stageSummary.score : prev));
         },
         onGameOver: (stageSummary) => {
+          persistStats(true);
           setSummary(stageSummary);
           setBestScore((prev) => (stageSummary.score > prev ? stageSummary.score : prev));
         },
@@ -238,6 +340,9 @@ export default function App() {
       progress: progressRef.current,
       bestScore: overrides?.bestScore ?? bestScoreRef.current,
       nickname: loadNickname(),
+      outfit: outfitRef.current,
+      stats: statsRef.current,
+      achievements: achievementsRef.current,
     })
       .then(() => setSyncStatus('synced'))
       .catch(() => setSyncStatus('error'));
@@ -268,14 +373,27 @@ export default function App() {
       engineRef.current?.raiseBestScore(best);
       if (nickname && nickname !== loadNickname()) saveNickname(nickname, { silent: true });
 
-      const changed =
-        !cloud ||
-        !progressEquals(cloud.progress, merged) ||
-        cloud.bestScore !== best ||
-        cloud.nickname !== nickname;
-      if (changed) {
-        await saveCloudSave(uid, { progress: merged, bestScore: best, nickname });
-      }
+      // Stats: higher counters win; achievements: union; outfit: the account's choice.
+      const stats = mergeStats(statsRef.current, cloud?.stats ?? statsRef.current);
+      statsRef.current = stats;
+      saveStats(stats);
+      const ach = Array.from(new Set([...achievementsRef.current, ...(cloud?.achievements ?? [])]));
+      achievementsRef.current = ach;
+      saveAchievements(ach);
+      setAchievements(ach);
+      const look = cloud?.outfit ?? outfitRef.current;
+      outfitRef.current = look;
+      saveOutfit(look);
+      setOutfit(look);
+
+      await saveCloudSave(uid, {
+        progress: merged,
+        bestScore: best,
+        nickname,
+        outfit: look,
+        stats,
+        achievements: ach,
+      });
       setSyncStatus('synced');
     } catch {
       setSyncStatus('error');
@@ -320,6 +438,15 @@ export default function App() {
   }, []);
 
   /** Time trials open per stage once it has been cleared in adventure mode. */
+  /** Today's generated stage, same for everyone. */
+  const handleStartDaily = useCallback(() => {
+    const daily = getDaily();
+    setDailyStage(daily.stage, daily.tier);
+    enterFullscreenOnTouch();
+    setSummary(null);
+    engineRef.current?.startNewGame(DAILY_INDEX);
+  }, []);
+
   const handleStartTrial = useCallback((stageIdx: number) => {
     if (!getStageRecord(progressRef.current, stageIdx).cleared) return;
     enterFullscreenOnTouch();
@@ -360,7 +487,7 @@ export default function App() {
     setSummary(null);
     // Stay in the category just played, on its next stage to play.
     setSelectedStage((sel) => {
-      if (done?.timeTrial) return sel;
+      if (done?.timeTrial || done?.daily) return sel;
       const cat = categoryOf(done ? done.stageIndex : sel).id;
       return nextStageInCategory(progressRef.current, cat);
     });
@@ -401,6 +528,11 @@ export default function App() {
           if (modeRef.current === 'trial') handleStartTrial(selectedStageRef.current);
           else handleStart(selectedStageRef.current);
         }
+        return;
+      }
+
+      if (current === 'DAILY_CLEAR' && !e.repeat) {
+        if (e.code === 'Enter' || e.code === 'Space') handleRestartStage();
         return;
       }
 
@@ -480,6 +612,8 @@ export default function App() {
           onModeChange={setMode}
           trialBests={trialBests}
           onStartTrial={handleStartTrial}
+          onStartDaily={handleStartDaily}
+          dailyBest={dailyBest}
           muted={muted}
           onToggleMute={handleToggleMute}
           onOpenLeaderboard={
@@ -494,6 +628,11 @@ export default function App() {
           }
           account={accountsEnabled ? account : undefined}
           onOpenAccount={accountsEnabled ? () => setPanel({ kind: 'account' }) : undefined}
+          onOpenSettings={() => setPanel({ kind: 'settings' })}
+          onOpenAchievements={() => setPanel({ kind: 'achievements' })}
+          onOpenWardrobe={() => setPanel({ kind: 'wardrobe' })}
+          outfit={outfit}
+          achievementCount={achievements.length}
         />
       )}
 
@@ -526,7 +665,7 @@ export default function App() {
                 setPanel({
                   kind: 'leaderboard',
                   stage: summary.stageIndex,
-                  board: summary.timeTrial ? 'time' : 'score',
+                  board: summary.daily ? 'daily' : summary.timeTrial ? 'time' : 'score',
                 })
             : undefined
         }
@@ -544,6 +683,28 @@ export default function App() {
           onOpenAccount={accountsEnabled ? () => setPanel({ kind: 'account' }) : undefined}
         />
       )}
+      {panel?.kind === 'wardrobe' && (
+        <WardrobePanel
+          stars={totalStars(progress)}
+          current={outfit}
+          onWear={(id) => {
+            setOutfit(id);
+            saveOutfit(id);
+            pushCloudSave();
+          }}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel?.kind === 'achievements' && (
+        <AchievementsPanel
+          unlocked={achievements}
+          ctx={{ stats: statsRef.current, progress, trials: trialBests }}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel?.kind === 'settings' && (
+        <SettingsPanel muted={muted} onToggleMute={handleToggleMute} onClose={() => setPanel(null)} />
+      )}
       {panel?.kind === 'account' && (
         <AccountPanel
           account={account}
@@ -554,6 +715,8 @@ export default function App() {
           onClose={() => setPanel(null)}
         />
       )}
+
+      <AchievementToast queue={toasts} onDone={() => setToasts((q) => q.slice(1))} />
 
       <OfflineIndicator />
     </main>

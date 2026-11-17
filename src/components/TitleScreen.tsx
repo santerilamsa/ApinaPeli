@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Lock, Star, Timer, Trophy, UserRound, Volume2, VolumeX } from 'lucide-react';
+import { Award, CalendarDays, Lock, Settings, Star, Timer, Trophy, UserRound, Volume2, VolumeX } from 'lucide-react';
+import { getDaily, msUntilNextDaily } from '../game/daily';
 import type { PlayMode } from '../App';
 import type { AccountState } from '../lib/account';
 import { formatTrialTime, TrialBests } from '../game/timeTrials';
@@ -13,7 +14,10 @@ import {
   Progress,
   totalStars,
 } from '../game/progress';
+import { categoryName, stageSubtitle, t, useLang } from '../i18n';
 import { PWAInstallButton } from './PWAInstallButton';
+import { MonkeyPreview } from './MonkeyPreview';
+import type { OutfitId } from '../game/outfits';
 import { StarRow } from './StarRow';
 
 interface TitleScreenProps {
@@ -33,6 +37,14 @@ interface TitleScreenProps {
   /** Present only when accounts are configured. */
   account?: AccountState;
   onOpenAccount?: () => void;
+  onOpenSettings: () => void;
+  onStartDaily: () => void;
+  onOpenAchievements: () => void;
+  achievementCount: number;
+  onOpenWardrobe: () => void;
+  outfit: OutfitId;
+  /** Today's daily best on this device, or null if not cleared today. */
+  dailyBest: number | null;
 }
 
 export function TitleScreen({
@@ -50,7 +62,15 @@ export function TitleScreen({
   onOpenLeaderboard,
   account,
   onOpenAccount,
+  onOpenSettings,
+  onStartDaily,
+  dailyBest,
+  onOpenAchievements,
+  achievementCount,
+  onOpenWardrobe,
+  outfit,
 }: TitleScreenProps) {
+  useLang();
   const [imgFailed, setImgFailed] = useState(false);
   const selectedRecord = getStageRecord(progress, selectedStage);
   const selectedUnlocked = isStageUnlocked(progress, selectedStage);
@@ -127,8 +147,17 @@ export function TitleScreen({
         <PWAInstallButton />
         <button
           type="button"
+          onClick={onOpenSettings}
+          aria-label={t('settings')}
+          title={t('settings')}
+          className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#F7F9F2]/20 bg-[#0B1D13]/80 text-[#F7F9F2] transition-colors duration-150 hover:bg-[#193B27] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]"
+        >
+          <Settings className="h-5 w-5" />
+        </button>
+        <button
+          type="button"
           onClick={onToggleMute}
-          aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+          aria-label={muted ? t('unmuteAudio') : t('muteAudio')}
           className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#F7F9F2]/20 bg-[#0B1D13]/80 text-[#F7F9F2] transition-colors duration-150 hover:bg-[#193B27] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]"
         >
           {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
@@ -175,19 +204,19 @@ export function TitleScreen({
           </div>
 
           <p className="mb-5 max-w-md text-base leading-relaxed text-[#D8E6D9]">
-            Swing from jungle vines, ride rising wind updrafts, leap over rolling coconuts, and challenge each stage's gorilla guardian.
+            {t('tagline')}
           </p>
 
           {/* Mode switch: Adventure (stars, unlocks) or Time Trial (race the clock and your ghost) */}
           <div
             className="mb-3 inline-grid grid-cols-2 gap-1 rounded-xl border border-[#F7F9F2]/15 bg-[#0B1D13]/75 p-1"
             role="tablist"
-            aria-label="Game mode"
+            aria-label={t('gameMode')}
           >
             {(
               [
-                ['adventure', 'Adventure', Star],
-                ['trial', 'Time Trial', Timer],
+                ['adventure', t('adventure'), Star],
+                ['trial', t('timeTrial'), Timer],
               ] as const
             ).map(([m, label, Icon]) => {
               const disabled = m === 'trial' && clearedStages.length === 0;
@@ -198,7 +227,7 @@ export function TitleScreen({
                   role="tab"
                   aria-selected={mode === m}
                   disabled={disabled}
-                  title={disabled ? 'Clear a stage to unlock its time trial' : undefined}
+                  title={disabled ? t('trialLockedHint') : undefined}
                   onClick={() => switchMode(m)}
                   className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-4 text-sm font-semibold whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40 ${
                     mode === m ? 'bg-[#F7F9F2] text-[#0B1D13]' : 'text-[#D8E6D9] hover:bg-[#193B27]'
@@ -212,7 +241,7 @@ export function TitleScreen({
           </div>
 
           {/* Difficulty categories: each has its own chain of 5 stages */}
-          <div className="mb-2 flex flex-wrap gap-2" role="tablist" aria-label="Difficulty">
+          <div className="mb-2 flex flex-wrap gap-2" role="tablist" aria-label={t('difficulty')}>
             {CATEGORIES.map((c) => {
               const active = c.id === category.id;
               const disabled = trial && clearedIn(c.stages).length === 0;
@@ -224,7 +253,7 @@ export function TitleScreen({
                   role="tab"
                   aria-selected={active}
                   disabled={disabled}
-                  title={disabled ? `Clear a ${c.name} stage to unlock its time trial` : undefined}
+                  title={disabled ? t('trialLockedCategoryHint', { category: categoryName(c.id) }) : undefined}
                   onClick={() => selectCategory(c.stages, c.id)}
                   className={`flex min-h-[40px] items-center gap-2 rounded-xl border px-3.5 text-sm font-bold whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40 ${
                     active
@@ -232,7 +261,7 @@ export function TitleScreen({
                       : 'border-[#F7F9F2]/15 bg-[#0B1D13]/75 text-[#D8E6D9] hover:bg-[#193B27]'
                   }`}
                 >
-                  {c.name}
+                  {categoryName(c.id)}
                   <span className="flex items-center gap-0.5 font-mono-tabular text-xs font-semibold opacity-80">
                     <Star className="h-3 w-3 fill-current" aria-hidden="true" />
                     {stars}/{c.stages.length * 3}
@@ -247,7 +276,7 @@ export function TitleScreen({
             <div
               className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-[#F7F9F2]/15 bg-[#0B1D13]/75 p-1"
               role="group"
-              aria-label={`${category.name} stages`}
+              aria-label={t('categoryStages', { category: categoryName(category.id) })}
             >
               {category.stages.map((idx, pos) => {
                 const st = STAGES[idx];
@@ -263,8 +292,12 @@ export function TitleScreen({
                       disabled
                       aria-label={
                         trial
-                          ? `${pos + 1}. ${st.name} (time trial locked: clear this stage first)`
-                          : `${pos + 1}. ${st.name} (locked: clear ${STAGES[category.stages[pos - 1]]?.name ?? 'the previous stage'} first)`
+                          ? t('stageLockedTrial', { n: pos + 1, name: st.name })
+                          : t('stageLocked', {
+                              n: pos + 1,
+                              name: st.name,
+                              prev: STAGES[category.stages[pos - 1]]?.name ?? t('previousStage'),
+                            })
                       }
                       className="flex min-h-[44px] cursor-not-allowed flex-col items-start justify-center rounded-lg px-3 py-1 text-sm font-semibold whitespace-nowrap shrink-0 text-[#D8E6D9]/45"
                     >
@@ -311,40 +344,40 @@ export function TitleScreen({
               <div className="mt-2.5 flex flex-col gap-1.5 text-xs font-medium text-[#C7DACB]">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold text-[#FACC15]">
-                    {STAGES[selectedStage].difficulty ?? 'Normal'}
+                    {categoryName(category.id)}
                   </span>
                   <span aria-hidden="true">·</span>
-                  <span>{STAGES[selectedStage].subtitle}</span>
+                  <span>{stageSubtitle(STAGES[selectedStage].id, STAGES[selectedStage].subtitle)}</span>
                 </div>
                 {trial && selectedPlayable && (
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     {selectedTrialBest ? (
                       <span>
-                        Best time{' '}
+                        {t('bestTime')}{' '}
                         <span className="font-mono-tabular font-bold text-[#F7F9F2]">
                           {formatTrialTime(selectedTrialBest.timeMs)}
                         </span>
-                        {' · race your ghost to beat it'}
+                        {` · ${t('raceGhost')}`}
                       </span>
                     ) : (
-                      <span>No time yet. Your best run comes back as a ghost to race.</span>
+                      <span>{t('noTimeYet')}</span>
                     )}
                   </div>
                 )}
                 {!trial && selectedUnlocked && (
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className={selectedRecord.cleared ? 'text-[#FACC15]' : ''}>
-                      {selectedRecord.cleared ? '★' : '☆'} Clear
+                      {selectedRecord.cleared ? '★' : '☆'} {t('clearStar')}
                     </span>
                     <span className={selectedRecord.allBananas ? 'text-[#FACC15]' : ''}>
-                      {selectedRecord.allBananas ? '★' : '☆'} All bananas
+                      {selectedRecord.allBananas ? '★' : '☆'} {t('allBananasStar')}
                     </span>
                     <span className={selectedRecord.noHit ? 'text-[#FACC15]' : ''}>
-                      {selectedRecord.noHit ? '★' : '☆'} No hits
+                      {selectedRecord.noHit ? '★' : '☆'} {t('noHitsStar')}
                     </span>
                     {selectedRecord.bestScore > 0 && (
                       <span>
-                        Best{' '}
+                        {t('best')}{' '}
                         <span className="font-mono-tabular font-bold text-[#F7F9F2]">
                           {selectedRecord.bestScore.toLocaleString()}
                         </span>
@@ -373,7 +406,7 @@ export function TitleScreen({
               className="flex min-h-[48px] items-center gap-2 rounded-xl bg-[#FACC15] px-8 py-3 font-display text-lg font-bold text-[#0B1D13] shadow-lg transition-transform duration-150 hover:-translate-y-0.5 hover:bg-[#FDE047] active:translate-y-0 disabled:opacity-50 disabled:hover:translate-y-0 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F7F9F2]"
             >
               {trial && <Timer className="h-5 w-5" aria-hidden="true" />}
-              {trial ? 'Start Time Trial' : 'Start Game'}
+              {trial ? t('startTimeTrial') : t('startGame')}
             </button>
 
             {onOpenLeaderboard && (
@@ -383,7 +416,7 @@ export function TitleScreen({
                 className="flex min-h-[48px] items-center gap-2 rounded-xl border border-[#F7F9F2]/25 bg-[#0B1D13]/75 px-4 text-sm font-semibold text-[#F7F9F2] hover:bg-[#193B27] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]"
               >
                 <Trophy className="h-4 w-4 text-[#FACC15]" aria-hidden="true" />
-                Leaderboard
+                {t('leaderboard')}
               </button>
             )}
 
@@ -397,21 +430,40 @@ export function TitleScreen({
                   className={`h-4 w-4 ${account.kind === 'member' ? 'text-[#6EE7B7]' : 'text-[#FACC15]'}`}
                   aria-hidden="true"
                 />
-                {account.kind === 'member' ? 'Account' : 'Sign in'}
+                {account.kind === 'member' ? t('account') : t('signIn')}
               </button>
             )}
 
+            <button
+              type="button"
+              onClick={onOpenAchievements}
+              className="flex min-h-[48px] items-center gap-2 rounded-xl border border-[#F7F9F2]/25 bg-[#0B1D13]/75 px-4 text-sm font-semibold text-[#F7F9F2] hover:bg-[#193B27] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]"
+            >
+              <Award className="h-4 w-4 text-[#FACC15]" aria-hidden="true" />
+              {t('achievements')}
+              <span className="font-mono-tabular text-xs text-[#9CB8A3]">{achievementCount}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenWardrobe}
+              className="flex min-h-[48px] items-center gap-1.5 rounded-xl border border-[#F7F9F2]/25 bg-[#0B1D13]/75 pl-2 pr-4 text-sm font-semibold text-[#F7F9F2] hover:bg-[#193B27] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]"
+            >
+              <MonkeyPreview outfit={outfit} size={34} />
+              {t('wardrobe')}
+            </button>
+
             <div className="flex flex-col gap-1 text-sm font-medium text-[#D8E6D9]">
-              <div className="flex items-center gap-2" aria-label={`${starsEarned} of ${MAX_STARS} stars collected`}>
+              <div className="flex items-center gap-2" aria-label={t('starsCollected', { n: starsEarned, max: MAX_STARS })}>
                 <Star className="h-4 w-4 fill-[#FACC15] text-[#FACC15]" aria-hidden="true" />
                 <span className="font-mono-tabular font-bold text-[#FACC15]">
                   {starsEarned}/{MAX_STARS}
                 </span>
-                <span>stars</span>
+                <span>{t('stars')}</span>
               </div>
               {bestScore > 0 && (
                 <div className="flex items-center gap-2.5">
-                  <span>Best Score</span>
+                  <span>{t('bestScore')}</span>
                   <span aria-hidden="true">·</span>
                   <span className="font-mono-tabular font-bold text-[#FACC15]">
                     {bestScore.toLocaleString()}
@@ -420,13 +472,48 @@ export function TitleScreen({
               )}
             </div>
           </div>
+
+          {/* Daily challenge: a new generated stage every day */}
+          <DailyCard onStart={onStartDaily} best={dailyBest} />
         </div>
 
         {/* Single Flat Control-Hint Line */}
         <p className="text-sm font-medium tracking-wide text-[#B7CEBC]">
-          WASD / Arrows Move · Space Jump (×2 Air Spin) · Esc Pause
+          {t('controlsHint')}
         </p>
       </div>
     </div>
+  );
+}
+
+function DailyCard({ onStart, best }: { onStart: () => void; best: number | null }) {
+  const daily = getDaily();
+  const left = msUntilNextDaily();
+  const h = Math.floor(left / 3600000);
+  const m = Math.floor((left % 3600000) / 60000);
+  return (
+    <button
+      type="button"
+      onClick={onStart}
+      className="mt-4 flex w-full max-w-md items-center gap-3 rounded-xl border border-[#38BDF8]/40 bg-[#0B1D13]/80 px-4 py-3 text-left hover:bg-[#12304A]/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
+    >
+      <CalendarDays className="h-6 w-6 shrink-0 text-[#38BDF8]" aria-hidden="true" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="font-display text-base font-bold text-[#F7F9F2]">
+          {t('dailyChallenge')}
+          <span className="ml-2 text-xs font-semibold text-[#7DD3FC]">{categoryName(daily.tier)}</span>
+        </span>
+        <span className="truncate text-xs text-[#9CB8A3]">
+          {best !== null
+            ? t('dailyClearedToday', { score: best.toLocaleString() })
+            : t('dailyPitch')}
+          {' · '}
+          {t('dailyNewIn', { h, m })}
+        </span>
+      </span>
+      <span className="shrink-0 rounded-lg bg-[#38BDF8] px-3 py-1.5 text-sm font-bold text-[#0B1D13]">
+        {t('dailyStart')}
+      </span>
+    </button>
   );
 }

@@ -1,3 +1,4 @@
+import { EXPERT_STAGES } from './levelsExpert';
 import { EXTRA_STAGES } from './levelsExtra';
 import { THEMES } from './themes';
 import { StageDefinition } from './types';
@@ -694,9 +695,30 @@ const BASE_STAGES: StageDefinition[] = [
  * All stages. Saves, leaderboards and time trials refer to a stage by its index
  * here, so new stages are only ever appended: never reorder this list.
  */
-export const STAGES: StageDefinition[] = [...BASE_STAGES, ...EXTRA_STAGES];
+export const STAGES: StageDefinition[] = [...BASE_STAGES, ...EXTRA_STAGES, ...EXPERT_STAGES];
 
-export type CategoryId = 'easy' | 'medium' | 'hard';
+export type CategoryId = 'easy' | 'medium' | 'hard' | 'expert';
+
+/** Index used for the daily challenge stage (not part of STAGES). */
+export const DAILY_INDEX = 1000;
+let dailyStage: StageDefinition | null = null;
+let dailyCategory: CategoryId = 'medium';
+
+/** Registers today's daily stage so the engine can load it by DAILY_INDEX. */
+export function setDailyStage(stage: StageDefinition, tier: CategoryId): void {
+  dailyStage = stage;
+  dailyCategory = tier;
+}
+
+/** The stage for an index: a regular stage, or the daily one. */
+export function getStage(index: number): StageDefinition {
+  return index === DAILY_INDEX && dailyStage ? dailyStage : STAGES[index];
+}
+
+/** Difficulty of the daily stage (drives its boss style). */
+export function dailyTier(): CategoryId {
+  return dailyCategory;
+}
 
 export interface StageCategory {
   id: CategoryId;
@@ -709,6 +731,8 @@ export const CATEGORIES: StageCategory[] = [
   { id: 'easy', name: 'Easy', stages: [0, 1, 2, 7, 8] },
   { id: 'medium', name: 'Medium', stages: [3, 4, 9, 10, 11] },
   { id: 'hard', name: 'Hard', stages: [5, 12, 13, 6, 14] },
+  // Wall jumps, spiders, hedgehogs and bats
+  { id: 'expert', name: 'Expert', stages: [15, 16, 17, 18, 19] },
 ];
 
 /** Every stage in menu order (Easy 1-5, Medium 1-5, Hard 1-5). */

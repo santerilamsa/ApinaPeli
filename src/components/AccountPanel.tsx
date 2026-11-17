@@ -9,6 +9,7 @@ import {
   signIn,
   signOutAccount,
 } from '../lib/account';
+import { t, useLang } from '../i18n';
 
 interface AccountPanelProps {
   account: AccountState;
@@ -26,6 +27,7 @@ const primaryBtn =
 const linkBtn = 'text-sm font-semibold text-[#FACC15] underline-offset-2 hover:underline';
 
 export function AccountPanel({ account, syncStatus, onRetrySync, onClose }: AccountPanelProps) {
+  useLang();
   const [mode, setMode] = useState<Mode>('create');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -61,7 +63,7 @@ export function AccountPanel({ account, syncStatus, onRetrySync, onClose }: Acco
     else
       void run(
         () => sendPasswordReset(email),
-        'If that email has an account, a reset link is on its way. Check your inbox (and spam).'
+        t('resetSent')
       );
   };
 
@@ -77,12 +79,12 @@ export function AccountPanel({ account, syncStatus, onRetrySync, onClose }: Acco
         <div className="flex items-center justify-between gap-3">
           <h2 id="account-title" className="flex items-center gap-2 font-display text-2xl font-extrabold">
             <UserRound className="h-6 w-6 text-[#FACC15]" aria-hidden="true" />
-            Account
+            {t('account')}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close account"
+            aria-label={t('closeAccount')}
             className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#F7F9F2]/20 bg-[#193B27] hover:bg-[#224E35] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]"
           >
             <X className="h-5 w-5" />
@@ -91,35 +93,35 @@ export function AccountPanel({ account, syncStatus, onRetrySync, onClose }: Acco
 
         {account.kind === 'loading' && (
           <p className="mt-6 flex items-center gap-2 text-sm text-[#9CB8A3]">
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Checking your account…
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> {t('checkingAccount')}
           </p>
         )}
 
         {account.kind === 'member' && (
           <div className="mt-5 flex flex-col gap-4">
             <div className="rounded-xl bg-[#0B1D13]/60 p-4">
-              <div className="text-xs font-medium text-[#9CB8A3]">Signed in as</div>
+              <div className="text-xs font-medium text-[#9CB8A3]">{t('signedInAsLabel')}</div>
               <div className="mt-0.5 break-all font-semibold">{account.email}</div>
               <div className="mt-3 flex items-center gap-2 text-sm" role="status" aria-live="polite">
                 {syncStatus === 'syncing' && (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin text-[#9CB8A3]" aria-hidden="true" />
-                    <span className="text-[#C7DACB]">Syncing…</span>
+                    <span className="text-[#C7DACB]">{t('syncing')}</span>
                   </>
                 )}
                 {(syncStatus === 'synced' || syncStatus === 'idle') && (
                   <>
                     <CheckCircle2 className="h-4 w-4 text-[#6EE7B7]" aria-hidden="true" />
-                    <span className="text-[#C7DACB]">Stars, stages and best scores are saved to your account.</span>
+                    <span className="text-[#C7DACB]">{t('synced')}</span>
                   </>
                 )}
                 {syncStatus === 'error' && (
                   <>
                     <CloudOff className="h-4 w-4 text-[#FB7185]" aria-hidden="true" />
                     <span className="text-[#C7DACB]">
-                      Couldn’t sync right now.{' '}
+                      {t('syncError')}{' '}
                       <button type="button" onClick={onRetrySync} className={linkBtn}>
-                        Retry
+                        {t('retry')}
                       </button>
                     </span>
                   </>
@@ -127,7 +129,7 @@ export function AccountPanel({ account, syncStatus, onRetrySync, onClose }: Acco
               </div>
             </div>
             <p className="text-xs leading-relaxed text-[#9CB8A3]">
-              Sign in with the same email on another phone or computer and your progress comes with you.
+              {t('otherDevice')}
             </p>
             <button
               type="button"
@@ -136,9 +138,9 @@ export function AccountPanel({ account, syncStatus, onRetrySync, onClose }: Acco
               className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#F7F9F2]/20 bg-[#193B27] text-sm font-semibold hover:bg-[#224E35] disabled:opacity-60"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
-              Sign out
+              {t('signOut')}
             </button>
-            <p className="text-xs text-[#9CB8A3]">Signing out keeps your progress on this device.</p>
+            <p className="text-xs text-[#9CB8A3]">{t('signOutKeeps')}</p>
             {error && <p className="text-sm text-[#FB7185]">{error}</p>}
           </div>
         )}
@@ -149,8 +151,8 @@ export function AccountPanel({ account, syncStatus, onRetrySync, onClose }: Acco
               <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#0B1D13]/70 p-1" role="tablist">
                 {(
                   [
-                    ['create', 'Create account'],
-                    ['signin', 'Sign in'],
+                    ['create', t('createAccount')],
+                    ['signin', t('signIn')],
                   ] as const
                 ).map(([m, label]) => (
                   <button
@@ -170,16 +172,15 @@ export function AccountPanel({ account, syncStatus, onRetrySync, onClose }: Acco
             )}
 
             <p className="mt-4 text-sm leading-relaxed text-[#C7DACB]">
-              {mode === 'create' &&
-                'Keep your stars, unlocked stages and leaderboard scores safe, and play on any device.'}
-              {mode === 'signin' && 'Welcome back! Your saved progress is merged with this device.'}
-              {mode === 'reset' && 'Enter your email and we’ll send you a link to set a new password.'}
+              {mode === 'create' && t('createPitch')}
+              {mode === 'signin' && t('signInPitch')}
+              {mode === 'reset' && t('resetPitch')}
             </p>
 
             <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-3">
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="account-email" className="text-xs font-medium text-[#9CB8A3]">
-                  Email
+                  {t('email')}
                 </label>
                 <input
                   id="account-email"
@@ -195,7 +196,7 @@ export function AccountPanel({ account, syncStatus, onRetrySync, onClose }: Acco
               {mode !== 'reset' && (
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="account-password" className="text-xs font-medium text-[#9CB8A3]">
-                    Password {mode === 'create' && <span>(at least 6 characters)</span>}
+                    {t('password')} {mode === 'create' && <span>{t('passwordRule')}</span>}
                   </label>
                   <input
                     id="account-password"
@@ -223,19 +224,19 @@ export function AccountPanel({ account, syncStatus, onRetrySync, onClose }: Acco
 
               <button type="submit" disabled={busy} className={primaryBtn}>
                 {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                {mode === 'create' ? 'Create account' : mode === 'signin' ? 'Sign in' : 'Send reset link'}
+                {mode === 'create' ? t('createAccount') : mode === 'signin' ? t('signIn') : t('sendResetLink')}
               </button>
             </form>
 
             <div className="mt-3 text-center">
               {mode === 'signin' && (
                 <button type="button" onClick={() => switchMode('reset')} className={linkBtn}>
-                  Forgot password?
+                  {t('forgotPassword')}
                 </button>
               )}
               {mode === 'reset' && (
                 <button type="button" onClick={() => switchMode('signin')} className={linkBtn}>
-                  Back to sign in
+                  {t('backToSignIn')}
                 </button>
               )}
             </div>

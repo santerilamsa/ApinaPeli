@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Pencil, Star, Timer, Trophy, UserRound, X } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Pencil, Star, Timer, Trophy, UserRound, X } from 'lucide-react';
 import type { LeaderboardBoard } from '../App';
 import { categoryOf, positionInCategory, STAGE_ORDER, STAGES } from '../game/levels';
 import { formatTrialTime } from '../game/timeTrials';
+import { categoryName, t, useLang } from '../i18n';
 import type { AccountState } from '../lib/account';
-import { fetchTopScores, fetchTopTimes, getMyUid, loadNickname, saveNickname } from '../lib/leaderboard';
+import { getDaily } from '../game/daily';
+import { fetchDailyTop, fetchTopScores, fetchTopTimes, getMyUid, loadNickname, saveNickname } from '../lib/leaderboard';
 import { NicknameForm } from './NicknameForm';
+import { MonkeyPreview } from './MonkeyPreview';
+import { getOutfit } from '../game/outfits';
 
 interface LeaderboardPanelProps {
   stageIndex: number;
@@ -25,14 +29,19 @@ interface Row {
   name: string;
   main: string;
   detail?: string;
+  outfit?: string;
 }
 
 type Load = { kind: 'loading' } | { kind: 'ready'; rows: Row[] } | { kind: 'error' };
 
 async function loadRows(board: LeaderboardBoard, stageIndex: number): Promise<Row[]> {
+  if (board === 'daily') {
+    const scores = await fetchDailyTop(getDaily().key);
+    return scores.map((e) => ({ uid: e.uid, name: e.name, main: e.score.toLocaleString(), detail: `${e.time}s`, outfit: e.outfit }));
+  }
   if (board === 'time') {
     const times = await fetchTopTimes(stageIndex);
-    return times.map((t) => ({ uid: t.uid, name: t.name, main: formatTrialTime(t.timeMs) }));
+    return times.map((t) => ({ uid: t.uid, name: t.name, main: formatTrialTime(t.timeMs), outfit: t.outfit }));
   }
   const scores = await fetchTopScores(stageIndex);
   return scores.map((e) => ({
@@ -40,6 +49,7 @@ async function loadRows(board: LeaderboardBoard, stageIndex: number): Promise<Ro
     name: e.name,
     main: e.score.toLocaleString(),
     detail: `${e.time}s`,
+    outfit: e.outfit,
   }));
 }
 
@@ -52,6 +62,7 @@ export function LeaderboardPanel({
   account,
   onOpenAccount,
 }: LeaderboardPanelProps) {
+  useLang();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [myUid, setMyUid] = useState<string | null>(null);
   const [nickname, setNickname] = useState<string | null>(() => loadNickname());
@@ -76,7 +87,7 @@ export function LeaderboardPanel({
     };
   }, [board, stageIndex, reloadKey]);
 
-  const stage = STAGES[stageIndex];
+  const stage = STAGES[stageIndex] ?? STAGES[0];
   // Browse in menu order: Easy 1-5, Medium 1-5, Hard 1-5.
   const orderPos = STAGE_ORDER.indexOf(stageIndex);
   const iconBtn =
@@ -94,19 +105,20 @@ export function LeaderboardPanel({
         <div className="flex items-center justify-between gap-3">
           <h2 id="leaderboard-title" className="flex items-center gap-2 font-display text-2xl font-extrabold">
             <Trophy className="h-6 w-6 text-[#FACC15]" aria-hidden="true" />
-            Leaderboard
+            {t('leaderboard')}
           </h2>
-          <button type="button" onClick={onClose} aria-label="Close leaderboard" className={iconBtn}>
+          <button type="button" onClick={onClose} aria-label={t('closeLeaderboard')} className={iconBtn}>
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Board switch: best scores or fastest time trial runs */}
-        <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-[#0B1D13]/70 p-1" role="tablist" aria-label="Leaderboard type">
+        <div className="mt-4 grid grid-cols-3 gap-1 rounded-xl bg-[#0B1D13]/70 p-1" role="tablist" aria-label={t('leaderboardType')}>
           {(
             [
-              ['score', 'Score', Star],
-              ['time', 'Time Trial', Timer],
+              ['score', t('scoreTab'), Star],
+              ['time', t('timeTab'), Timer],
+              ['daily', t('dailyTab'), CalendarDays],
             ] as const
           ).map(([b, label, Icon]) => (
             <button
@@ -125,11 +137,17 @@ export function LeaderboardPanel({
           ))}
         </div>
 
-        {/* Stage switcher */}
+        {/* Stage switcher (the daily board is just today's stage) */}
+        {board === 'daily' ? (
+          <div className="mt-4 text-center">
+            <div className="text-xs font-medium text-[#9CB8A3]">{t('today')}</div>
+            <div className="font-semibold text-[#FACC15]">{t('dailyChallenge')}</div>
+          </div>
+        ) : (
         <div className="mt-4 flex items-center gap-2">
           <button
             type="button"
-            aria-label="Previous stage"
+            aria-label={t('previousStageNav')}
             disabled={orderPos <= 0}
             onClick={() => onStageChange(STAGE_ORDER[orderPos - 1])}
             className={iconBtn}
@@ -138,13 +156,13 @@ export function LeaderboardPanel({
           </button>
           <div className="min-w-0 flex-1 text-center">
             <div className="text-xs font-medium text-[#9CB8A3]">
-              {categoryOf(stageIndex).name} {positionInCategory(stageIndex) + 1}/{categoryOf(stageIndex).stages.length}
+              {categoryName(categoryOf(stageIndex).id)} {positionInCategory(stageIndex) + 1}/{categoryOf(stageIndex).stages.length}
             </div>
             <div className="truncate font-semibold text-[#FACC15]">{stage.name}</div>
           </div>
           <button
             type="button"
-            aria-label="Next stage"
+            aria-label={t('nextStageNav')}
             disabled={orderPos >= STAGE_ORDER.length - 1}
             onClick={() => onStageChange(STAGE_ORDER[orderPos + 1])}
             className={iconBtn}
@@ -152,25 +170,26 @@ export function LeaderboardPanel({
             <ChevronRight className="h-5 w-5" />
           </button>
         </div>
+        )}
 
         {/* Table */}
         <div className="mt-4 min-h-[120px]">
-          {load.kind === 'loading' && <p className="py-8 text-center text-sm text-[#9CB8A3]">Loading…</p>}
+          {load.kind === 'loading' && <p className="py-8 text-center text-sm text-[#9CB8A3]">{t('loading')}</p>}
           {load.kind === 'error' && (
             <div className="py-8 text-center text-sm text-[#C7DACB]">
-              Couldn't load the leaderboard. Are you online?{' '}
+              {t('loadError')}{' '}
               <button
                 type="button"
                 onClick={() => setReloadKey((k) => k + 1)}
                 className="font-semibold text-[#FACC15] underline-offset-2 hover:underline"
               >
-                Retry
+                {t('retry')}
               </button>
             </div>
           )}
           {load.kind === 'ready' && load.rows.length === 0 && (
             <p className="py-8 text-center text-sm text-[#9CB8A3]">
-              {board === 'time' ? 'No times yet. Set the first one!' : 'No scores yet. Be the first!'}
+              {board === 'time' ? t('noTimes') : t('noScores')}
             </p>
           )}
           {load.kind === 'ready' && load.rows.length > 0 && (
@@ -191,9 +210,10 @@ export function LeaderboardPanel({
                     >
                       {i + 1}
                     </span>
+                    <MonkeyPreview outfit={getOutfit(e.outfit).id} size={26} />
                     <span className="min-w-0 flex-1 truncate font-semibold">
                       {e.name}
-                      {mine && <span className="ml-1.5 text-xs font-medium text-[#FACC15]">(you)</span>}
+                      {mine && <span className="ml-1.5 text-xs font-medium text-[#FACC15]">{t('you')}</span>}
                     </span>
                     {e.detail && (
                       <span className="shrink-0 font-mono-tabular text-xs text-[#9CB8A3]">{e.detail}</span>
@@ -213,7 +233,7 @@ export function LeaderboardPanel({
           {editing || !nickname ? (
             <NicknameForm
               initial={nickname ?? ''}
-              submitLabel="Save"
+              submitLabel={t('save')}
               onSave={(name) => {
                 saveNickname(name);
                 setNickname(name);
@@ -224,7 +244,7 @@ export function LeaderboardPanel({
           ) : (
             <div className="flex items-center justify-between gap-3 text-sm">
               <span className="text-[#C7DACB]">
-                Playing as <span className="font-semibold text-[#F7F9F2]">{nickname}</span>
+                {t('playingAs')} <span className="font-semibold text-[#F7F9F2]">{nickname}</span>
               </span>
               <button
                 type="button"
@@ -232,14 +252,12 @@ export function LeaderboardPanel({
                 className="flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-[#FACC15] hover:bg-[#193B27]"
               >
                 <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                Change
+                {t('change')}
               </button>
             </div>
           )}
           <p className="mt-2 text-xs text-[#9CB8A3]">
-            {board === 'time'
-              ? 'Finish a time trial to post your fastest time. A new nickname shows up on your next run.'
-              : 'Clear a stage to post your best score for it. A new nickname shows up on your next clear.'}
+            {board === 'daily' ? t('dailyHelp') : board === 'time' ? t('timeHelp') : t('scoreHelp')}
           </p>
           {onOpenAccount && account.kind === 'guest' && (
             <button
@@ -248,7 +266,7 @@ export function LeaderboardPanel({
               className="mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#FACC15]/40 bg-[#FACC15]/10 px-3 text-sm font-semibold text-[#FACC15] hover:bg-[#FACC15]/20"
             >
               <UserRound className="h-4 w-4" aria-hidden="true" />
-              Sign in to keep your scores on every device
+              {t('signInToKeep')}
             </button>
           )}
           {onOpenAccount && account.kind === 'member' && (
@@ -258,7 +276,7 @@ export function LeaderboardPanel({
               className="mt-3 flex min-h-[44px] w-full items-center gap-2 rounded-lg px-1 text-left text-xs text-[#9CB8A3] hover:text-[#F7F9F2]"
             >
               <UserRound className="h-4 w-4 shrink-0 text-[#6EE7B7]" aria-hidden="true" />
-              <span className="truncate">Signed in as {account.email}</span>
+              <span className="truncate">{t('signedInAs', { email: account.email })}</span>
             </button>
           )}
         </div>

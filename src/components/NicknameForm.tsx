@@ -1,4 +1,5 @@
 import { FormEvent, useState } from 'react';
+import { t, useLang } from '../i18n';
 import { normalizeNickname } from '../lib/leaderboard';
 
 interface NicknameFormProps {
@@ -9,6 +10,7 @@ interface NicknameFormProps {
 }
 
 export function NicknameForm({ initial = '', submitLabel, onSave, onCancel }: NicknameFormProps) {
+  useLang();
   const [value, setValue] = useState(initial);
   const [touched, setTouched] = useState(false);
   const valid = normalizeNickname(value);
@@ -22,7 +24,7 @@ export function NicknameForm({ initial = '', submitLabel, onSave, onCancel }: Ni
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-2">
       <label htmlFor="nickname" className="text-xs font-medium text-[#9CB8A3]">
-        Nickname for the leaderboard
+        {t('nicknameLabel')}
       </label>
       <div className="flex gap-2">
         <input
@@ -33,7 +35,7 @@ export function NicknameForm({ initial = '', submitLabel, onSave, onCancel }: Ni
           maxLength={16}
           autoComplete="nickname"
           enterKeyHint="done"
-          placeholder="e.g. BananaKing"
+          placeholder={t('nicknamePlaceholder')}
           aria-invalid={touched && !valid}
           className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[#F7F9F2]/20 bg-[#0B1D13] px-3 text-base text-[#F7F9F2] placeholder:text-[#9CB8A3]/60 focus:border-[#FACC15] focus:outline-none"
         />
@@ -45,7 +47,7 @@ export function NicknameForm({ initial = '', submitLabel, onSave, onCancel }: Ni
         </button>
       </div>
       {touched && !valid && (
-        <p className="text-xs text-[#FB7185]">2–16 characters: letters, numbers, space, _ or -.</p>
+        <p className="text-xs text-[#FB7185]">{t('nicknameRule')}</p>
       )}
       {onCancel && (
         <button
@@ -53,7 +55,7 @@ export function NicknameForm({ initial = '', submitLabel, onSave, onCancel }: Ni
           onClick={onCancel}
           className="self-start text-xs font-medium text-[#9CB8A3] underline-offset-2 hover:underline"
         >
-          Cancel
+          {t('cancel')}
         </button>
       )}
     </form>

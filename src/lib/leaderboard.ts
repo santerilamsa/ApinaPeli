@@ -6,6 +6,7 @@
  * Security rules live in /firestore.rules. Firebase setup is in ./firebase.ts.
  */
 import { ensurePlayer, firebaseEnabled, getFirebase } from './firebase';
+import { loadOutfit } from '../game/outfits';
 
 export const leaderboardEnabled = firebaseEnabled;
 
@@ -14,6 +15,8 @@ export interface LeaderboardEntry {
   name: string;
   score: number;
   time: number;
+  /** Outfit the player wore (shown next to the name). */
+  outfit?: string;
 }
 
 export interface SubmitResult {
@@ -43,11 +46,32 @@ export async function submitStageScore(
   score: number,
   time: number
 ): Promise<SubmitResult> {
+  return submitBestScore(stagePath(stageIndex), name, score, time);
+}
+
+/** Daily challenge: daily/{YYYYMMDD}/scores/{uid}, same shape and rules as stage scores. */
+const dailyPath = (dayKey: string) => `daily/${dayKey}/scores`;
+
+export async function submitDailyScore(
+  dayKey: string,
+  name: string,
+  score: number,
+  time: number
+): Promise<SubmitResult> {
+  return submitBestScore(dailyPath(dayKey), name, score, time);
+}
+
+export async function fetchDailyTop(dayKey: string, max = 10): Promise<LeaderboardEntry[]> {
+  return fetchTopAt(dailyPath(dayKey), max);
+}
+
+/** Keeps the player's best score in the collection at `path`, returns their rank. */
+async function submitBestScore(path: string, name: string, score: number, time: number): Promise<SubmitResult> {
   const [{ db }, { uid }] = await Promise.all([getFirebase(), ensurePlayer()]);
   const { doc, runTransaction, serverTimestamp, collection, query, where, getCountFromServer } =
     await import('firebase/firestore');
 
-  const ref = doc(db, stagePath(stageIndex), uid);
+  const ref = doc(db, path, uid);
   const { bestScore, improved } = await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     const prev = snap.exists() ? (snap.data() as { score: number; time: number }) : null;
@@ -56,6 +80,7 @@ export async function submitStageScore(
       name,
       score: better ? score : prev.score,
       time: better ? time : prev.time,
+      outfit: loadOutfit(),
       updatedAt: serverTimestamp(),
     };
     tx.set(ref, next);
@@ -63,20 +88,24 @@ export async function submitStageScore(
   });
 
   const higher = await getCountFromServer(
-    query(collection(db, stagePath(stageIndex)), where('score', '>', bestScore))
+    query(collection(db, path), where('score', '>', bestScore))
   );
   return { rank: higher.data().count + 1, bestScore, improved };
 }
 
 export async function fetchTopScores(stageIndex: number, max = 10): Promise<LeaderboardEntry[]> {
+  return fetchTopAt(stagePath(stageIndex), max);
+}
+
+async function fetchTopAt(path: string, max: number): Promise<LeaderboardEntry[]> {
   const { db } = await getFirebase();
   const { collection, query, orderBy, limit, getDocs } = await import('firebase/firestore');
   const snap = await getDocs(
-    query(collection(db, stagePath(stageIndex)), orderBy('score', 'desc'), limit(max))
+    query(collection(db, path), orderBy('score', 'desc'), limit(max))
   );
   return snap.docs.map((d) => {
-    const data = d.data() as { name: string; score: number; time: number };
-    return { uid: d.id, name: data.name, score: data.score, time: data.time };
+    const data = d.data() as { name: string; score: number; time: number; outfit?: string };
+    return { uid: d.id, name: data.name, score: data.score, time: data.time, outfit: data.outfit };
   });
 }
 
@@ -89,6 +118,7 @@ export interface TrialEntry {
   uid: string;
   name: string;
   timeMs: number;
+  outfit?: string;
 }
 
 export interface TrialSubmitResult {
@@ -112,7 +142,7 @@ export async function submitTrialTime(
     const snap = await tx.get(ref);
     const prev = snap.exists() ? (snap.data() as { timeMs: number }) : null;
     const better = !prev || timeMs < prev.timeMs;
-    const next = { name, timeMs: better ? timeMs : prev.timeMs, updatedAt: serverTimestamp() };
+    const next = { name, timeMs: better ? timeMs : prev.timeMs, outfit: loadOutfit(), updatedAt: serverTimestamp() };
     tx.set(ref, next);
     return { bestMs: next.timeMs, improved: better };
   });
@@ -130,8 +160,8 @@ export async function fetchTopTimes(stageIndex: number, max = 10): Promise<Trial
     query(collection(db, trialPath(stageIndex)), orderBy('timeMs', 'asc'), limit(max))
   );
   return snap.docs.map((d) => {
-    const data = d.data() as { name: string; timeMs: number };
-    return { uid: d.id, name: data.name, timeMs: data.timeMs };
+    const data = d.data() as { name: string; timeMs: number; outfit?: string };
+    return { uid: d.id, name: data.name, timeMs: data.timeMs, outfit: data.outfit };
   });
 }
 

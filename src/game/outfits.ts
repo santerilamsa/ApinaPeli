@@ -1,0 +1,56 @@
+/**
+ * Monkey outfits, unlocked by total stars. The choice is saved on the device
+ * (and in the cloud save when signed in) and sent along with leaderboard
+ * results so others can see it.
+ */
+export type OutfitId = 'classic' | 'ocean' | 'leaf' | 'shades' | 'pirate' | 'crown' | 'golden' | 'cosmic';
+
+export type Accessory = 'leaf' | 'shades' | 'pirate' | 'crown' | 'sparkle';
+
+export interface Outfit {
+  id: OutfitId;
+  /** Stars needed to unlock. */
+  stars: number;
+  fur: string;
+  furLight: string;
+  band: string;
+  bandShade: string;
+  accessory?: Accessory;
+}
+
+export const OUTFITS: Outfit[] = [
+  { id: 'classic', stars: 0, fur: '#7C4425', furLight: '#F3C99F', band: '#DC2626', bandShade: '#991B1B' },
+  { id: 'ocean', stars: 5, fur: '#7C4425', furLight: '#F3C99F', band: '#2563EB', bandShade: '#1E3A8A' },
+  { id: 'leaf', stars: 10, fur: '#7C4425', furLight: '#F3C99F', band: '#16A34A', bandShade: '#14532D', accessory: 'leaf' },
+  { id: 'shades', stars: 15, fur: '#6B3A1F', furLight: '#F3C99F', band: '#F97316', bandShade: '#9A3412', accessory: 'shades' },
+  { id: 'pirate', stars: 25, fur: '#5B3A24', furLight: '#EBC39A', band: '#1F2937', bandShade: '#111827', accessory: 'pirate' },
+  { id: 'crown', stars: 35, fur: '#7C4425', furLight: '#F3C99F', band: '#7C3AED', bandShade: '#4C1D95', accessory: 'crown' },
+  { id: 'golden', stars: 45, fur: '#B7791F', furLight: '#FDE68A', band: '#F8FAFC', bandShade: '#CBD5E1', accessory: 'crown' },
+  { id: 'cosmic', stars: 60, fur: '#5B21B6', furLight: '#DDD6FE', band: '#22D3EE', bandShade: '#0E7490', accessory: 'sparkle' },
+];
+
+export function getOutfit(id: string | null | undefined): Outfit {
+  return OUTFITS.find((o) => o.id === id) ?? OUTFITS[0];
+}
+
+export function isOutfitUnlocked(id: OutfitId, stars: number): boolean {
+  return getOutfit(id).stars <= stars;
+}
+
+const OUTFIT_KEY = 'canopy_dash_outfit_v1';
+
+export function loadOutfit(): OutfitId {
+  try {
+    return getOutfit(window.localStorage.getItem(OUTFIT_KEY)).id;
+  } catch {
+    return 'classic';
+  }
+}
+
+export function saveOutfit(id: OutfitId): void {
+  try {
+    window.localStorage.setItem(OUTFIT_KEY, id);
+  } catch {
+    // ignore
+  }
+}

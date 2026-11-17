@@ -65,7 +65,13 @@ Käynnistä `npm run dev` uudelleen, jotta arvot luetaan.
 - yksi rivi per pelaaja per kenttä, pelaajan paras kenttäpistemäärä
 - `n` on kentän järjestysnumero nollasta alkaen
 
-`players/{uid}` = `{ progress, bestScore, nickname, updatedAt }`
+`daily/{YYYYMMDD}/scores/{uid}` = `{ name, score, time, outfit?, updatedAt }`
+- päivän haasteen tulokset, oma lista joka päivälle (UTC-päivä)
+
+`timetrials/stage-{n}/times/{uid}` = `{ name, timeMs, outfit?, updatedAt }`
+- aika-ajon nopein aika per pelaaja per kenttä
+
+`players/{uid}` = `{ progress, bestScore, nickname, outfit?, stats?, achievements?, updatedAt }`
 - kirjautuneen pelaajan pilvitallennus; yhdistetään laitteen omaan
   tallennukseen kirjautuessa (tähti jää, jos se on saatu kummassa tahansa)
 

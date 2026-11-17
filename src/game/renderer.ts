@@ -1,3 +1,4 @@
+import { Accessory, getOutfit, OutfitId } from './outfits';
 import { BossStyle, PowerUpKind, StageDefinition } from './types';
 
 export interface RuntimeMovingPlatform {
@@ -115,6 +116,16 @@ export interface MonkeyActor {
   invulnTimer: number;
   hitFlashTimer: number;
   blinkTimer: number;
+  /** Wall the monkey is touching in the air: -1 left, 1 right, 0 none. */
+  wallDir: -1 | 0 | 1;
+  /** Grace time left to wall-jump after touching a wall. */
+  wallTimer: number;
+  /** Briefly ignores steering back into the wall right after a wall jump. */
+  wallJumpLock: number;
+  /** True while sliding down a wall (for drawing). */
+  wallSliding: boolean;
+  /** Look of the monkey (fur, headband, accessory). */
+  outfit?: OutfitId;
 }
 
 export interface RuntimeBossBanana {
@@ -194,6 +205,43 @@ export interface RuntimeRainCoconut {
   rotation: number;
 }
 
+export interface RuntimeSpider {
+  x: number;
+  anchorY: number;
+  y: number;
+  drop: number;
+  speed: number;
+  phase: number;
+  alive: boolean;
+  squashTimer: number;
+}
+
+export interface RuntimeHedgehog {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  minX: number;
+  maxX: number;
+  speed: number;
+  dir: 1 | -1;
+  animPhase: number;
+}
+
+export interface RuntimeBat {
+  homeX: number;
+  homeY: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  state: 'hang' | 'dive' | 'return';
+  timer: number;
+  alive: boolean;
+  squashTimer: number;
+  wingPhase: number;
+}
+
 export interface RuntimeVine {
   anchorX: number;
   anchorY: number;
@@ -267,6 +315,9 @@ export interface RenderWorldState {
   boss: RuntimeGorillaBoss | null;
   bossBananas: RuntimeBossBanana[];
   shockwaves: RuntimeShockwave[];
+  spiders: RuntimeSpider[];
+  hedgehogs: RuntimeHedgehog[];
+  bats: RuntimeBat[];
   rainCoconuts: RuntimeRainCoconut[];
   particles: Particle[];
   floatingTexts: FloatingText[];
@@ -384,6 +435,15 @@ export function renderGameWorld(
     if (beetle.alive || beetle.squashTimer > 0) {
       drawBeetle(ctx, beetle);
     }
+  }
+
+  // Spiders, hedgehogs and bats
+  for (const sp of world.spiders) {
+    if (sp.alive || sp.squashTimer > 0) drawSpider(ctx, sp, worldTime);
+  }
+  for (const hh of world.hedgehogs) drawHedgehog(ctx, hh);
+  for (const bat of world.bats) {
+    if (bat.alive || bat.squashTimer > 0) drawBat(ctx, bat);
   }
 
   // Toucans
@@ -1011,6 +1071,137 @@ function drawMonkeyEffectsFront(
   const a = time * 1.6;
   ctx.arc(cx, cy, r - 5, a, a + 0.7);
   ctx.stroke();
+  ctx.restore();
+}
+
+function drawSpider(ctx: CanvasRenderingContext2D, sp: RuntimeSpider, time: number): void {
+  ctx.save();
+  // Silk thread from the anchor
+  if (sp.alive) {
+    ctx.strokeStyle = 'rgba(241, 245, 249, 0.75)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(sp.x, sp.anchorY);
+    ctx.lineTo(sp.x, sp.y - 10);
+    ctx.stroke();
+  }
+  ctx.translate(sp.x, sp.y);
+  if (!sp.alive) ctx.scale(1.4, 0.4);
+  // Legs
+  ctx.strokeStyle = '#1E1B2E';
+  ctx.lineWidth = 2.5;
+  const wiggle = Math.sin(time * 10 + sp.phase) * 2;
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.moveTo(side * 6, -2 + i * 4);
+      ctx.quadraticCurveTo(side * 16, -8 + i * 5 + wiggle, side * 19, 4 + i * 4);
+      ctx.stroke();
+    }
+  }
+  // Body
+  ctx.fillStyle = '#4C1D95';
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 11, 12, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#A78BFA';
+  ctx.beginPath();
+  ctx.ellipse(0, 6, 5, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Eyes
+  ctx.fillStyle = '#FDE047';
+  ctx.beginPath();
+  ctx.arc(-4, -4, 2.5, 0, Math.PI * 2);
+  ctx.arc(4, -4, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawHedgehog(ctx: CanvasRenderingContext2D, hh: RuntimeHedgehog): void {
+  ctx.save();
+  ctx.translate(hh.x + hh.w / 2, hh.y + hh.h);
+  ctx.scale(hh.dir, 1);
+  // Feet
+  const step = Math.sin(hh.animPhase) * 2.5;
+  ctx.fillStyle = '#3F2A1D';
+  ctx.fillRect(-10, -4 + step * 0.3, 6, 4);
+  ctx.fillRect(5, -4 - step * 0.3, 6, 4);
+  // Spikes (danger: bright tips)
+  ctx.fillStyle = '#57534E';
+  for (let i = 0; i < 7; i++) {
+    const a = Math.PI + (i / 6) * Math.PI;
+    const bx = Math.cos(a) * 14;
+    const by = -10 + Math.sin(a) * 12;
+    ctx.beginPath();
+    ctx.moveTo(bx - 4, by + 2);
+    ctx.lineTo(Math.cos(a) * 24, -10 + Math.sin(a) * 21);
+    ctx.lineTo(bx + 4, by + 2);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.fillStyle = '#F87171';
+  for (let i = 0; i < 7; i++) {
+    const a = Math.PI + (i / 6) * Math.PI;
+    ctx.beginPath();
+    ctx.arc(Math.cos(a) * 23, -10 + Math.sin(a) * 20, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Body
+  ctx.fillStyle = '#78716C';
+  ctx.beginPath();
+  ctx.ellipse(0, -9, 16, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Face
+  ctx.fillStyle = '#E7D7C1';
+  ctx.beginPath();
+  ctx.ellipse(13, -7, 7, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#1C1917';
+  ctx.beginPath();
+  ctx.arc(19, -7, 2, 0, Math.PI * 2);
+  ctx.arc(13, -10, 1.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawBat(ctx: CanvasRenderingContext2D, bat: RuntimeBat): void {
+  ctx.save();
+  ctx.translate(bat.x, bat.y);
+  if (!bat.alive) ctx.scale(1.3, 0.4);
+  const hanging = bat.state === 'hang' && bat.alive;
+  if (hanging) ctx.scale(1, -1);
+  const flap = hanging ? 0.2 : Math.sin(bat.wingPhase) * 0.9;
+  ctx.fillStyle = '#312E81';
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side, 1);
+    ctx.rotate(-flap * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(4, -2);
+    ctx.quadraticCurveTo(16, -14, 26, -4);
+    ctx.quadraticCurveTo(20, -2, 18, 4);
+    ctx.quadraticCurveTo(12, 0, 4, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = '#1E1B4B';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 8, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-6, -6);
+  ctx.lineTo(-4, -13);
+  ctx.lineTo(-1, -7);
+  ctx.moveTo(6, -6);
+  ctx.lineTo(4, -13);
+  ctx.lineTo(1, -7);
+  ctx.fill();
+  ctx.fillStyle = '#F87171';
+  ctx.beginPath();
+  ctx.arc(-3, -2, 1.8, 0, Math.PI * 2);
+  ctx.arc(3, -2, 1.8, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 
@@ -1660,6 +1851,86 @@ function drawBossBanana(
   ctx.restore();
 }
 
+/** Outfit accessory, in the monkey's local head coordinates (head centre 2,-35, r 11.5). */
+function drawAccessory(ctx: CanvasRenderingContext2D, acc: Accessory, time: number): void {
+  ctx.save();
+  if (acc === 'leaf') {
+    ctx.fillStyle = '#22C55E';
+    for (let i = -2; i <= 2; i++) {
+      ctx.save();
+      ctx.translate(2 + i * 5, -46 + Math.abs(i) * 1.5);
+      ctx.rotate(i * 0.35);
+      ctx.beginPath();
+      ctx.ellipse(0, -3, 3, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  } else if (acc === 'shades') {
+    ctx.fillStyle = '#0F172A';
+    roundRect(ctx, 2, -38.5, 11, 5, 2);
+    ctx.fill();
+    ctx.fillRect(-4, -37.5, 7, 1.6);
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.8)';
+    ctx.fillRect(4, -37.8, 3, 1.2);
+  } else if (acc === 'pirate') {
+    ctx.fillStyle = '#111827';
+    ctx.beginPath();
+    ctx.moveTo(-12, -43);
+    ctx.quadraticCurveTo(2, -60, 16, -43);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#F8FAFC';
+    ctx.beginPath();
+    ctx.arc(2, -49, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(0.5, -46.5, 3, 1.2);
+  } else if (acc === 'crown') {
+    ctx.fillStyle = '#FACC15';
+    ctx.strokeStyle = '#A16207';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-7, -44);
+    ctx.lineTo(-7, -52);
+    ctx.lineTo(-3, -47);
+    ctx.lineTo(2, -54);
+    ctx.lineTo(7, -47);
+    ctx.lineTo(11, -52);
+    ctx.lineTo(11, -44);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#EF4444';
+    ctx.beginPath();
+    ctx.arc(2, -47, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (acc === 'sparkle') {
+    ctx.fillStyle = '#FDE68A';
+    for (let i = 0; i < 3; i++) {
+      const a = time * 2.2 + (i * Math.PI * 2) / 3;
+      drawMiniStar(ctx, 2 + Math.cos(a) * 17, -36 + Math.sin(a) * 15, 2.6);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+/** Draws a standing monkey for menus (outfit previews, leaderboard rows). */
+export function drawMonkeyPreview(ctx: CanvasRenderingContext2D, w: number, h: number, outfit: OutfitId, time = 0): void {
+  ctx.clearRect(0, 0, w, h);
+  const scale = Math.min(w / 40, h / 62);
+  ctx.save();
+  ctx.translate(w / 2, h - 4 * scale);
+  ctx.scale(scale, scale);
+  const actor = {
+    x: -14, y: -44, w: 28, h: 44, vx: 0, vy: 0, facing: 1 as const, grounded: true, coyoteTimer: 0,
+    jumpBufferTimer: 0, jumpsRemaining: 2, doubleSpinTimer: 0, scaleX: 1, scaleY: 1, runCycle: 0,
+    invulnTimer: 0, hitFlashTimer: 0, blinkTimer: 2, wallDir: 0 as const, wallTimer: 0, wallJumpLock: 0,
+    wallSliding: false, outfit,
+  };
+  drawMonkey(ctx, actor, time);
+  ctx.restore();
+}
+
 function drawMonkey(ctx: CanvasRenderingContext2D, m: MonkeyActor, time: number): void {
   // Blink invisibility during post-hit invulnerability
   if (m.invulnTimer > 0 && Math.floor(m.invulnTimer * 18) % 2 === 0 && m.hitFlashTimer <= 0) {
@@ -1689,8 +1960,9 @@ function drawMonkey(ctx: CanvasRenderingContext2D, m: MonkeyActor, time: number)
   ctx.scale(m.facing * m.scaleX, m.scaleY);
 
   const flash = m.hitFlashTimer > 0;
-  const furDark = flash ? '#FFFFFF' : '#7C4425';
-  const furLight = flash ? '#FFFFFF' : '#F3C99F';
+  const look = getOutfit(m.outfit);
+  const furDark = flash ? '#FFFFFF' : look.fur;
+  const furLight = flash ? '#FFFFFF' : look.furLight;
 
   const runSwing = m.grounded ? Math.sin(m.runCycle) * Math.min(1, Math.abs(m.vx) / 220) : 0.7;
   const tailWag = Math.sin(time * 7 + m.runCycle * 0.5) * 6;
@@ -1764,8 +2036,8 @@ function drawMonkey(ctx: CanvasRenderingContext2D, m: MonkeyActor, time: number)
   ctx.fill();
 
   // Red forehead band / belt with trailing ties
-  const headbandColor = flash ? '#FFFFFF' : '#DC2626';
-  const headbandShade = flash ? '#FFFFFF' : '#991B1B';
+  const headbandColor = flash ? '#FFFFFF' : look.band;
+  const headbandShade = flash ? '#FFFFFF' : look.bandShade;
   const tieWave = Math.sin(time * 13) * 2.2;
   ctx.fillStyle = headbandShade;
   ctx.beginPath();
@@ -1804,6 +2076,9 @@ function drawMonkey(ctx: CanvasRenderingContext2D, m: MonkeyActor, time: number)
     ctx.arc(7.6, -36, 1.8, 0, Math.PI * 2);
     ctx.fill();
   }
+
+  // Outfit accessory on the head
+  if (look.accessory && !flash) drawAccessory(ctx, look.accessory, time);
 
   // Cheerful smile
   ctx.strokeStyle = '#4A2611';

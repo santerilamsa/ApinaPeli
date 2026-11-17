@@ -11,7 +11,10 @@
  */
 import type { User } from 'firebase/auth';
 import { sanitizeProgress, Progress } from '../game/progress';
+import { AchievementId, sanitizeAchievements, sanitizeStats, Stats } from '../game/achievements';
+import { getOutfit, OutfitId } from '../game/outfits';
 import { ensurePlayer, firebaseEnabled, getAuthReady, getFirebase } from './firebase';
+import { t } from '../i18n';
 import { normalizeNickname } from './leaderboard';
 
 export const accountsEnabled = firebaseEnabled;
@@ -82,28 +85,28 @@ export function accountErrorMessage(err: unknown): string {
   const code = (err as { code?: string })?.code ?? '';
   switch (code) {
     case 'auth/invalid-email':
-      return 'That email address doesn’t look right.';
+      return t('err_email');
     case 'auth/missing-password':
-      return 'Enter a password.';
+      return t('err_missingPassword');
     case 'auth/weak-password':
-      return 'Password must be at least 6 characters.';
+      return t('err_weakPassword');
     case 'auth/email-already-in-use':
     case 'auth/credential-already-in-use':
-      return 'That email already has an account. Sign in instead.';
+      return t('err_emailInUse');
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
     case 'auth/user-not-found':
     case 'auth/invalid-login-credentials':
-      return 'Wrong email or password.';
+      return t('err_wrongLogin');
     case 'auth/too-many-requests':
-      return 'Too many attempts. Wait a moment and try again.';
+      return t('err_tooMany');
     case 'auth/network-request-failed':
-      return 'No connection. Check your internet and try again.';
+      return t('err_network');
     case 'auth/operation-not-allowed':
     case 'auth/admin-restricted-operation':
-      return 'Accounts are not switched on for this game yet.';
+      return t('err_notEnabled');
     default:
-      return 'Something went wrong. Please try again.';
+      return t('err_generic');
   }
 }
 
@@ -113,6 +116,9 @@ export interface CloudSave {
   progress: Progress;
   bestScore: number;
   nickname: string | null;
+  outfit: OutfitId | null;
+  stats: Stats;
+  achievements: AchievementId[];
 }
 
 const savePath = (uid: string) => `players/${uid}`;
@@ -124,7 +130,14 @@ export async function loadCloudSave(uid: string): Promise<CloudSave | null> {
   const data = snap.data() as Record<string, unknown>;
   const best = typeof data.bestScore === 'number' && Number.isFinite(data.bestScore) ? data.bestScore : 0;
   const nickname = typeof data.nickname === 'string' ? normalizeNickname(data.nickname) : null;
-  return { progress: sanitizeProgress(data.progress), bestScore: Math.max(0, best), nickname };
+  return {
+    progress: sanitizeProgress(data.progress),
+    bestScore: Math.max(0, best),
+    nickname,
+    outfit: typeof data.outfit === 'string' ? getOutfit(data.outfit).id : null,
+    stats: sanitizeStats(data.stats),
+    achievements: sanitizeAchievements(data.achievements),
+  };
 }
 
 export async function saveCloudSave(uid: string, save: CloudSave): Promise<void> {
@@ -139,6 +152,9 @@ export async function saveCloudSave(uid: string, save: CloudSave): Promise<void>
     progress,
     bestScore: Math.floor(save.bestScore),
     nickname: save.nickname,
+    outfit: save.outfit,
+    stats: save.stats,
+    achievements: save.achievements,
     updatedAt: serverTimestamp(),
   });
 }

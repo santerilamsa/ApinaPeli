@@ -6,7 +6,9 @@ export type GameState =
   | 'VICTORY'
   | 'GAME_OVER'
   /** Finished a stage in time trial mode. */
-  | 'TRIAL_CLEAR';
+  | 'TRIAL_CLEAR'
+  /** Finished the daily challenge. */
+  | 'DAILY_CLEAR';
 
 /**
  * A recorded run, replayed as the ghost monkey in time trial.
@@ -78,6 +80,32 @@ export interface ThornHazard {
   y: number;
   w: number;
   h: number;
+}
+
+/** Spider hanging from a thread: drops down and climbs back up. Stompable. */
+export interface SpiderSpawn {
+  x: number;
+  /** Top of the thread. */
+  y: number;
+  /** How far the spider drops. */
+  drop: number;
+  speed?: number;
+  phase?: number;
+}
+
+/** Spiky hedgehog patrolling the ground. Can't be stomped: jump over it. */
+export interface HedgehogSpawn {
+  x: number;
+  y: number;
+  minX: number;
+  maxX: number;
+  speed: number;
+}
+
+/** Bat hanging upside down; dives at the monkey when it comes close. Stompable. */
+export interface BatSpawn {
+  x: number;
+  y: number;
 }
 
 export interface BeetleSpawn {
@@ -176,6 +204,9 @@ export interface StageDefinition {
   updrafts?: UpdraftSpawn[];
   coconuts?: RollingCoconutSpawn[];
   powerUps?: PowerUpSpawn[];
+  spiders?: SpiderSpawn[];
+  hedgehogs?: HedgehogSpawn[];
+  bats?: BatSpawn[];
   boss?: GorillaBossSpawn;
 }
 
@@ -223,4 +254,6 @@ export interface StageSummary {
   timeTrial: boolean;
   /** The recorded run (time trial clears only). */
   ghost?: GhostRun;
+  /** True for the daily challenge (no stars or unlocks). */
+  daily?: boolean;
 }

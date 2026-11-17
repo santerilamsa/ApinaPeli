@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, ArrowUp, Magnet, Pause, Shield, Timer, Volume2, VolumeX, Zap } from 'lucide-react';
 import { PointerEvent as ReactPointerEvent, ReactNode, useRef, useState } from 'react';
-import { categoryOf, positionInCategory } from '../game/levels';
+import { categoryOf, DAILY_INDEX, dailyTier, positionInCategory } from '../game/levels';
+import { categoryName, t, useLang } from '../i18n';
 import { formatTrialTime } from '../game/timeTrials';
 import { HudSnapshot } from '../game/types';
 
@@ -87,7 +88,7 @@ function PowerUpBadges({ hud }: { hud: HudSnapshot }) {
       key: 'magnet',
       Icon: Magnet,
       label: `${hud.magnetSeconds}s`,
-      aria: `Magnet, ${hud.magnetSeconds} seconds left`,
+      aria: t('magnetLeft', { n: hud.magnetSeconds }),
       tone: 'border-[#FB7185]/60 text-[#FDA4AF]',
       warn: hud.magnetSeconds <= 2,
     },
@@ -95,15 +96,15 @@ function PowerUpBadges({ hud }: { hud: HudSnapshot }) {
       key: 'speed',
       Icon: Zap,
       label: `${hud.speedSeconds}s`,
-      aria: `Speed boost, ${hud.speedSeconds} seconds left`,
+      aria: t('speedLeft', { n: hud.speedSeconds }),
       tone: 'border-[#F59E0B]/60 text-[#FCD34D]',
       warn: hud.speedSeconds <= 2,
     },
     hud.shield && {
       key: 'shield',
       Icon: Shield,
-      label: 'Shield',
-      aria: 'Shield ready: blocks one hit',
+      label: t('shield'),
+      aria: t('shieldReady'),
       tone: 'border-[#38BDF8]/60 text-[#7DD3FC]',
       warn: false,
     },
@@ -150,6 +151,7 @@ export function GameHud({
   onPause,
   onTouchInput,
 }: GameHudProps) {
+  useLang();
   return (
     <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-4 sm:p-5">
       {/* Top Perimeter Status Clusters (<15% viewport height, no backdrop-filter over canvas) */}
@@ -158,7 +160,7 @@ export function GameHud({
         <div className="flex flex-col items-start gap-2">
         <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[#3C7A47]/50 bg-[#0B1D13]/88 px-4 py-2.5 text-sm shadow-md">
           {/* Hearts */}
-          <div className="flex items-center gap-1.5" aria-label={`Hearts: ${hud.hearts} of ${hud.maxHearts}`}>
+          <div className="flex items-center gap-1.5" aria-label={t('hearts', { n: hud.hearts, max: hud.maxHearts })}>
             {Array.from({ length: hud.maxHearts }).map((_, i) => {
               const filled = i < hud.hearts;
               return (
@@ -183,7 +185,7 @@ export function GameHud({
           <span className="h-4 w-px bg-[#F7F9F2]/15" aria-hidden="true" />
 
           {/* Bananas */}
-          <div className="flex items-center gap-1.5" aria-label={`Bananas: ${hud.bananasCollected} of ${hud.bananasTotal}`}>
+          <div className="flex items-center gap-1.5" aria-label={t('bananasOf', { n: hud.bananasCollected, max: hud.bananasTotal })}>
             <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
               <path
                 d="M4 6 C14 3, 20 10, 19 19 C13 13, 8 10, 4 6 Z"
@@ -201,7 +203,7 @@ export function GameHud({
 
           {/* Score */}
           <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-[#B7CEBC]">Score</span>
+            <span className="text-xs font-medium text-[#B7CEBC]">{t('score')}</span>
             <span className="font-mono-tabular font-bold text-[#F7F9F2]">
               {hud.score.toLocaleString()}
             </span>
@@ -217,7 +219,7 @@ export function GameHud({
             <div
               className="flex flex-col items-center rounded-xl border border-[#F7F9F2]/30 bg-[#0B1D13]/90 px-4 py-1.5 text-center shadow-md"
               role="timer"
-              aria-label={`Time ${formatTrialTime(hud.trialMs)}`}
+              aria-label={t('timeIs', { time: formatTrialTime(hud.trialMs) })}
             >
               <span className="flex items-center gap-1.5 font-mono-tabular text-xl font-bold text-[#F7F9F2]">
                 <Timer className="h-4 w-4 text-[#FACC15]" aria-hidden="true" />
@@ -237,11 +239,16 @@ export function GameHud({
           <div className={`${hud.timeTrial ? 'hidden' : 'flex'} flex-col items-center rounded-xl border border-[#3C7A47]/40 bg-[#0B1D13]/82 px-4 py-2 text-center shadow-md`}>
             <div className="flex items-center gap-2 text-sm font-semibold text-[#F7F9F2]">
               <span>
-                {categoryOf(hud.stageIndex).name} {positionInCategory(hud.stageIndex) + 1}/
-                {categoryOf(hud.stageIndex).stages.length}
+                {hud.stageIndex === DAILY_INDEX
+                  ? t('dailyChallenge')
+                  : `${categoryName(categoryOf(hud.stageIndex).id)} ${positionInCategory(hud.stageIndex) + 1}/${
+                      categoryOf(hud.stageIndex).stages.length
+                    }`}
               </span>
               <span aria-hidden="true">·</span>
-              <span className="text-[#FACC15]">{hud.stageName}</span>
+              <span className="text-[#FACC15]">
+                {hud.stageIndex === DAILY_INDEX ? categoryName(dailyTier()) : hud.stageName}
+              </span>
             </div>
             {hud.checkpointReached && (
               <span className="text-xs font-medium text-[#6EE7B7]">
@@ -253,7 +260,7 @@ export function GameHud({
           {hud.bossName && (
             <div
               className={`${hud.timeTrial ? 'hidden md:flex' : 'flex'} flex-col items-center gap-1.5 rounded-xl border border-[#FB7185]/45 bg-[#0B1D13]/90 px-4 py-2 shadow-lg`}
-              aria-label={`${hud.bossName} HP ${hud.bossHp} of ${hud.bossMaxHp}`}
+              aria-label={t('bossHp', { name: hud.bossName, hp: hud.bossHp, max: hud.bossMaxHp })}
             >
               <div className="flex items-center gap-3 text-xs font-bold tracking-wide text-[#F7F9F2]">
                 <span>{hud.bossName}</span>
@@ -281,8 +288,8 @@ export function GameHud({
           <button
             type="button"
             onClick={onToggleMute}
-            aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-            title={muted ? 'Unmute (M)' : 'Mute (M)'}
+            aria-label={muted ? t('unmuteAudio') : t('muteAudio')}
+            title={muted ? t('unmuteHint') : t('muteHint')}
             className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#3C7A47]/50 bg-[#0B1D13]/88 text-[#F7F9F2] shadow-md transition-colors duration-150 hover:bg-[#193B27] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]"
           >
             {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
@@ -290,8 +297,8 @@ export function GameHud({
           <button
             type="button"
             onClick={onPause}
-            aria-label="Pause game"
-            title="Pause (Esc)"
+            aria-label={t('pauseGame')}
+            title={t('pauseHint')}
             className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#3C7A47]/50 bg-[#0B1D13]/88 text-[#F7F9F2] shadow-md transition-colors duration-150 hover:bg-[#193B27] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]"
           >
             <Pause className="h-5 w-5" />
@@ -302,15 +309,15 @@ export function GameHud({
       {/* Mobile / Touch Controls (hidden on desktop mouse screens) */}
       <div className="pointer-events-auto flex items-end justify-between desktop:hidden">
         <div className="flex items-center">
-          <TouchButton control="left" label="Move Left" onTouchInput={onTouchInput}>
+          <TouchButton control="left" label={t('moveLeft')} onTouchInput={onTouchInput}>
             <ChevronLeft className="h-8 w-8" />
           </TouchButton>
-          <TouchButton control="right" label="Move Right" onTouchInput={onTouchInput}>
+          <TouchButton control="right" label={t('moveRight')} onTouchInput={onTouchInput}>
             <ChevronRight className="h-8 w-8" />
           </TouchButton>
         </div>
 
-        <TouchButton control="jump" label="Jump" onTouchInput={onTouchInput}>
+        <TouchButton control="jump" label={t('jump')} onTouchInput={onTouchInput}>
           <ArrowUp className="h-9 w-9 stroke-[2.5]" />
         </TouchButton>
       </div>
