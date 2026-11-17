@@ -1,0 +1,209 @@
+# Apinarata 🐒
+
+2D-tasohyppelypeli, jossa apina loikkii viidakon läpi, kerää banaaneja ja kukistaa
+jokaisen kentän lopussa gorillapomon. Peli toimii selaimessa ja asennettavana
+sovelluksena (PWA) puhelimella ja tietokoneella, myös ilman nettiyhteyttä.
+
+## Sisällys
+- [Teknologiat](#teknologiat)
+- [Miten peli toimii](#miten-peli-toimii)
+- [Projektin rakenne](#projektin-rakenne)
+- [Kehitys](#kehitys)
+- [Julkaisu](#julkaisu)
+
+---
+
+## Teknologiat
+
+| Osa | Teknologia | Mihin |
+|---|---|---|
+| Käyttöliittymä | **React 19** + **TypeScript** | Valikot, HUD, ikkunat ja paneelit |
+| Tyylit | **Tailwind CSS 4** | Kaikki käyttöliittymän ulkoasu |
+| Ikonit | **lucide-react** | Napit ja merkit (sydän, pokaali, kello…) |
+| Pelimoottori | Oma moottori, **Canvas 2D** | Fysiikka, viholliset, pomot ja piirtäminen 60 fps |
+| Äänet | **Web Audio API** | Kaikki äänet syntetisoidaan koodissa, äänitiedostoja ei ole |
+| Build | **Vite 8** | Kehityspalvelin ja tuotantobuild |
+| Asennettava sovellus | **vite-plugin-pwa** (Workbox) | Manifest, Service Worker, offline-tuki |
+| Taustapalvelu | **Firebase**: Firestore + Authentication | Tulostaulukot, tilit ja pilvitallennus |
+| Hosting | **Vercel** | Julkaisu automaattisesti jokaisesta pushista |
+| Työkalut | **tsx** | Kenttägeneraattorin ajaminen |
+
+> `motion`, `@google/genai` ja `express` ovat `package.json`:ssa alkuperäisestä
+> projektipohjasta, mutta koodi ei käytä niitä.
+
+---
+
+## Miten peli toimii
+
+### Pelaaminen
+- **Liikkuminen:** nuolet / A–D tai ruudun napit. **Hyppy:** välilyönti / W / ↑.
+  Ilmassa voi hypätä toisen kerran (tuplahyppy pyörähdyksellä).
+- **Hypyn korkeus** riippuu siitä, kuinka kauan hyppynappia pitää pohjassa.
+  Peli antaa armoa: hypyn voi aloittaa vielä hetken reunalta pudottuaan
+  ("coyote time"), ja juuri ennen laskeutumista painettu hyppy lasketaan.
+- **Viholliset:** kovakuoriaiset ja tukaanit kaatuvat hyppäämällä niiden päälle.
+  Piikit, vierivät kookospähkinät ja kuopat satuttavat.
+- **Kentän osat:** liikkuvat lautat, murenevat kivet, pomppusienet, keinuvat
+  liaanit ja ylöspäin puhaltavat tuulet.
+- **Sydämiä on 3.** Kuoppaan pudotessa palataan viimeiseen tarkistuspisteeseen.
+- **Kilpi** pomoareenan reunalla ottaa yhden osuman vastaan.
+
+### Kentät ja vaikeustasot
+Kenttiä on 15, jaettuna kolmeen kategoriaan, joissa kussakin on 5 kenttää:
+
+| Easy | Medium | Hard |
+|---|---|---|
+| Breeze Meadow | Mossy Ruins | Emerald Rapids |
+| Vine Lagoon | Sunset Summit | Thorn Gorge |
+| Sunlit Canopy | Waterfall Steps | Storm Canopy |
+| Banana Grove | Crumbling Causeway | Moonlit Temple |
+| Firefly Hollow | Toucan Cliffs | Silverback Peak |
+
+Jokaisen kategorian ensimmäinen kenttä on aina auki. Seuraava aukeaa, kun
+edellinen on läpäisty.
+
+### Pomot
+Jokaisen kentän lopussa on gorillapomo, ja maali aukeaa vasta, kun pomo on
+kaatunut. Pomoon osutaan hyppäämällä sen päälle. Osuman jälkeen pomo loikkaa
+areenan toiselle puolelle ja nopeutuu, eikä samaa osumaa voi toistaa heti.
+
+| Kategoria | Tyyli | Hyökkäykset |
+|---|---|---|
+| Easy | Heittäjä | Banaaniheitot, loikat, lyönti lähelle |
+| Medium | Tappelija | Rynnistys ja loikat, joista lähtee shokkiaaltoja maata pitkin |
+| Hard | Myrsky | Kuten tappelija, ja puolessa välissä elämiä kookossade, jonka putoamiskohdat näkyvät maassa |
+
+### Tähdet ja pisteet
+Jokaisesta kentästä voi saada 3 tähteä: **läpäisy**, **kaikki banaanit** ja
+**ei yhtään osumaa**. Tähdet kerätään toisistaan riippumatta ja ne säilyvät.
+Pisteitä saa banaaneista, vihollisista, tarkistuspisteistä, pomosta ja
+jäljelle jääneistä sydämistä.
+
+### Aika-ajo
+Läpäistyn kentän voi ajaa kelloa vastaan. Paras ajo tallentuu ja toistuu
+seuraavalla kerralla läpinäkyvänä **haamuapinana**, jota vastaan kilpaillaan.
+Aika-ajosta ei saa tähtiä eikä pisteitä.
+
+### Tulostaulukot, tilit ja tallennus
+- **Paikallisesti** (selaimen `localStorage`) tallentuvat tähdet, avatut kentät,
+  parhaat tulokset, aika-ajojen haamut ja nimimerkki.
+- **Tulostaulukot** (Firestore): paras pistemäärä ja nopein aika jokaiselle
+  kentälle. Pelaaja saa automaattisesti anonyymin Firebase-tunnuksen.
+- **Tili** (sähköposti ja salasana) yhdistetään anonyymiin tunnukseen. Silloin
+  edistyminen tallentuu pilveen (`players/{uid}`) ja kulkee laitteelta toiselle.
+  Kirjautuessa laitteen ja pilven tiedot yhdistetään niin, ettei mitään katoa.
+- **Tietoturvasäännöt** ([`firestore.rules`](firestore.rules)): kuka tahansa voi
+  lukea tulostaulukot, mutta jokainen voi kirjoittaa vain omaa riviään ja vain
+  järkevillä arvoilla. Oma ennätys voi vain parantua.
+
+Ilman Firebase-asetuksia peli toimii normaalisti, ja verkko-ominaisuudet vain
+piilotetaan.
+
+### Mobiili ja PWA
+- Peli asennetaan aloitusnäytölle selaimen valikosta. Androidilla se avautuu
+  koko ruudun tilassa.
+- Kosketusnapit näkyvät kosketusnäytöillä. Ne pysyvät painettuina, vaikka sormi
+  liukuisi napin reunan yli.
+- Kamera skaalautuu niin, että jokainen näyttö näkee kentästä yhtä suuren alueen.
+- Service Worker tallentaa pelin laitteelle, joten sitä voi pelata myös ilman
+  nettiyhteyttä.
+
+---
+
+## Projektin rakenne
+
+```
+src/
+  App.tsx              Sovelluksen tila: pelimoottori, valikot, tallennus ja synkronointi
+  main.tsx             Käynnistys
+  game/
+    engine.ts          Pelisilmukka, fysiikka, viholliset, pomot, lisävoimat, aika-ajo
+    renderer.ts        Kaikki piirtäminen canvasille
+    levels.ts          Alkuperäiset kentät ja kategoriat (Easy / Medium / Hard)
+    levelsExtra.ts     Generaattorilla tehdyt kentät
+    themes.ts          Kenttien väriteemat
+    progress.ts        Tähdet, avautuvat kentät ja tallennuksen yhdistäminen
+    timeTrials.ts      Aika-ajojen ennätykset ja haamut
+    audio.ts           Syntetisoidut äänet
+    types.ts           Yhteiset tyypit
+  components/          React-komponentit (valikko, HUD, ikkunat, paneelit)
+  lib/
+    firebase.ts        Firebasen laiska alustus ja kirjautuminen
+    leaderboard.ts     Tulostaulukot ja nimimerkki
+    account.ts         Tilit ja pilvitallennus
+scripts/
+  generate-levels.ts   Kenttägeneraattori
+firestore.rules        Firestoren tietoturvasäännöt
+FIREBASE.md            Firebasen käyttöönotto-ohje
+```
+
+### Pelimoottori lyhyesti
+- `PlatformerEngine` (`engine.ts`) pyörittää peliä `requestAnimationFrame`-silmukassa.
+  Jokaisella ruudulla se päivittää ensin tilan (`update`) ja piirtää sitten (`render`).
+- Moottori kertoo Reactille muutoksista callbackeilla: tilan vaihtuminen, HUD:n
+  päivitys sekä kentän läpäisy ja häviö. React ei piirrä peliä, joten pelin
+  ruudut eivät aiheuta React-renderöintejä.
+- Kentät ovat pelkkää dataa (`StageDefinition`): tasot, viholliset, banaanit,
+  tarkistuspisteet ja pomo.
+
+### Kenttägeneraattori
+[`scripts/generate-levels.ts`](scripts/generate-levels.ts) rakentaa kenttiä
+siemenluvun ja vaikeustason perusteella. Jokainen reitin hyppy simuloidaan pelin
+omalla fysiikalla ennen kuin se hyväksytään. Vaikeustaso määrää, kuinka suurella
+varmuusmarginaalilla hypyn on onnistuttava, ja tarvitaanko tuplahyppyä.
+
+```bash
+npx tsx scripts/generate-levels.ts
+```
+
+Skripti kirjoittaa tiedoston `src/game/levelsExtra.ts` uudelleen. Uudet kentät
+lisätään aina listan **loppuun**, koska tallennukset ja tulostaulukot viittaavat
+kenttiin niiden järjestysnumerolla.
+
+---
+
+## Kehitys
+
+Vaatimukset: **Node.js 22**.
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Kehityspalvelin käynnistyy osoitteeseen <http://localhost:3000>.
+
+| Komento | Mitä tekee |
+|---|---|
+| `npm run dev` | Kehityspalvelin |
+| `npm run build` | Tuotantobuild kansioon `dist/` |
+| `npm run preview` | Tuotantobuildin esikatselu |
+| `npm run lint` | TypeScript-tarkistus (`tsc --noEmit`) |
+
+### Firebase (vapaaehtoinen)
+Tulostaulukot ja tilit tarvitsevat Firebase-projektin. Kopioi asetukset
+tiedostoon `.env.local`:
+
+```
+VITE_FIREBASE_API_KEY="..."
+VITE_FIREBASE_AUTH_DOMAIN="....firebaseapp.com"
+VITE_FIREBASE_PROJECT_ID="..."
+VITE_FIREBASE_APP_ID="..."
+```
+
+Koko käyttöönotto on ohjeessa [FIREBASE.md](FIREBASE.md).
+
+---
+
+## Julkaisu
+
+Peli on Vercelissä. Jokainen push `main`-haaraan julkaisee uuden version
+automaattisesti. Firebase-muuttujat asetetaan Vercelissä kohdassa
+**Settings → Environment Variables**. Niiden muuttamisen jälkeen tarvitaan
+uusi build (**Redeploy**).
+
+Jos säännöt ([`firestore.rules`](firestore.rules)) muuttuvat, ne liitetään
+Firebase-konsoliin kohdassa **Firestore → Rules → Publish**.
