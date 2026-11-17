@@ -86,10 +86,29 @@ class SoundEngine {
       this.ctx = new AudioCtx();
     }
 
-    if (this.ctx.state === 'suspended') {
+    // Never wake the audio up while the app is in the background
+    if (this.ctx.state === 'suspended' && !document.hidden) {
       void this.ctx.resume();
     }
     return this.ctx;
+  }
+
+  /** Muted or in the background: freeze the whole audio output (nothing queued can still play). */
+  private silence(): void {
+    this.stopMusicNow();
+    if (this.ctx && this.ctx.state === 'running') void this.ctx.suspend();
+  }
+
+  constructor() {
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          if (this.ctx && this.ctx.state === 'running') void this.ctx.suspend();
+        } else if (!this.muted) {
+          this.ensureContext();
+        }
+      });
+    }
   }
 
   public unlock(): void {
@@ -103,18 +122,21 @@ class SoundEngine {
   public setMuted(mute: boolean): void {
     this.muted = mute;
     saveMuted(mute);
-    this.restartMusic();
+    if (mute) this.silence();
+    else this.restartMusic();
   }
 
   /** Mutes or unmutes everything (effects and music); remembered on this device. */
   public toggleMute(): boolean {
     this.muted = !this.muted;
     saveMuted(this.muted);
-    if (!this.muted) {
+    if (this.muted) {
+      this.silence();
+    } else {
       this.ensureContext();
       this.playTick();
+      this.restartMusic();
     }
-    this.restartMusic();
     return this.muted;
   }
 
@@ -162,7 +184,7 @@ class SoundEngine {
   /** Queues the notes of the next ~0.15 s (look-ahead scheduling keeps the beat steady). */
   private scheduleMusic(): void {
     const ctx = this.ctx;
-    if (!ctx || !this.musicGain || !this.musicKey) return;
+    if (!ctx || !this.musicGain || !this.musicKey || this.muted || document.hidden) return;
     const [world, mode] = this.musicKey.split('-');
     const song = SONGS[world as MusicWorld] ?? SONGS.jungle;
     const boss = mode === 'boss';

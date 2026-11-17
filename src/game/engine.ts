@@ -556,6 +556,8 @@ export class PlatformerEngine {
 
   private setGameState(next: GameState): void {
     this.gameState = next;
+    // Music follows the state right away (pause, menus and clears are silent)
+    soundFX.setMusic(this.musicKey());
     this.callbacks.onStateChange(next);
     this.emitHud(true);
   }
