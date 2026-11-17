@@ -184,6 +184,10 @@ const en = {
   soundOn: 'On',
   soundOff: 'Off',
   closeSettings: 'Close settings',
+  graphics: 'Graphics',
+  graphicsClassic: 'Classic',
+  graphicsDepth: '2.5D (beta)',
+  graphicsHint: 'Experimental: platforms with depth and shadows under characters.',
 
   // Install / offline
   installApp: 'Install App',
@@ -434,6 +438,10 @@ const fi: Record<TKey, string> = {
   soundOn: 'Päällä',
   soundOff: 'Pois',
   closeSettings: 'Sulje asetukset',
+  graphics: 'Grafiikka',
+  graphicsClassic: 'Klassinen',
+  graphicsDepth: '2.5D (kokeilu)',
+  graphicsHint: 'Kokeellinen: tasoilla syvyyttä ja hahmoilla varjot maassa.',
 
   installApp: 'Asenna sovellus',
   installIOS: 'Asenna iPhoneen',

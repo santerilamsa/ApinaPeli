@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Pencil, Star, Timer, Trophy, UserRound, X } from 'lucide-react';
 import type { LeaderboardBoard } from '../App';
-import { categoryOf, positionInCategory, STAGE_ORDER, STAGES } from '../game/levels';
+import { CATEGORIES, categoryOf, positionInCategory, STAGES } from '../game/levels';
 import { formatTrialTime } from '../game/timeTrials';
 import { categoryName, t, useLang } from '../i18n';
 import type { AccountState } from '../lib/account';
@@ -88,8 +88,9 @@ export function LeaderboardPanel({
   }, [board, stageIndex, reloadKey]);
 
   const stage = STAGES[stageIndex] ?? STAGES[0];
-  // Browse in menu order: Easy 1-5, Medium 1-5, Hard 1-5.
-  const orderPos = STAGE_ORDER.indexOf(stageIndex);
+  // Browse by category, then stage within it
+  const cat = categoryOf(stageIndex);
+  const posInCat = Math.max(0, cat.stages.indexOf(stageIndex));
   const iconBtn =
     'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#F7F9F2]/20 bg-[#193B27] text-[#F7F9F2] hover:bg-[#224E35] disabled:opacity-35 disabled:hover:bg-[#193B27] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]';
 
@@ -144,12 +145,36 @@ export function LeaderboardPanel({
             <div className="font-semibold text-[#FACC15]">{t('dailyChallenge')}</div>
           </div>
         ) : (
-        <div className="mt-4 flex items-center gap-2">
+        <>
+        {/* Difficulty tabs, then the 5 stages of that category */}
+        <div className="mt-4 grid grid-cols-4 gap-1" role="tablist" aria-label={t('difficulty')}>
+          {CATEGORIES.map((c) => {
+            const active = c.id === cat.id;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                // Keep the same position (2nd stage stays 2nd) when switching category
+                onClick={() => onStageChange(c.stages[Math.min(posInCat, c.stages.length - 1)])}
+                className={`min-h-[40px] truncate rounded-lg border px-1 text-xs font-bold ${
+                  active
+                    ? 'border-[#FACC15] bg-[#FACC15]/15 text-[#FACC15]'
+                    : 'border-[#F7F9F2]/12 text-[#D8E6D9] hover:bg-[#193B27]'
+                }`}
+              >
+                {categoryName(c.id)}
+              </button>
+            );
+          })}
+        </div>
+        <div className="mt-2 flex items-center gap-2">
           <button
             type="button"
             aria-label={t('previousStageNav')}
-            disabled={orderPos <= 0}
-            onClick={() => onStageChange(STAGE_ORDER[orderPos - 1])}
+            disabled={posInCat <= 0}
+            onClick={() => onStageChange(cat.stages[posInCat - 1])}
             className={iconBtn}
           >
             <ChevronLeft className="h-5 w-5" />
@@ -163,13 +188,14 @@ export function LeaderboardPanel({
           <button
             type="button"
             aria-label={t('nextStageNav')}
-            disabled={orderPos >= STAGE_ORDER.length - 1}
-            onClick={() => onStageChange(STAGE_ORDER[orderPos + 1])}
+            disabled={posInCat >= cat.stages.length - 1}
+            onClick={() => onStageChange(cat.stages[posInCat + 1])}
             className={iconBtn}
           >
             <ChevronRight className="h-5 w-5" />
           </button>
         </div>
+        </>
         )}
 
         {/* Table */}

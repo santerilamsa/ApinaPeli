@@ -186,6 +186,25 @@ export default function App() {
 
   // Outfit: chosen look, only if its star requirement is met
   const [outfit, setOutfit] = useState<OutfitId>(() => loadOutfit());
+
+  // Experimental 2.5D look (saved on this device)
+  const [depth, setDepth] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('canopy_dash_depth_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const depthRef = useRef(depth);
+  depthRef.current = depth;
+  useEffect(() => {
+    engineRef.current?.setDepth(depth);
+    try {
+      window.localStorage.setItem('canopy_dash_depth_v1', depth ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }, [depth]);
   const outfitRef = useRef<OutfitId>(outfit);
   outfitRef.current = outfit;
   const statsSavedAt = useRef(0);
@@ -316,6 +335,11 @@ export default function App() {
     );
 
     engineRef.current = engine;
+    // Settings chosen earlier: the effects that sync them ran before the engine existed.
+    engine.setDepth(depthRef.current);
+    engine.setOutfit(
+      isOutfitUnlocked(outfitRef.current, totalStars(progressRef.current)) ? outfitRef.current : 'classic'
+    );
 
     return () => {
       engine.destroy();
@@ -703,7 +727,13 @@ export default function App() {
         />
       )}
       {panel?.kind === 'settings' && (
-        <SettingsPanel muted={muted} onToggleMute={handleToggleMute} onClose={() => setPanel(null)} />
+        <SettingsPanel
+          muted={muted}
+          onToggleMute={handleToggleMute}
+          depth={depth}
+          onDepthChange={setDepth}
+          onClose={() => setPanel(null)}
+        />
       )}
       {panel?.kind === 'account' && (
         <AccountPanel

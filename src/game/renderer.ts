@@ -318,6 +318,8 @@ export interface RenderWorldState {
   spiders: RuntimeSpider[];
   hedgehogs: RuntimeHedgehog[];
   bats: RuntimeBat[];
+  /** Experimental 2.5D look: platforms with depth, ground shadows. */
+  depth: boolean;
   rainCoconuts: RuntimeRainCoconut[];
   particles: Particle[];
   floatingTexts: FloatingText[];
@@ -364,7 +366,7 @@ export function renderGameWorld(
   drawParallaxRidge(ctx, viewW, viewH, cameraX * 0.28, theme.midHillColor, 0.74, 150, 38);
 
   // 4. Mid-ground ancient tree trunks & hanging lianas
-  drawMidgroundTrees(ctx, viewW, viewH, cameraX * 0.45, theme, worldTime);
+  drawScenery(ctx, viewW, viewH, cameraX * 0.45, theme, worldTime);
 
   // 5. Camera transform for world-space entities
   ctx.save();
@@ -376,6 +378,18 @@ export function renderGameWorld(
   // Wind Updrafts (behind platforms/actors)
   for (const ud of world.updrafts) {
     drawUpdraft(ctx, ud, worldTime);
+  }
+
+  // 2.5D: top and side faces of every platform first, so the fronts cover them
+  if (world.depth) {
+    for (const p of stage.platforms) {
+      if (p.x + p.w < cameraX - 80 || p.x > cameraX + viewW + 60) continue;
+      drawDepthFaces(ctx, p.x, p.y, p.w, p.h, p.kind, theme);
+    }
+    for (const mp of world.movingPlatforms) drawDepthFaces(ctx, mp.x, mp.y, mp.w, mp.h, 'wood', theme);
+    for (const cp of world.crumblePlatforms) {
+      if (cp.state !== 'fallen') drawDepthFaces(ctx, cp.x, cp.y, cp.w, cp.h, 'stone', theme);
+    }
   }
 
   // Static platforms
@@ -423,6 +437,24 @@ export function renderGameWorld(
     if (!b.collected) {
       drawBanana(ctx, b.x, b.y, b.bunch, worldTime + b.bobOffset);
     }
+  }
+
+  // 2.5D: soft shadows on the ground under characters
+  if (world.depth) {
+    const solids = [
+      ...stage.platforms,
+      ...world.movingPlatforms,
+      ...world.crumblePlatforms.filter((c) => c.state !== 'fallen'),
+    ];
+    const shadow = (cx: number, footY: number, width: number) => drawGroundShadow(ctx, solids, cx, footY, width);
+    const m = world.monkey;
+    shadow(m.x + m.w / 2, m.y + m.h, 30);
+    for (const b of world.beetles) if (b.alive) shadow(b.x + b.w / 2, b.y + b.h, 30);
+    for (const hh of world.hedgehogs) shadow(hh.x + hh.w / 2, hh.y + hh.h, 34);
+    for (const c of world.coconuts) shadow(c.x + c.w / 2, c.y + c.h, 30);
+    for (const sp of world.spiders) if (sp.alive) shadow(sp.x, sp.y + 14, 24);
+    for (const bat of world.bats) if (bat.alive && bat.state !== 'hang') shadow(bat.x, bat.y + 10, 24);
+    if (world.boss && world.boss.alive) shadow(world.boss.x + world.boss.w / 2, world.boss.y + world.boss.h, 70);
   }
 
   // Rolling spiked coconuts
@@ -531,7 +563,7 @@ export function renderGameWorld(
   ctx.restore(); // end camera transform
 
   // 6. Subtle foreground atmospheric dust motes
-  drawAmbientMotes(ctx, viewW, viewH, cameraX, worldTime, theme.ambientDust);
+  drawWeather(ctx, viewW, viewH, cameraX, worldTime, theme);
 
   ctx.restore();
 }
@@ -613,6 +645,86 @@ function drawPlatformVines(
     ctx.quadraticCurveTo(vineX + sway, p.y + p.h + 38, vineX + sway * 1.4, p.y + p.h + 72);
     ctx.stroke();
   }
+}
+
+/** How far the 2.5D top face recedes: right and up. */
+const DEPTH_DX = 16;
+const DEPTH_DY = 12;
+
+function shadeHex(hex: string, f: number): string {
+  if (!hex.startsWith('#') || hex.length !== 7) return hex;
+  const n = parseInt(hex.slice(1), 16);
+  const c = (v: number) => Math.max(0, Math.min(255, Math.round(v * f)));
+  return `rgb(${c((n >> 16) & 255)},${c((n >> 8) & 255)},${c(n & 255)})`;
+}
+
+/** Top face (receding) and right side face of a platform, drawn behind its front. */
+function drawDepthFaces(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  kind: 'earth' | 'wood' | 'stone',
+  theme: StageDefinition['theme']
+): void {
+  const top = kind === 'wood' ? '#8A5A36' : shadeHex(theme.mossTop, 0.92);
+  const topEdge = kind === 'wood' ? '#A0704A' : theme.mossHighlight;
+  const side = kind === 'wood' ? '#3F2716' : shadeHex(theme.earthTrim, 0.75);
+  ctx.save();
+  // Right side face
+  ctx.fillStyle = side;
+  ctx.beginPath();
+  ctx.moveTo(x + w, y);
+  ctx.lineTo(x + w + DEPTH_DX, y - DEPTH_DY);
+  ctx.lineTo(x + w + DEPTH_DX, y + h - DEPTH_DY);
+  ctx.lineTo(x + w, y + h);
+  ctx.closePath();
+  ctx.fill();
+  // Top face
+  ctx.fillStyle = top;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + DEPTH_DX, y - DEPTH_DY);
+  ctx.lineTo(x + w + DEPTH_DX, y - DEPTH_DY);
+  ctx.lineTo(x + w, y);
+  ctx.closePath();
+  ctx.fill();
+  // Light back edge
+  ctx.strokeStyle = topEdge;
+  ctx.globalAlpha = 0.6;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x + DEPTH_DX, y - DEPTH_DY);
+  ctx.lineTo(x + w + DEPTH_DX, y - DEPTH_DY);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Shadow on the first surface below (cx, footY); fades and shrinks with height. */
+function drawGroundShadow(
+  ctx: CanvasRenderingContext2D,
+  solids: { x: number; y: number; w: number }[],
+  cx: number,
+  footY: number,
+  width: number
+): void {
+  let groundY = Infinity;
+  for (const s of solids) {
+    if (cx < s.x || cx > s.x + s.w) continue;
+    if (s.y >= footY - 4 && s.y < groundY) groundY = s.y;
+  }
+  if (groundY === Infinity) return;
+  const height = groundY - footY;
+  if (height > 320) return;
+  const k = 1 - height / 320;
+  ctx.save();
+  ctx.globalAlpha = 0.32 * k;
+  ctx.fillStyle = '#000000';
+  ctx.beginPath();
+  ctx.ellipse(cx + DEPTH_DX * 0.45, groundY - DEPTH_DY * 0.45, (width / 2) * (0.55 + 0.45 * k), 5 * (0.6 + 0.4 * k), 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
 
 function drawStaticPlatform(
@@ -2244,6 +2356,224 @@ function drawRollingCoconut(ctx: CanvasRenderingContext2D, c: RuntimeCoconut): v
   ctx.arc(0, 4, 2.5, 0, Math.PI * 2);
   ctx.fill();
 
+  ctx.restore();
+}
+
+/** Background scenery by theme: jungle trees, dunes & cacti, pines, rock spires or a cave. */
+function drawScenery(
+  ctx: CanvasRenderingContext2D,
+  viewW: number,
+  viewH: number,
+  scrollX: number,
+  theme: StageDefinition['theme'],
+  time: number
+): void {
+  const scenery = theme.scenery ?? 'jungle';
+  if (scenery === 'jungle') {
+    drawMidgroundTrees(ctx, viewW, viewH, scrollX, theme, time);
+    return;
+  }
+  const spacing = 300;
+  const startIdx = Math.floor(scrollX / spacing) - 1;
+  const endIdx = startIdx + Math.ceil(viewW / spacing) + 3;
+  for (let i = startIdx; i <= endIdx; i++) {
+    const x = i * spacing - scrollX;
+    const v = ((i * 37) % 24) / 24; // per-item variety, stable while scrolling
+    ctx.save();
+    if (scenery === 'desert') {
+      // Dune and a saguaro cactus
+      ctx.fillStyle = theme.midHillColor + 'AA';
+      ctx.beginPath();
+      ctx.ellipse(x + 150, viewH * 0.98, 210, 90 + v * 40, 0, Math.PI, 0);
+      ctx.fill();
+      const ch = viewH * (0.32 + v * 0.14);
+      const cx = x + 60 + v * 120;
+      const base = viewH * 0.9;
+      // Plain rects (ctx.roundRect is missing on older iPhones)
+      ctx.fillStyle = theme.trunkColor + 'CC';
+      ctx.fillRect(cx, base - ch, 22, ch);
+      ctx.fillRect(cx - 26, base - ch * 0.62, 14, ch * 0.3);
+      ctx.fillRect(cx - 26, base - ch * 0.42, 34, 12);
+      ctx.fillRect(cx + 30, base - ch * 0.78, 14, ch * 0.32);
+      ctx.fillRect(cx + 14, base - ch * 0.52, 30, 12);
+      for (const [ax, ay, ar] of [
+        [cx + 11, base - ch, 11],
+        [cx - 19, base - ch * 0.62, 7],
+        [cx + 37, base - ch * 0.78, 7],
+      ]) {
+        ctx.beginPath();
+        ctx.arc(ax, ay, ar, Math.PI, 0);
+        ctx.fill();
+      }
+    } else if (scenery === 'snow') {
+      // Snowy pine
+      const h = viewH * (0.42 + v * 0.2);
+      const px = x + 80 + v * 100;
+      const base = viewH * 0.95;
+      ctx.fillStyle = theme.trunkColor + 'BB';
+      ctx.fillRect(px - 7, base - h * 0.2, 14, h * 0.2);
+      for (let k = 0; k < 3; k++) {
+        const ty = base - h * 0.15 - k * h * 0.27;
+        const tw = 70 - k * 16;
+        ctx.fillStyle = theme.canopyLeafDark + 'CC';
+        ctx.beginPath();
+        ctx.moveTo(px, ty - h * 0.36);
+        ctx.lineTo(px + tw, ty);
+        ctx.lineTo(px - tw, ty);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.beginPath();
+        ctx.moveTo(px, ty - h * 0.36);
+        ctx.lineTo(px + tw * 0.45, ty - h * 0.2);
+        ctx.lineTo(px - tw * 0.45, ty - h * 0.2);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else if (scenery === 'volcano') {
+      // Jagged rock spire with glowing lava cracks
+      const h = viewH * (0.45 + v * 0.3);
+      const sx = x + 60 + v * 140;
+      const base = viewH;
+      ctx.fillStyle = theme.trunkColor + 'DD';
+      ctx.beginPath();
+      ctx.moveTo(sx - 50, base);
+      ctx.lineTo(sx - 18, base - h * 0.7);
+      ctx.lineTo(sx - 4, base - h);
+      ctx.lineTo(sx + 14, base - h * 0.75);
+      ctx.lineTo(sx + 55, base);
+      ctx.closePath();
+      ctx.fill();
+      const glow = 0.5 + Math.sin(time * 2 + i) * 0.25;
+      ctx.strokeStyle = `rgba(255, 110, 40, ${glow})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(sx - 6, base - h * 0.8);
+      ctx.lineTo(sx + 4, base - h * 0.5);
+      ctx.lineTo(sx - 8, base - h * 0.25);
+      ctx.stroke();
+    } else if (scenery === 'cave') {
+      // Stalactite from the ceiling and a glowing crystal cluster
+      const sl = viewH * (0.18 + v * 0.22);
+      const sx = x + 40 + v * 160;
+      ctx.fillStyle = theme.trunkColor + 'EE';
+      ctx.beginPath();
+      ctx.moveTo(sx - 26, 0);
+      ctx.lineTo(sx, sl);
+      ctx.lineTo(sx + 26, 0);
+      ctx.closePath();
+      ctx.fill();
+      const cx = x + 180 - v * 60;
+      const base = viewH * 0.93;
+      const pulse = 0.55 + Math.sin(time * 1.6 + i * 1.3) * 0.2;
+      ctx.fillStyle = theme.canopyLeafLight;
+      ctx.globalAlpha = pulse;
+      for (let k = -1; k <= 1; k++) {
+        const ch = 40 + (k === 0 ? 30 : 10) + v * 20;
+        ctx.beginPath();
+        ctx.moveTo(cx + k * 16 - 8, base);
+        ctx.lineTo(cx + k * 16 + k * 6, base - ch);
+        ctx.lineTo(cx + k * 16 + 8, base);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+}
+
+/** Foreground weather particles by theme (screen space, drifting with the camera). */
+function drawWeather(
+  ctx: CanvasRenderingContext2D,
+  viewW: number,
+  viewH: number,
+  cameraX: number,
+  time: number,
+  theme: StageDefinition['theme']
+): void {
+  const weather = theme.weather ?? 'motes';
+  const wrapX = (v: number) => ((v % (viewW + 40)) + viewW + 40) % (viewW + 40) - 20;
+  const wrapY = (v: number) => ((v % (viewH + 40)) + viewH + 40) % (viewH + 40) - 20;
+  ctx.save();
+  if (weather === 'motes') {
+    drawAmbientMotes(ctx, viewW, viewH, cameraX, time, theme.ambientDust);
+  } else if (weather === 'snow') {
+    ctx.fillStyle = theme.ambientDust;
+    for (let i = 0; i < 46; i++) {
+      const speed = 30 + (i % 5) * 12;
+      const x = wrapX(i * 131 - cameraX * 0.6 + Math.sin(time * 0.8 + i) * 18);
+      const y = wrapY(i * 71 + time * speed);
+      ctx.beginPath();
+      ctx.arc(x, y, 1.4 + (i % 3) * 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (weather === 'sand') {
+    ctx.strokeStyle = theme.ambientDust;
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 30; i++) {
+      const x = wrapX(i * 157 - cameraX * 0.7 - time * (160 + (i % 4) * 40));
+      const y = wrapY(i * 59 + Math.sin(time * 2 + i) * 8);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 10 + (i % 3) * 6, y + 1);
+      ctx.stroke();
+    }
+  } else if (weather === 'embers') {
+    for (let i = 0; i < 26; i++) {
+      const x = wrapX(i * 149 - cameraX * 0.55 + Math.sin(time * 1.3 + i) * 20);
+      const y = wrapY(viewH - ((i * 83 + time * (40 + (i % 4) * 15)) % (viewH + 40)));
+      ctx.globalAlpha = 0.5 + 0.5 * Math.sin(time * 6 + i);
+      ctx.fillStyle = i % 3 === 0 ? '#FFD166' : '#FF7A3D';
+      ctx.beginPath();
+      ctx.arc(x, y, 1.6 + (i % 2), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (weather === 'leaves') {
+    const colors = ['#E0862F', '#C2410C', '#F2A23A'];
+    for (let i = 0; i < 18; i++) {
+      const x = wrapX(i * 167 - cameraX * 0.6 - time * 30 + Math.sin(time + i) * 40);
+      const y = wrapY(i * 89 + time * (28 + (i % 4) * 8));
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(time * 2 + i);
+      ctx.fillStyle = colors[i % 3];
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 5, 2.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  } else if (weather === 'fireflies') {
+    for (let i = 0; i < 22; i++) {
+      const x = wrapX(i * 139 - cameraX * 0.4 + Math.sin(time * 0.7 + i * 2) * 30);
+      const y = wrapY(i * 67 + Math.cos(time * 0.9 + i) * 24);
+      ctx.globalAlpha = 0.35 + 0.65 * Math.max(0, Math.sin(time * 2.5 + i * 1.7));
+      const g = ctx.createRadialGradient(x, y, 0, x, y, 7);
+      g.addColorStop(0, theme.canopyLeafLight);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (weather === 'rain') {
+    ctx.strokeStyle = theme.ambientDust;
+    ctx.lineWidth = 1.3;
+    for (let i = 0; i < 60; i++) {
+      const x = wrapX(i * 97 - cameraX * 0.8 - time * 90);
+      const y = wrapY(i * 53 + time * (620 + (i % 5) * 60));
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - 4, y + 14);
+      ctx.stroke();
+    }
+    // Occasional lightning flash
+    const phase = time % 7.3;
+    if (phase < 0.12 || (phase > 0.2 && phase < 0.26)) {
+      ctx.globalAlpha = 0.22;
+      ctx.fillStyle = '#E0F2FE';
+      ctx.fillRect(0, 0, viewW, viewH);
+    }
+  }
   ctx.restore();
 }
 

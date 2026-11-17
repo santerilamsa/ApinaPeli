@@ -62,17 +62,19 @@ function TouchButton({
       onContextMenu={(e) => e.preventDefault()}
       className="select-none p-2 [touch-action:none] [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]"
     >
+      {/* Round, see-through buttons: the game stays visible underneath, and a
+          circle is easy to hit with a thumb. They light up while pressed. */}
       <span
-        className={`flex items-center justify-center rounded-2xl border shadow-lg transition-colors duration-75 ${
-          isJump ? 'h-[72px] w-[72px]' : 'h-16 w-16'
-        } ${
+        className={`flex items-center justify-center rounded-full border-2 transition-[background-color,transform] duration-75 [filter:drop-shadow(0_1px_2px_rgba(0,0,0,0.45))] ${
+          isJump ? 'h-[84px] w-[84px]' : 'h-[72px] w-[72px]'
+        } ${pressed ? 'scale-[1.04]' : ''} ${
           isJump
             ? pressed
-              ? 'border-[#FEF08A] bg-[#FDE047] text-[#0B1D13]'
-              : 'border-[#FACC15]/60 bg-[#FACC15]/90 text-[#0B1D13]'
+              ? 'border-[#FEF08A] bg-[#FACC15]/70 text-[#0B1D13]'
+              : 'border-[#FACC15]/80 bg-[#FACC15]/25 text-[#FEF9C3]'
             : pressed
-              ? 'border-[#FACC15] bg-[#FACC15] text-[#0B1D13]'
-              : 'border-[#F7F9F2]/25 bg-[#0B1D13]/80 text-[#F7F9F2]'
+              ? 'border-white bg-white/45 text-[#0B1D13]'
+              : 'border-white/55 bg-white/12 text-white'
         }`}
       >
         {children}

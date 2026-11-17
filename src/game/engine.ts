@@ -255,6 +255,12 @@ export class PlatformerEngine {
 
   private dpr = 1;
   private outfit: OutfitId = 'classic';
+  private depth = false;
+
+  /** Experimental 2.5D look on/off. */
+  public setDepth(on: boolean): void {
+    this.depth = on;
+  }
 
   /** Outfit drawn on the player's monkey. */
   public setOutfit(id: OutfitId): void {
@@ -2271,6 +2277,7 @@ export class PlatformerEngine {
       spiders: this.spiders,
       hedgehogs: this.hedgehogs,
       bats: this.bats,
+      depth: this.depth,
       rainCoconuts: this.rainCoconuts,
       particles: this.particles,
       floatingTexts: this.floatingTexts,

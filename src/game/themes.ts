@@ -1,6 +1,18 @@
 import { StageTheme } from './types';
 
-export type ThemeKey = 'meadow' | 'canopy' | 'ruins' | 'sunset' | 'lagoon' | 'moonlit';
+export type ThemeKey =
+  | 'meadow'
+  | 'canopy'
+  | 'ruins'
+  | 'sunset'
+  | 'lagoon'
+  | 'moonlit'
+  | 'desert'
+  | 'snow'
+  | 'volcano'
+  | 'autumn'
+  | 'crystal'
+  | 'storm';
 
 export const THEMES: Record<ThemeKey, StageTheme> = {
   meadow: {
@@ -98,5 +110,114 @@ export const THEMES: Record<ThemeKey, StageTheme> = {
     mossTop: '#6366F1',
     mossHighlight: '#A5B4FC',
     ambientDust: 'rgba(224, 231, 255, 0.42)',
+  },
+  // ---- Newer landscapes (used by the generated stages) ----
+  desert: {
+    id: 'desert',
+    skyTop: '#E39A57',
+    skyBottom: '#FDE7B0',
+    sunColor: '#FFF4C2',
+    farHillColor: '#D9A15F',
+    midHillColor: '#C1803F',
+    trunkColor: '#3F7D4E',
+    canopyLeafDark: '#2F6B3E',
+    canopyLeafLight: '#5FA36A',
+    earthFill: '#C9894A',
+    earthTrim: '#9A5F2C',
+    mossTop: '#E8C27A',
+    mossHighlight: '#F7DFA6',
+    ambientDust: 'rgba(255, 236, 190, 0.55)',
+    scenery: 'desert',
+    weather: 'sand',
+  },
+  snow: {
+    id: 'snow',
+    skyTop: '#7FA7CF',
+    skyBottom: '#E8F1FA',
+    sunColor: '#FFFFFF',
+    farHillColor: '#B8CCE0',
+    midHillColor: '#93AECB',
+    trunkColor: '#4A3B32',
+    canopyLeafDark: '#2F5D50',
+    canopyLeafLight: '#E8F1FA',
+    earthFill: '#6B7F93',
+    earthTrim: '#4B5D70',
+    mossTop: '#F1F5F9',
+    mossHighlight: '#FFFFFF',
+    ambientDust: 'rgba(255, 255, 255, 0.9)',
+    scenery: 'snow',
+    weather: 'snow',
+  },
+  volcano: {
+    id: 'volcano',
+    skyTop: '#2A1013',
+    skyBottom: '#B23A1E',
+    sunColor: '#FF8A3D',
+    farHillColor: '#3B1A1A',
+    midHillColor: '#2A1212',
+    trunkColor: '#1F1414',
+    canopyLeafDark: '#3A1C14',
+    canopyLeafLight: '#FF6B35',
+    earthFill: '#3A2A2A',
+    earthTrim: '#1F1515',
+    mossTop: '#E2552B',
+    mossHighlight: '#FFA552',
+    ambientDust: 'rgba(255, 140, 60, 0.75)',
+    scenery: 'volcano',
+    weather: 'embers',
+  },
+  autumn: {
+    id: 'autumn',
+    skyTop: '#C46A3A',
+    skyBottom: '#F6D9A8',
+    sunColor: '#FFE6A0',
+    farHillColor: '#B5643A',
+    midHillColor: '#8E4A2A',
+    trunkColor: '#4A2E1E',
+    canopyLeafDark: '#B4492A',
+    canopyLeafLight: '#F2A23A',
+    earthFill: '#6A4128',
+    earthTrim: '#4A2B19',
+    mossTop: '#E0862F',
+    mossHighlight: '#F6B957',
+    ambientDust: 'rgba(255, 200, 120, 0.5)',
+    scenery: 'jungle',
+    weather: 'leaves',
+  },
+  crystal: {
+    id: 'crystal',
+    skyTop: '#120F2A',
+    skyBottom: '#2D2A5A',
+    sunColor: '#8EF2FF',
+    farHillColor: '#1F1B44',
+    midHillColor: '#16133A',
+    trunkColor: '#2A2650',
+    canopyLeafDark: '#3B2F7A',
+    canopyLeafLight: '#7DF9FF',
+    earthFill: '#2E2A55',
+    earthTrim: '#1C1938',
+    mossTop: '#5EEAD4',
+    mossHighlight: '#A7F3D0',
+    ambientDust: 'rgba(125, 249, 255, 0.7)',
+    scenery: 'cave',
+    weather: 'fireflies',
+  },
+  storm: {
+    id: 'storm',
+    skyTop: '#1F2A36',
+    skyBottom: '#5B6B7A',
+    sunColor: '#C9D6E2',
+    farHillColor: '#2C3A47',
+    midHillColor: '#223039',
+    trunkColor: '#262C30',
+    canopyLeafDark: '#1E3A33',
+    canopyLeafLight: '#5E8C7E',
+    earthFill: '#3B4148',
+    earthTrim: '#262A2F',
+    mossTop: '#4F8A6E',
+    mossHighlight: '#86C2A2',
+    ambientDust: 'rgba(200, 220, 240, 0.55)',
+    scenery: 'jungle',
+    weather: 'rain',
   },
 };

@@ -16,34 +16,34 @@ import { writeFileSync } from 'node:fs';
 import { GenSpec, generateStage, worldHeightFor } from '../src/game/generator';
 
 const EXTRA_SPECS: GenSpec[] = [
-  { id: 8, seed: 8101, name: 'Banana Grove', subtitle: 'Hop between sunny groves and outrun the Grove Guardian', difficulty: 'Easy', theme: 'meadow', kind: 'earth', tier: 'easy', blocks: 9,
+  { id: 8, seed: 8101, name: 'Banana Grove', subtitle: 'Hop between sunny groves and outrun the Grove Guardian', difficulty: 'Easy', theme: 'autumn', kind: 'earth', tier: 'easy', blocks: 9,
     boss: { name: 'Grove Guardian', variant: 'forest', speedScale: 0.84, hp: 3 } },
-  { id: 9, seed: 9203, name: 'Firefly Hollow', subtitle: 'Bounce on glowing mushrooms through a quiet hollow', difficulty: 'Easy', theme: 'canopy', kind: 'earth', tier: 'easy', blocks: 9,
+  { id: 9, seed: 9203, name: 'Firefly Hollow', subtitle: 'Bounce on glowing mushrooms through a quiet hollow', difficulty: 'Easy', theme: 'crystal', kind: 'earth', tier: 'easy', blocks: 9,
     boss: { name: 'Hollow Brute', variant: 'moss', speedScale: 0.9, hp: 3 } },
-  { id: 10, seed: 10307, name: 'Waterfall Steps', subtitle: 'Ride drifting rafts up the misty falls', difficulty: 'Medium', theme: 'lagoon', kind: 'stone', tier: 'medium', blocks: 9,
+  { id: 10, seed: 10307, name: 'Waterfall Steps', subtitle: 'Ride drifting rafts up the misty falls', difficulty: 'Medium', theme: 'snow', kind: 'stone', tier: 'medium', blocks: 9,
     boss: { name: 'Falls Keeper', variant: 'jade', speedScale: 1.0, hp: 4 } },
-  { id: 11, seed: 11411, name: 'Crumbling Causeway', subtitle: 'Keep moving: the old causeway falls away under you', difficulty: 'Medium', theme: 'ruins', kind: 'stone', tier: 'medium', blocks: 9,
+  { id: 11, seed: 11411, name: 'Crumbling Causeway', subtitle: 'Keep moving: the old causeway falls away under you', difficulty: 'Medium', theme: 'desert', kind: 'stone', tier: 'medium', blocks: 9,
     boss: { name: 'Causeway Colossus', variant: 'moss', speedScale: 1.05, hp: 4 } },
-  { id: 12, seed: 12517, name: 'Toucan Cliffs', subtitle: 'Climb windy cliffs while toucans dive from above', difficulty: 'Medium', theme: 'sunset', kind: 'earth', tier: 'medium', blocks: 10,
+  { id: 12, seed: 12517, name: 'Toucan Cliffs', subtitle: 'Climb windy cliffs while toucans dive from above', difficulty: 'Medium', theme: 'desert', kind: 'earth', tier: 'medium', blocks: 10,
     boss: { name: 'Cliff Chieftain', variant: 'ember', speedScale: 1.1, hp: 4 } },
-  { id: 13, seed: 13619, name: 'Thorn Gorge', subtitle: 'Thread the thorny gorge with daring double jumps', difficulty: 'Hard', theme: 'sunset', kind: 'stone', tier: 'hard', blocks: 10,
+  { id: 13, seed: 13619, name: 'Thorn Gorge', subtitle: 'Thread the thorny gorge with daring double jumps', difficulty: 'Hard', theme: 'volcano', kind: 'stone', tier: 'hard', blocks: 10,
     boss: { name: 'Gorge Tyrant', variant: 'ember', speedScale: 1.2, hp: 5 } },
-  { id: 14, seed: 14723, name: 'Storm Canopy', subtitle: 'Leap crumbling boughs above the storm-dark canopy', difficulty: 'Hard', theme: 'moonlit', kind: 'earth', tier: 'hard', blocks: 10,
+  { id: 14, seed: 14723, name: 'Storm Canopy', subtitle: 'Leap crumbling boughs above the storm-dark canopy', difficulty: 'Hard', theme: 'storm', kind: 'earth', tier: 'hard', blocks: 10,
     boss: { name: 'Storm Ape', variant: 'jade', speedScale: 1.26, hp: 5 } },
-  { id: 15, seed: 15829, name: 'Silverback Peak', subtitle: 'The final climb: every trick you know, against the Peak King', difficulty: 'Hard', theme: 'moonlit', kind: 'stone', tier: 'hard', blocks: 11,
+  { id: 15, seed: 15829, name: 'Silverback Peak', subtitle: 'The final climb: every trick you know, against the Peak King', difficulty: 'Hard', theme: 'snow', kind: 'stone', tier: 'hard', blocks: 11,
     boss: { name: 'Peak King', variant: 'silverback', speedScale: 1.32, hp: 6 } },
 ];
 
 const EXPERT_SPECS: GenSpec[] = [
-  { id: 16, seed: 16931, name: 'Spider Hollow', subtitle: 'Climb your first walls: slide down, let go of the direction and jump off', difficulty: 'Expert', theme: 'canopy', kind: 'earth', tier: 'expert', blocks: 10,
+  { id: 16, seed: 16931, name: 'Spider Hollow', subtitle: 'Climb your first walls: slide down, let go of the direction and jump off', difficulty: 'Expert', theme: 'crystal', kind: 'earth', tier: 'expert', blocks: 10,
     boss: { name: 'Hollow Warden', variant: 'moss', speedScale: 1.22, hp: 5 } },
-  { id: 17, seed: 17041, name: 'Hedgehog Ridge', subtitle: 'Spiky hedgehogs patrol a ridge of sheer walls', difficulty: 'Expert', theme: 'meadow', kind: 'earth', tier: 'expert', blocks: 10,
+  { id: 17, seed: 17041, name: 'Hedgehog Ridge', subtitle: 'Spiky hedgehogs patrol a ridge of sheer walls', difficulty: 'Expert', theme: 'autumn', kind: 'earth', tier: 'expert', blocks: 10,
     boss: { name: 'Ridge Brute', variant: 'forest', speedScale: 1.26, hp: 5 } },
-  { id: 18, seed: 18149, name: 'Bat Caverns', subtitle: 'Bats dive from the dark: keep moving and look up', difficulty: 'Expert', theme: 'ruins', kind: 'stone', tier: 'expert', blocks: 11,
+  { id: 18, seed: 18149, name: 'Bat Caverns', subtitle: 'Bats dive from the dark: keep moving and look up', difficulty: 'Expert', theme: 'crystal', kind: 'stone', tier: 'expert', blocks: 11,
     boss: { name: 'Cavern King', variant: 'jade', speedScale: 1.3, hp: 6 } },
-  { id: 19, seed: 19257, name: 'Ember Spires', subtitle: 'Wall-jump up the burning spires above the jungle', difficulty: 'Expert', theme: 'sunset', kind: 'stone', tier: 'expert', blocks: 11,
+  { id: 19, seed: 19257, name: 'Ember Spires', subtitle: 'Wall-jump up the burning spires above the jungle', difficulty: 'Expert', theme: 'volcano', kind: 'stone', tier: 'expert', blocks: 11,
     boss: { name: 'Ember Titan', variant: 'ember', speedScale: 1.34, hp: 6 } },
-  { id: 20, seed: 20363, name: 'Moonlit Gauntlet', subtitle: 'Everything at once, against the strongest gorilla of all', difficulty: 'Expert', theme: 'moonlit', kind: 'stone', tier: 'expert', blocks: 12,
+  { id: 20, seed: 20363, name: 'Moonlit Gauntlet', subtitle: 'Everything at once, against the strongest gorilla of all', difficulty: 'Expert', theme: 'storm', kind: 'stone', tier: 'expert', blocks: 12,
     boss: { name: 'Moon Emperor', variant: 'silverback', speedScale: 1.38, hp: 7 } },
 ];
 

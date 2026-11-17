@@ -22,7 +22,24 @@ export interface GhostRun {
 
 export const GHOST_FRAME_SECONDS = 1 / 30;
 
-export type StageThemeId = 'meadow' | 'canopy' | 'ruins' | 'sunset' | 'lagoon' | 'moonlit';
+export type StageThemeId =
+  | 'meadow'
+  | 'canopy'
+  | 'ruins'
+  | 'sunset'
+  | 'lagoon'
+  | 'moonlit'
+  | 'desert'
+  | 'snow'
+  | 'volcano'
+  | 'autumn'
+  | 'crystal'
+  | 'storm';
+
+/** Background scenery drawn behind the stage. */
+export type Scenery = 'jungle' | 'desert' | 'snow' | 'volcano' | 'cave';
+/** Foreground weather particles. */
+export type Weather = 'motes' | 'sand' | 'snow' | 'embers' | 'leaves' | 'fireflies' | 'rain';
 
 export interface StageTheme {
   id: StageThemeId;
@@ -39,6 +56,9 @@ export interface StageTheme {
   mossTop: string;
   mossHighlight: string;
   ambientDust: string;
+  /** Defaults: jungle scenery, floating motes. */
+  scenery?: Scenery;
+  weather?: Weather;
 }
 
 export interface StaticPlatform {

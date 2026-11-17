@@ -4,6 +4,8 @@ import { Lang, setLang, t, useLang } from '../i18n';
 interface SettingsPanelProps {
   muted: boolean;
   onToggleMute: () => void;
+  depth: boolean;
+  onDepthChange: (on: boolean) => void;
   onClose: () => void;
 }
 
@@ -13,7 +15,7 @@ const LANGS: { id: Lang; label: string }[] = [
 ];
 
 /** Settings: language (Finnish / English) and sound on/off. */
-export function SettingsPanel({ muted, onToggleMute, onClose }: SettingsPanelProps) {
+export function SettingsPanel({ muted, onToggleMute, depth, onDepthChange, onClose }: SettingsPanelProps) {
   const lang = useLang();
 
   const segment = (active: boolean) =>
@@ -79,6 +81,21 @@ export function SettingsPanel({ muted, onToggleMute, onClose }: SettingsPanelPro
                 {t('soundOff')}
               </button>
             </div>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <span id="gfx-label" className="text-xs font-medium text-[#9CB8A3]">
+              {t('graphics')}
+            </span>
+            <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#0B1D13]/70 p-1" role="radiogroup" aria-labelledby="gfx-label">
+              <button type="button" role="radio" aria-checked={!depth} onClick={() => onDepthChange(false)} className={segment(!depth)}>
+                {t('graphicsClassic')}
+              </button>
+              <button type="button" role="radio" aria-checked={depth} onClick={() => onDepthChange(true)} className={segment(depth)}>
+                {t('graphicsDepth')}
+              </button>
+            </div>
+            <p className="text-xs text-[#9CB8A3]">{t('graphicsHint')}</p>
           </div>
         </div>
       </div>

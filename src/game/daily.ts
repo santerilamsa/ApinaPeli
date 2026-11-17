@@ -16,7 +16,10 @@ export interface DailyInfo {
   stage: StageDefinition;
 }
 
-const THEME_CYCLE: ThemeKey[] = ['meadow', 'lagoon', 'ruins', 'sunset', 'canopy', 'moonlit', 'meadow'];
+const THEME_CYCLE: ThemeKey[] = [
+  'meadow', 'desert', 'lagoon', 'snow', 'ruins', 'volcano',
+  'sunset', 'autumn', 'canopy', 'crystal', 'moonlit', 'storm',
+];
 const BOSS_CYCLE = [
   { name: 'Daily Gorilla', variant: 'forest' },
   { name: 'Daily Gorilla', variant: 'jade' },
@@ -63,7 +66,7 @@ export function getDaily(now: Date = new Date()): DailyInfo {
       subtitle: 'A new stage every day',
       difficulty: tier,
       theme,
-      kind: theme === 'meadow' || theme === 'canopy' ? 'earth' : 'stone',
+      kind: theme === 'meadow' || theme === 'canopy' || theme === 'autumn' || theme === 'desert' ? 'earth' : 'stone',
       tier,
       // Hard days have wider gaps, so fewer blocks keep the length similar.
       blocks: tier === 'hard' ? 8 : 9,

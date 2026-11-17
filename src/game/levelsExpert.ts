@@ -9,7 +9,7 @@ import { StageDefinition } from './types';
 export const EXPERT_STAGES: StageDefinition[] = [
   // Spider Hollow · Expert (generated, seed 16931)
   {
-    theme: THEMES.canopy,
+    theme: THEMES.crystal,
     id: 16,
     name: 'Spider Hollow',
     subtitle: 'Climb your first walls: slide down, let go of the direction and jump off',
@@ -101,7 +101,7 @@ export const EXPERT_STAGES: StageDefinition[] = [
   },
   // Hedgehog Ridge · Expert (generated, seed 17041)
   {
-    theme: THEMES.meadow,
+    theme: THEMES.autumn,
     id: 17,
     name: 'Hedgehog Ridge',
     subtitle: 'Spiky hedgehogs patrol a ridge of sheer walls',
@@ -201,7 +201,7 @@ export const EXPERT_STAGES: StageDefinition[] = [
   },
   // Bat Caverns · Expert (generated, seed 18149)
   {
-    theme: THEMES.ruins,
+    theme: THEMES.crystal,
     id: 18,
     name: 'Bat Caverns',
     subtitle: 'Bats dive from the dark: keep moving and look up',
@@ -305,7 +305,7 @@ export const EXPERT_STAGES: StageDefinition[] = [
   },
   // Ember Spires · Expert (generated, seed 19257)
   {
-    theme: THEMES.sunset,
+    theme: THEMES.volcano,
     id: 19,
     name: 'Ember Spires',
     subtitle: 'Wall-jump up the burning spires above the jungle',
@@ -402,7 +402,7 @@ export const EXPERT_STAGES: StageDefinition[] = [
   },
   // Moonlit Gauntlet · Expert (generated, seed 20363)
   {
-    theme: THEMES.moonlit,
+    theme: THEMES.storm,
     id: 20,
     name: 'Moonlit Gauntlet',
     subtitle: 'Everything at once, against the strongest gorilla of all',

@@ -9,7 +9,7 @@ import { StageDefinition } from './types';
 export const EXTRA_STAGES: StageDefinition[] = [
   // Banana Grove · Easy (generated, seed 8101)
   {
-    theme: THEMES.meadow,
+    theme: THEMES.autumn,
     id: 8,
     name: 'Banana Grove',
     subtitle: 'Hop between sunny groves and outrun the Grove Guardian',
@@ -95,7 +95,7 @@ export const EXTRA_STAGES: StageDefinition[] = [
   },
   // Firefly Hollow · Easy (generated, seed 9203)
   {
-    theme: THEMES.canopy,
+    theme: THEMES.crystal,
     id: 9,
     name: 'Firefly Hollow',
     subtitle: 'Bounce on glowing mushrooms through a quiet hollow',
@@ -181,7 +181,7 @@ export const EXTRA_STAGES: StageDefinition[] = [
   },
   // Waterfall Steps · Medium (generated, seed 10307)
   {
-    theme: THEMES.lagoon,
+    theme: THEMES.snow,
     id: 10,
     name: 'Waterfall Steps',
     subtitle: 'Ride drifting rafts up the misty falls',
@@ -270,7 +270,7 @@ export const EXTRA_STAGES: StageDefinition[] = [
   },
   // Crumbling Causeway · Medium (generated, seed 11411)
   {
-    theme: THEMES.ruins,
+    theme: THEMES.desert,
     id: 11,
     name: 'Crumbling Causeway',
     subtitle: 'Keep moving: the old causeway falls away under you',
@@ -353,7 +353,7 @@ export const EXTRA_STAGES: StageDefinition[] = [
   },
   // Toucan Cliffs · Medium (generated, seed 12517)
   {
-    theme: THEMES.sunset,
+    theme: THEMES.desert,
     id: 12,
     name: 'Toucan Cliffs',
     subtitle: 'Climb windy cliffs while toucans dive from above',
@@ -452,7 +452,7 @@ export const EXTRA_STAGES: StageDefinition[] = [
   },
   // Thorn Gorge · Hard (generated, seed 13619)
   {
-    theme: THEMES.sunset,
+    theme: THEMES.volcano,
     id: 13,
     name: 'Thorn Gorge',
     subtitle: 'Thread the thorny gorge with daring double jumps',
@@ -533,7 +533,7 @@ export const EXTRA_STAGES: StageDefinition[] = [
   },
   // Storm Canopy · Hard (generated, seed 14723)
   {
-    theme: THEMES.moonlit,
+    theme: THEMES.storm,
     id: 14,
     name: 'Storm Canopy',
     subtitle: 'Leap crumbling boughs above the storm-dark canopy',
@@ -622,7 +622,7 @@ export const EXTRA_STAGES: StageDefinition[] = [
   },
   // Silverback Peak · Hard (generated, seed 15829)
   {
-    theme: THEMES.moonlit,
+    theme: THEMES.snow,
     id: 15,
     name: 'Silverback Peak',
     subtitle: 'The final climb: every trick you know, against the Peak King',
