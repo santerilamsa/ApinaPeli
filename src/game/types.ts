@@ -261,9 +261,6 @@ export interface HudSnapshot {
   checkpointReached: boolean;
   elapsedSeconds: number;
   bossName: string | null;
-  /** Which creature the boss is, and whether it is the mega version (for the intro card). */
-  bossSpecies: BossSpecies | null;
-  bossMega: boolean;
   bossHp: number;
   bossMaxHp: number;
   /** Seconds left on timed power-ups (0 = off), and whether a shield is up. */

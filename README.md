@@ -109,8 +109,10 @@ Se ei vaikuta tähtiin eikä kenttien avautumiseen.
 - **Asut** aukeavat tähdillä (5, 10, 15, 25, 35, 45 ja 60 tähteä): otsanauhan ja
   turkin värejä, lehväkruunu, aurinkolasit, merirosvohattu, kruunu ja kosminen
   turkki. Valittu asu näkyy pelissä ja tulostauluissa.
-- **Piilotetut aarteet:** jokaisessa kentässä on kultainen apinapatsas vaikeasti
-  löydettävässä paikassa (yleensä korkeimmalla sivutasanteella). Aarre tallentuu,
+- **Piilotetut aarteet:** jokaisessa kentässä on kultainen apinapatsas pienellä
+  tasanteella alhaalla kuilussa: sinne pitää pudottautua tarkasti ja hypätä
+  tuplahypyllä takaisin ylös. Mitä vaikeampi maailma, sitä syvemmällä tasanne on
+  (95–180 px). Ilman sopivaa kuilua patsas on korkealla. Aarre tallentuu,
   kun kenttä läpäistään. Kun maailman kaikki 5 aarretta on löydetty, aukeaa
   maailman oma asu: tutkimusmatkailija (viidakko), sammakkohattu (suo),
   vuorikiipeilijä (vuoret) ja faarao (temppeli).

@@ -550,6 +550,13 @@ const BASE_STAGES: StageDefinition[] = [
       { x: 1960, y: 365, swoopDistance: 390, direction: -1, cycleOffset: 0.3 },
       { x: 2980, y: 300, swoopDistance: 410, direction: -1, cycleOffset: 1.0 },
       { x: 3890, y: 245, swoopDistance: 410, direction: -1, cycleOffset: 0.6 },
+      { x: 1290, y: 360, swoopDistance: 380, direction: -1, cycleOffset: 1.3 },
+      { x: 2590, y: 330, swoopDistance: 400, direction: -1, cycleOffset: 0.8 },
+    ],
+    hedgehogs: [{ x: 2150, y: 470, minX: 2110, maxX: 2240, speed: 85 }],
+    bats: [
+      { x: 1480, y: 300 },
+      { x: 3185, y: 230 },
     ],
     bananas: [
       { x: 240, y: 595 },
@@ -646,6 +653,12 @@ const BASE_STAGES: StageDefinition[] = [
       { x: 1540, y: 340, swoopDistance: 410, direction: -1, cycleOffset: 0.2 },
       { x: 2630, y: 330, swoopDistance: 420, direction: -1, cycleOffset: 1.1 },
       { x: 3540, y: 230, swoopDistance: 420, direction: -1, cycleOffset: 0.5 },
+      { x: 1080, y: 320, swoopDistance: 400, direction: -1, cycleOffset: 0.9 },
+    ],
+    bats: [
+      { x: 1700, y: 240 },
+      { x: 2420, y: 230 },
+      { x: 3700, y: 150 },
     ],
     coconuts: [
       { x: 2535, y: 450, minX: 2512, maxX: 2594, speed: 85 },

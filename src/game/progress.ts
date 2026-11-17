@@ -167,10 +167,6 @@ export function mergeProgress(a: Progress, b: Progress): Progress {
   return out;
 }
 
-export function progressEquals(a: Progress, b: Progress): boolean {
-  return JSON.stringify(sanitizeProgress(a)) === JSON.stringify(sanitizeProgress(b));
-}
-
 export function loadProgress(): Progress {
   try {
     const raw = window.localStorage.getItem(PROGRESS_KEY);

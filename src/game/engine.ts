@@ -129,27 +129,68 @@ function placeSpikeTraps(stage: StageDefinition): RuntimeSpikeTrap[] {
   return out;
 }
 
+/** How far below the ground the treasure ledge sits, per world: deeper = harder to get back out. */
+const TREASURE_DEPTH: Record<'easy' | 'medium' | 'hard' | 'expert', number> = {
+  easy: 95,
+  medium: 130,
+  hard: 160,
+  expert: 180,
+};
+
 /**
- * Hides the stage's golden idol: on the highest floating ledge away from the start
- * and the boss arena (a detour off the main path). Without one, high above the
- * highest stretch of ground, where only a double jump reaches.
+ * Hides the stage's golden idol on a tiny ledge down in a chasm between two
+ * stretches of ground: you have to drop onto it precisely and jump back out
+ * (a double jump reaches about 220 px, so the deepest ledges still allow it).
+ * Prefers a chasm about 220 px wide, away from the start, rafts and the boss.
+ * A stage without such a chasm keeps the idol high above its highest ground.
  */
-function placeTreasure(stage: StageDefinition): RuntimeTreasure {
-  const arenaStart = stage.boss ? stage.boss.arenaMinX - 120 : stage.width;
-  const usable = (p: { x: number; w: number }) => p.x > 400 && p.x + p.w < arenaStart;
-  const ledges = stage.platforms.filter((p) => p.y + p.h < stage.height - 2 && p.w >= 50 && usable(p));
-  const pick = (list: typeof stage.platforms) =>
-    list.reduce((best, p) => (p.y < best.y || (p.y === best.y && p.x > best.x) ? p : best), list[0]);
-  if (ledges.length > 0) {
-    const p = pick(ledges);
-    let x = p.x + p.w / 2;
-    // Not on top of a banana
-    if (stage.bananas.some((b) => Math.abs(b.x - x) < 26 && Math.abs(b.y - (p.y - 30)) < 40)) x = p.x + Math.min(22, p.w / 2);
-    return { x: Math.round(x), y: p.y - 30, collected: false };
+function placeTreasure(
+  stage: StageDefinition,
+  world: 'easy' | 'medium' | 'hard' | 'expert'
+): { treasure: RuntimeTreasure; ledge: StageDefinition['platforms'][number] | null } {
+  const arenaStart = stage.boss ? stage.boss.arenaMinX - 160 : stage.width;
+  const grounds = stage.platforms
+    .filter((p) => p.y + p.h >= stage.height - 2)
+    .sort((a, b) => a.x - b.x);
+  const others: Rect[] = [
+    ...stage.platforms.filter((p) => p.y + p.h < stage.height - 2),
+    ...stage.crumblePlatforms,
+    ...stage.movingPlatforms.map((m) => ({
+      x: Math.min(m.x, m.x + m.dx),
+      y: Math.min(m.y, m.y + m.dy),
+      w: m.w + Math.abs(m.dx),
+      h: m.h + Math.abs(m.dy),
+    })),
+  ];
+  const depth = TREASURE_DEPTH[world];
+  const LW = 64;
+  // Any two fixed surfaces with a chasm between them: ground blocks, or the wooden
+  // ledges that bridge the long gaps of the hand-made stages.
+  const surfaces = stage.platforms.filter((p) => p.w >= 80).sort((a, b) => a.x - b.x);
+  const solids: Rect[] = [...stage.platforms, ...others];
+  let best: { ledge: StageDefinition['platforms'][number]; gap: number } | null = null;
+  for (const a of surfaces) {
+    for (const b of surfaces) {
+      const gap = b.x - (a.x + a.w);
+      if (gap < 110 || gap > 300 || a.x + a.w < 450 || b.x > arenaStart) continue;
+      if (Math.abs(a.y - b.y) > 140) continue;
+      const y = Math.max(a.y, b.y) + depth;
+      if (y > stage.height - 110) continue;
+      const ledge = { x: Math.round(a.x + a.w + gap / 2 - LW / 2), y, w: LW, h: 20, kind: 'stone' as const };
+      // The chasm column must be empty from just above the rims down to below the ledge
+      const top = Math.min(a.y, b.y) - 60;
+      const zone = { x: ledge.x - 40, y: top, w: LW + 80, h: y + 40 - top };
+      if (solids.some((o) => o !== a && o !== b && rectsOverlap(zone, o))) continue;
+      // Prefer a chasm about 220 px wide: wide enough to need care, narrow enough to land in
+      if (!best || Math.abs(gap - 220) < Math.abs(best.gap - 220)) best = { ledge, gap };
+    }
   }
-  const grounds = stage.platforms.filter((p) => usable(p));
-  const g = grounds.length ? pick(grounds) : stage.platforms[0];
-  return { x: Math.round(g.x + g.w / 2), y: g.y - 150, collected: false };
+  if (best) {
+    return { treasure: { x: best.ledge.x + LW / 2, y: best.ledge.y - 30, collected: false }, ledge: best.ledge };
+  }
+  const usable = grounds.filter((p) => p.x > 400 && p.x + p.w < arenaStart);
+  const g = usable.length ? usable.reduce((m, p) => (p.y < m.y ? p : m), usable[0]) : stage.platforms[0];
+  return { treasure: { x: Math.round(g.x + g.w / 2), y: g.y - 165, collected: false }, ledge: null };
 }
 
 /** Extra arena width added at load time, so every boss fight has room to move. */
@@ -691,7 +732,14 @@ export class PlatformerEngine {
       collected: false,
       bobOffset: i * 0.45,
     }));
-    this.treasure = idx === DAILY_INDEX ? null : placeTreasure(this.stage);
+    if (idx === DAILY_INDEX) {
+      this.treasure = null;
+    } else {
+      const spot = placeTreasure(this.stage, categoryOf(idx).id);
+      this.treasure = spot.treasure;
+      // Its secret ledge (if any) joins this stage's copy, never the shared stage data
+      if (spot.ledge) this.stage = { ...this.stage, platforms: [...this.stage.platforms, spot.ledge] };
+    }
 
     this.vines = (this.stage.vines ?? []).map((v, i) => ({
       anchorX: v.x,
@@ -2995,8 +3043,6 @@ export class PlatformerEngine {
       checkpointReached: this.checkpointReached,
       elapsedSeconds: Math.floor(this.elapsedSeconds),
       bossName: bossActive && this.boss ? this.boss.name : null,
-      bossSpecies: this.boss ? this.boss.species : null,
-      bossMega: this.boss ? this.boss.mega : false,
       bossHp,
       bossMaxHp,
       magnetSeconds,

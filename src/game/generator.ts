@@ -237,7 +237,12 @@ interface TierParams {
 const TIER: Record<Tier, TierParams> = {
   easy: { gap: [90, 170], up: 70, down: 90, w: [300, 520], margin: 70, double: false, crumble: 0, mover: 0, beetle: 0.35, thorn: 0.1, coconut: 0.12, toucan: 0, mushroom: 0.35, ledge: 0.3 },
   medium: { gap: [130, 230], up: 105, down: 120, w: [240, 440], margin: 45, double: true, crumble: 0.18, mover: 0.2, beetle: 0.45, thorn: 0.25, coconut: 0.2, toucan: 0.25, mushroom: 0.25, ledge: 0.3 },
-  hard: { gap: [180, 300], up: 150, down: 140, w: [200, 380], margin: 20, double: true, crumble: 0.3, mover: 0.22, beetle: 0.5, thorn: 0.4, coconut: 0.25, toucan: 0.35, mushroom: 0.15, ledge: 0.25 },
+  // Hard: narrower blocks, more crumbles and rafts, and hedgehogs and bats on top of the usual hazards
+  hard: {
+    gap: [185, 305], up: 150, down: 140, w: [190, 340], margin: 18, double: true,
+    crumble: 0.36, mover: 0.28, beetle: 0.55, thorn: 0.45, coconut: 0.3, toucan: 0.5, mushroom: 0.15, ledge: 0.25,
+    hedgehog: 0.3, bat: 0.3,
+  },
   expert: {
     gap: [170, 280], up: 120, down: 200, w: [230, 380], margin: 22, double: true,
     crumble: 0.22, mover: 0.15, beetle: 0.2, thorn: 0.3, coconut: 0.15, toucan: 0.25, mushroom: 0.1, ledge: 0.2,

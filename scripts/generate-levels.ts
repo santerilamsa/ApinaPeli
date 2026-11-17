@@ -26,11 +26,11 @@ const EXTRA_SPECS: GenSpec[] = [
     boss: { name: 'Causeway Gator', variant: 'moss', speedScale: 1.05, hp: 4 } },
   { id: 12, seed: 12517, name: 'Toucan Mire', subtitle: 'Cross the misty mire while toucans dive from above', difficulty: 'Medium', theme: 'swampNight', kind: 'earth', tier: 'medium', blocks: 10,
     boss: { name: 'Mega Croc', variant: 'ember', speedScale: 1.1, hp: 4 } },
-  { id: 13, seed: 13619, name: 'Thorn Gorge', subtitle: 'Thread the thorny gorge with daring double jumps', difficulty: 'Hard', theme: 'mountainCliff', kind: 'stone', tier: 'hard', blocks: 10,
+  { id: 13, seed: 13619, name: 'Thorn Gorge', subtitle: 'Thread the thorny gorge with daring double jumps', difficulty: 'Hard', theme: 'mountainCliff', kind: 'stone', tier: 'hard', blocks: 13,
     boss: { name: 'Gorge Raptor', variant: 'ember', speedScale: 1.2, hp: 5 } },
-  { id: 14, seed: 14723, name: 'Storm Ridge', subtitle: 'Leap crumbling ledges along the storm-dark ridge', difficulty: 'Hard', theme: 'mountainStorm', kind: 'earth', tier: 'hard', blocks: 10,
+  { id: 14, seed: 14723, name: 'Storm Ridge', subtitle: 'Leap crumbling ledges along the storm-dark ridge', difficulty: 'Hard', theme: 'mountainStorm', kind: 'earth', tier: 'hard', blocks: 13,
     boss: { name: 'Storm Eagle', variant: 'jade', speedScale: 1.26, hp: 5 } },
-  { id: 15, seed: 15829, name: 'Eagle Peak', subtitle: 'The final climb: every trick you know, against the Peak Emperor', difficulty: 'Hard', theme: 'mountainPeak', kind: 'stone', tier: 'hard', blocks: 11,
+  { id: 15, seed: 15829, name: 'Eagle Peak', subtitle: 'The final climb: every trick you know, against the Peak Emperor', difficulty: 'Hard', theme: 'mountainPeak', kind: 'stone', tier: 'hard', blocks: 14,
     boss: { name: 'Peak Emperor', variant: 'silverback', speedScale: 1.32, hp: 6 } },
 ];
 

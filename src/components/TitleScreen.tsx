@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Award, CalendarDays, Lock, Settings, Star, Timer, Trophy, UserRound, Volume2, VolumeX } from 'lucide-react';
+import { Award, CalendarDays, Settings, Star, Timer, Trophy, UserRound, Volume2, VolumeX } from 'lucide-react';
 import { getDaily, msUntilNextDaily } from '../game/daily';
 import type { PlayMode } from '../App';
 import type { AccountState } from '../lib/account';
