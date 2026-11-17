@@ -11,6 +11,7 @@ import {
   RuntimeBanana,
   RuntimeBeetle,
   RuntimeSpikeTrap,
+  RuntimeTreasure,
   RuntimeBossBanana,
   RuntimeCheckpoint,
   RuntimeCoconut,
@@ -61,6 +62,9 @@ const WALL_JUMP_LOCK = 0.16;
 /** Only solids at least this tall count as walls (not thin floating ledges). */
 const MIN_WALL_HEIGHT = 60;
 const MAX_HEARTS = 3;
+/** Assist mode: more hearts and a slower game, for younger players. */
+const ASSIST_HEARTS = 5;
+const ASSIST_SPEED = 0.8;
 const PARTICLE_POOL_SIZE = 140;
 
 // Camera zoom: every screen sees at least this much of the world, so a phone
@@ -123,6 +127,29 @@ function placeSpikeTraps(stage: StageDefinition): RuntimeSpikeTrap[] {
     if (out.length >= 7) break;
   }
   return out;
+}
+
+/**
+ * Hides the stage's golden idol: on the highest floating ledge away from the start
+ * and the boss arena (a detour off the main path). Without one, high above the
+ * highest stretch of ground, where only a double jump reaches.
+ */
+function placeTreasure(stage: StageDefinition): RuntimeTreasure {
+  const arenaStart = stage.boss ? stage.boss.arenaMinX - 120 : stage.width;
+  const usable = (p: { x: number; w: number }) => p.x > 400 && p.x + p.w < arenaStart;
+  const ledges = stage.platforms.filter((p) => p.y + p.h < stage.height - 2 && p.w >= 50 && usable(p));
+  const pick = (list: typeof stage.platforms) =>
+    list.reduce((best, p) => (p.y < best.y || (p.y === best.y && p.x > best.x) ? p : best), list[0]);
+  if (ledges.length > 0) {
+    const p = pick(ledges);
+    let x = p.x + p.w / 2;
+    // Not on top of a banana
+    if (stage.bananas.some((b) => Math.abs(b.x - x) < 26 && Math.abs(b.y - (p.y - 30)) < 40)) x = p.x + Math.min(22, p.w / 2);
+    return { x: Math.round(x), y: p.y - 30, collected: false };
+  }
+  const grounds = stage.platforms.filter((p) => usable(p));
+  const g = grounds.length ? pick(grounds) : stage.platforms[0];
+  return { x: Math.round(g.x + g.w / 2), y: g.y - 150, collected: false };
 }
 
 /** Extra arena width added at load time, so every boss fight has room to move. */
@@ -225,6 +252,7 @@ export class PlatformerEngine {
   private score = 0;
   private bestScore = 0;
   private hearts = MAX_HEARTS;
+  private assist = false;
   private stageStartScore = 0;
   private hitsThisStage = 0;
   private bananasCollected = 0;
@@ -249,6 +277,7 @@ export class PlatformerEngine {
   private mushrooms: RuntimeMushroom[] = [];
   private beetles: RuntimeBeetle[] = [];
   private spikes: RuntimeSpikeTrap[] = [];
+  private treasure: RuntimeTreasure | null = null;
   private toucans: RuntimeToucan[] = [];
   private bananas: RuntimeBanana[] = [];
   private vines: RuntimeVine[] = [];
@@ -319,6 +348,7 @@ export class PlatformerEngine {
   }
 
   public destroy(): void {
+    soundFX.setMusic(null);
     this.stopLoop();
     window.removeEventListener('blur', this.handleWindowBlur);
     window.removeEventListener('resize', this.handleResize);
@@ -330,6 +360,19 @@ export class PlatformerEngine {
   private depth = false;
 
   /** Experimental 2.5D look on/off. */
+  /** Assist mode: 5 hearts and the game runs at 80 % speed. Results are not sent to leaderboards. */
+  public setAssist(on: boolean): void {
+    if (this.assist === on) return;
+    this.assist = on;
+    this.hearts = Math.min(this.hearts, this.maxHearts());
+    if (on) this.hearts = Math.max(this.hearts, Math.min(this.maxHearts(), this.hearts + 2));
+    this.emitHud(true);
+  }
+
+  private maxHearts(): number {
+    return this.assist ? ASSIST_HEARTS : MAX_HEARTS;
+  }
+
   public setDepth(on: boolean): void {
     this.depth = on;
   }
@@ -443,7 +486,7 @@ export class PlatformerEngine {
     this.timeTrial = false;
     this.ghostToBeat = null;
     this.score = 0;
-    this.hearts = MAX_HEARTS;
+    this.hearts = this.maxHearts();
     this.loadStage(startStageIndex, true);
     this.setGameState('PLAYING');
     this.startLoop();
@@ -455,7 +498,7 @@ export class PlatformerEngine {
     this.timeTrial = true;
     this.ghostToBeat = ghost && ghost.stageIndex === stageIndex && ghost.frames.length >= 3 ? ghost : null;
     this.score = 0;
-    this.hearts = MAX_HEARTS;
+    this.hearts = this.maxHearts();
     this.loadStage(stageIndex, true);
     this.setGameState('PLAYING');
     this.startLoop();
@@ -468,7 +511,7 @@ export class PlatformerEngine {
 
   public restartCurrentStage(): void {
     soundFX.unlock();
-    this.hearts = MAX_HEARTS;
+    this.hearts = this.maxHearts();
     this.loadStage(this.stageIndex, true);
     this.setGameState('PLAYING');
     this.startLoop();
@@ -479,7 +522,7 @@ export class PlatformerEngine {
     // Stages run in order within their category (Easy / Medium / Hard).
     const next = nextInCategory(this.stageIndex);
     if (next !== null) {
-      this.hearts = Math.min(MAX_HEARTS, this.hearts + 1);
+      this.hearts = Math.min(this.maxHearts(), this.hearts + 1);
       this.loadStage(next, true);
       this.setGameState('PLAYING');
       this.startLoop();
@@ -556,7 +599,7 @@ export class PlatformerEngine {
 
     if (!resetScoreOnFreshRun) {
       this.score = 0;
-      this.hearts = MAX_HEARTS;
+      this.hearts = this.maxHearts();
     }
     this.stageStartScore = this.score;
     this.hitsThisStage = 0;
@@ -646,6 +689,7 @@ export class PlatformerEngine {
       collected: false,
       bobOffset: i * 0.45,
     }));
+    this.treasure = idx === DAILY_INDEX ? null : placeTreasure(this.stage);
 
     this.vines = (this.stage.vines ?? []).map((v, i) => ({
       anchorX: v.x,
@@ -841,8 +885,19 @@ export class PlatformerEngine {
     }
   }
 
+  /** Music for the moment: the stage's world, and its boss version during a boss fight. */
+  private musicKey(): string | null {
+    if (this.gameState !== 'PLAYING') return null;
+    const scenery = this.stage.theme.scenery;
+    const world = scenery === 'swamp' || scenery === 'mountains' || scenery === 'temple' ? scenery : 'jungle';
+    const boss = this.boss && this.boss.engaged && this.boss.alive;
+    return boss ? `${world}-boss` : world;
+  }
+
   private update(dt: number): void {
+    if (this.assist) dt *= ASSIST_SPEED;
     this.worldTime += dt;
+    soundFX.setMusic(this.musicKey());
 
     // Decay screen shake even during brief hitstop
     if (this.shakeIntensity > 0) {
@@ -905,6 +960,7 @@ export class PlatformerEngine {
     // 5. Update Enemies, Coconuts & Boss
     this.updateBeetles(dt);
     this.updateSpikes(dt);
+    this.updateTreasure();
     this.updateCritters(dt);
     this.updateToucans(dt);
     this.updateCoconuts(dt);
@@ -1331,6 +1387,19 @@ export class PlatformerEngine {
 
     b.x += b.dir * b.speed * dt;
     turnAtEnds();
+  }
+
+  private updateTreasure(): void {
+    const tr = this.treasure;
+    if (!tr || tr.collected) return;
+    if (rectsOverlap(this.monkey, { x: tr.x - 14, y: tr.y - 20, w: 28, h: 36 })) {
+      tr.collected = true;
+      this.addScore(500, tr.x, tr.y - 30, '#FDE047');
+      this.floatingTexts.push({ x: tr.x, y: tr.y - 50, vy: -40, text: t('popTreasure'), color: '#FACC15', life: 1.6, maxLife: 1.6 });
+      this.spawnBurst(tr.x, tr.y - 4, 26, '#FACC15', 'star', 300);
+      this.shakeIntensity = Math.max(this.shakeIntensity, 4);
+      soundFX.playTreasure();
+    }
   }
 
   /** Temple spikes: damage only while they are up. */
@@ -2607,6 +2676,8 @@ export class PlatformerEngine {
           elapsedSeconds: Math.floor(this.elapsedSeconds),
           timeMs: Math.round(this.elapsedSeconds * 1000),
           timeTrial: false,
+          treasureFound: Boolean(this.treasure?.collected),
+          assist: this.assist,
         };
 
         if (this.stageIndex === DAILY_INDEX) {
@@ -2685,6 +2756,7 @@ export class PlatformerEngine {
       timeMs,
       timeTrial: true,
       ghost: { stageIndex: this.stageIndex, timeMs, frames: this.recordedFrames },
+      assist: this.assist,
     });
   }
 
@@ -2794,6 +2866,7 @@ export class PlatformerEngine {
         elapsedSeconds: Math.floor(this.elapsedSeconds),
         timeMs: Math.round(this.elapsedSeconds * 1000),
         timeTrial: this.timeTrial,
+        assist: this.assist,
       });
       return;
     }
@@ -2911,7 +2984,7 @@ export class PlatformerEngine {
       score: this.score,
       bestScore: this.bestScore,
       hearts: this.hearts,
-      maxHearts: MAX_HEARTS,
+      maxHearts: this.maxHearts(),
       bananasCollected: this.bananasCollected,
       bananasTotal: this.bananas.length,
       stageIndex: this.stageIndex,
@@ -2949,6 +3022,7 @@ export class PlatformerEngine {
       mushrooms: this.mushrooms,
       beetles: this.beetles,
       spikes: this.spikes,
+      treasure: this.treasure,
       toucans: this.toucans,
       bananas: this.bananas,
       vines: this.vines,

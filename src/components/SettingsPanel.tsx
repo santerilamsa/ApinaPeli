@@ -6,6 +6,8 @@ interface SettingsPanelProps {
   onToggleMute: () => void;
   depth: boolean;
   onDepthChange: (on: boolean) => void;
+  assist: boolean;
+  onAssistChange: (on: boolean) => void;
   onClose: () => void;
 }
 
@@ -15,7 +17,7 @@ const LANGS: { id: Lang; label: string }[] = [
 ];
 
 /** Settings: language (Finnish / English) and sound on/off. */
-export function SettingsPanel({ muted, onToggleMute, depth, onDepthChange, onClose }: SettingsPanelProps) {
+export function SettingsPanel({ muted, onToggleMute, depth, onDepthChange, assist, onAssistChange, onClose }: SettingsPanelProps) {
   const lang = useLang();
 
   const segment = (active: boolean) =>
@@ -97,6 +99,23 @@ export function SettingsPanel({ muted, onToggleMute, depth, onDepthChange, onClo
             </div>
             <p className="text-xs text-[#9CB8A3]">{t('graphicsHint')}</p>
           </div>
+
+          <div className="flex flex-col gap-2">
+            <span id="assist-label" className="text-xs font-medium text-[#9CB8A3]">
+              {t('assist')}
+            </span>
+            <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#0B1D13]/70 p-1" role="radiogroup" aria-labelledby="assist-label">
+              <button type="button" role="radio" aria-checked={!assist} onClick={() => onAssistChange(false)} className={segment(!assist)}>
+                {t('assistOff')}
+              </button>
+              <button type="button" role="radio" aria-checked={assist} onClick={() => onAssistChange(true)} className={segment(assist)}>
+                {t('assistOn')}
+              </button>
+            </div>
+            <p className="text-xs text-[#9CB8A3]">{t('assistHint')}</p>
+          </div>
+
+          <p className="border-t border-[#F7F9F2]/10 pt-3 text-xs text-[#9CB8A3]">{t('gamepadHint')}</p>
         </div>
       </div>
     </div>

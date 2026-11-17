@@ -14,6 +14,8 @@ export interface StageRecord {
   noHit: boolean;
   bestScore: number;
   bestTime: number | null;
+  /** The stage's hidden treasure has been found (on a cleared run). */
+  treasure: boolean;
 }
 
 export type Progress = Record<number, StageRecord>;
@@ -32,6 +34,7 @@ const EMPTY_RECORD: StageRecord = {
   noHit: false,
   bestScore: 0,
   bestTime: null,
+  treasure: false,
 };
 
 export function getStageRecord(progress: Progress, stageIndex: number): StageRecord {
@@ -74,6 +77,17 @@ export function nextStageToPlay(progress: Progress): number {
   return last[last.length - 1];
 }
 
+/** Treasures found in a world (category), out of its 5 stages. */
+export function categoryTreasures(progress: Progress, category: CategoryId): number {
+  const order = CATEGORIES.find((c) => c.id === category)!.stages;
+  return order.filter((i) => getStageRecord(progress, i).treasure).length;
+}
+
+/** Worlds whose every treasure has been found (they unlock an outfit each). */
+export function treasureWorlds(progress: Progress): CategoryId[] {
+  return CATEGORIES.filter((c) => c.stages.every((i) => getStageRecord(progress, i).treasure)).map((c) => c.id);
+}
+
 export function categoryStars(progress: Progress, category: CategoryId): number {
   const order = CATEGORIES.find((c) => c.id === category)!.stages;
   return order.reduce((sum, i) => sum + countStars(getStageRecord(progress, i)), 0);
@@ -100,6 +114,7 @@ export function recordStageClear(progress: Progress, summary: StageSummary): Pro
       bestScore: Math.max(prev.bestScore, summary.stageScore),
       bestTime:
         prev.bestTime === null ? summary.elapsedSeconds : Math.min(prev.bestTime, summary.elapsedSeconds),
+      treasure: prev.treasure || Boolean(summary.treasureFound),
     },
   };
 }
@@ -114,6 +129,7 @@ function sanitizeRecord(raw: unknown): StageRecord | null {
     noHit: r.noHit === true,
     bestScore: num(r.bestScore) ?? 0,
     bestTime: num(r.bestTime),
+    treasure: r.treasure === true,
   };
 }
 
@@ -145,6 +161,7 @@ export function mergeProgress(a: Progress, b: Progress): Progress {
       noHit: x.noHit || y.noHit,
       bestScore: Math.max(x.bestScore, y.bestScore),
       bestTime: times.length ? Math.min(...times) : null,
+      treasure: x.treasure || y.treasure,
     };
   }
   return out;

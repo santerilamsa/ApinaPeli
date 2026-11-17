@@ -1,16 +1,33 @@
 /**
- * Monkey outfits, unlocked by total stars. The choice is saved on the device
+ * Monkey outfits, unlocked by total stars or by finding every hidden treasure of a world. The choice is saved on the device
  * (and in the cloud save when signed in) and sent along with leaderboard
  * results so others can see it.
  */
-export type OutfitId = 'classic' | 'ocean' | 'leaf' | 'shades' | 'pirate' | 'crown' | 'golden' | 'cosmic';
+export type OutfitId =
+  | 'classic'
+  | 'ocean'
+  | 'leaf'
+  | 'shades'
+  | 'pirate'
+  | 'crown'
+  | 'golden'
+  | 'cosmic'
+  | 'explorer'
+  | 'frog'
+  | 'climber'
+  | 'pharaoh';
 
-export type Accessory = 'leaf' | 'shades' | 'pirate' | 'crown' | 'sparkle';
+export type Accessory = 'leaf' | 'shades' | 'pirate' | 'crown' | 'sparkle' | 'safari' | 'frog' | 'beanie' | 'pharaoh';
+
+/** World (category) whose five treasures unlock an outfit. */
+export type TreasureWorld = 'easy' | 'medium' | 'hard' | 'expert';
 
 export interface Outfit {
   id: OutfitId;
   /** Stars needed to unlock. */
   stars: number;
+  /** If set, unlocked by finding all treasures of this world instead of by stars. */
+  world?: TreasureWorld;
   fur: string;
   furLight: string;
   band: string;
@@ -27,14 +44,21 @@ export const OUTFITS: Outfit[] = [
   { id: 'crown', stars: 35, fur: '#7C4425', furLight: '#F3C99F', band: '#7C3AED', bandShade: '#4C1D95', accessory: 'crown' },
   { id: 'golden', stars: 45, fur: '#B7791F', furLight: '#FDE68A', band: '#F8FAFC', bandShade: '#CBD5E1', accessory: 'crown' },
   { id: 'cosmic', stars: 60, fur: '#5B21B6', furLight: '#DDD6FE', band: '#22D3EE', bandShade: '#0E7490', accessory: 'sparkle' },
+  // Treasure outfits: every hidden idol of a world
+  { id: 'explorer', stars: 0, world: 'easy', fur: '#7C4425', furLight: '#F3C99F', band: '#A16207', bandShade: '#713F12', accessory: 'safari' },
+  { id: 'frog', stars: 0, world: 'medium', fur: '#6B4423', furLight: '#E9C79C', band: '#15803D', bandShade: '#14532D', accessory: 'frog' },
+  { id: 'climber', stars: 0, world: 'hard', fur: '#7C4425', furLight: '#F3C99F', band: '#F8FAFC', bandShade: '#CBD5E1', accessory: 'beanie' },
+  { id: 'pharaoh', stars: 0, world: 'expert', fur: '#8A5A2B', furLight: '#F6D7A7', band: '#1D4ED8', bandShade: '#1E3A8A', accessory: 'pharaoh' },
 ];
 
 export function getOutfit(id: string | null | undefined): Outfit {
   return OUTFITS.find((o) => o.id === id) ?? OUTFITS[0];
 }
 
-export function isOutfitUnlocked(id: OutfitId, stars: number): boolean {
-  return getOutfit(id).stars <= stars;
+/** Unlocked by stars, or for treasure outfits by a finished world in `worlds`. */
+export function isOutfitUnlocked(id: OutfitId, stars: number, worlds: readonly TreasureWorld[] = []): boolean {
+  const o = getOutfit(id);
+  return o.world ? worlds.includes(o.world) : o.stars <= stars;
 }
 
 const OUTFIT_KEY = 'canopy_dash_outfit_v1';

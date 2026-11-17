@@ -1,6 +1,6 @@
-import { Lock, Skull, Star } from 'lucide-react';
+import { Gem, Lock, Skull, Star } from 'lucide-react';
 import { StageCategory, STAGES } from '../game/levels';
-import { getStageRecord, Progress } from '../game/progress';
+import { categoryTreasures, getStageRecord, Progress } from '../game/progress';
 import { formatTrialTime, TrialBests } from '../game/timeTrials';
 import { categoryName, t, TKey } from '../i18n';
 
@@ -121,6 +121,10 @@ export function WorldMap({ category, progress, selectedStage, trial, trialBests,
       <div className="absolute left-2 top-1.5 rounded-md bg-[#0B1D13]/75 px-2 py-0.5 text-xs font-bold text-[#F7F9F2]">
         {t(`world_${category.id}` as TKey)}
       </div>
+      <div className="absolute right-2 top-1.5 flex items-center gap-1 rounded-md bg-[#0B1D13]/75 px-2 py-0.5 text-xs font-bold text-[#FACC15]">
+        <Gem className="h-3 w-3" aria-hidden="true" />
+        {t('treasureCount', { n: categoryTreasures(progress, category.id), max: category.stages.length })}
+      </div>
 
       {category.stages.map((idx, pos) => {
         const st = STAGES[idx];
@@ -177,13 +181,14 @@ export function WorldMap({ category, progress, selectedStage, trial, trialBests,
                     {best ? formatTrialTime(best.timeMs) : '–:––'}
                   </span>
                 ) : (
-                  <span className="flex gap-px" aria-hidden="true">
+                  <span className="flex items-center gap-px" aria-hidden="true">
                     {[rec.cleared, rec.allBananas, rec.noHit].map((on, i) => (
                       <Star
                         key={i}
                         className={`h-2.5 w-2.5 ${on ? 'fill-[#FACC15] text-[#FACC15]' : 'text-[#F7F9F2]/40'}`}
                       />
                     ))}
+                    {rec.treasure && <Gem className="ml-0.5 h-2.5 w-2.5 text-[#FDE047]" />}
                   </span>
                 )}
               </div>

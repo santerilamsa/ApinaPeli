@@ -297,4 +297,8 @@ export interface StageSummary {
   ghost?: GhostRun;
   /** True for the daily challenge (no stars or unlocks). */
   daily?: boolean;
+  /** The stage's hidden treasure was picked up on this run. */
+  treasureFound?: boolean;
+  /** Played in assist mode (not sent to leaderboards). */
+  assist?: boolean;
 }

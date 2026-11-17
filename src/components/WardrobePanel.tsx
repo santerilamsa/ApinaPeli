@@ -1,17 +1,19 @@
 import { Check, Lock, Shirt, Star, X } from 'lucide-react';
-import { OUTFITS, OutfitId } from '../game/outfits';
+import { isOutfitUnlocked, OUTFITS, OutfitId, TreasureWorld } from '../game/outfits';
 import { t, TKey, useLang } from '../i18n';
 import { MonkeyPreview } from './MonkeyPreview';
 
 interface WardrobePanelProps {
   stars: number;
+  /** Worlds whose treasures are all found. */
+  worlds: TreasureWorld[];
   current: OutfitId;
   onWear: (id: OutfitId) => void;
   onClose: () => void;
 }
 
 /** Outfits unlocked by stars; pick one to wear. */
-export function WardrobePanel({ stars, current, onWear, onClose }: WardrobePanelProps) {
+export function WardrobePanel({ stars, worlds, current, onWear, onClose }: WardrobePanelProps) {
   useLang();
   return (
     <div
@@ -44,7 +46,7 @@ export function WardrobePanel({ stars, current, onWear, onClose }: WardrobePanel
 
         <ul className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {OUTFITS.map((o) => {
-            const unlocked = stars >= o.stars;
+            const unlocked = isOutfitUnlocked(o.id, stars, worlds);
             const wearing = o.id === current;
             return (
               <li key={o.id}>
@@ -72,7 +74,9 @@ export function WardrobePanel({ stars, current, onWear, onClose }: WardrobePanel
                     ) : (
                       <>
                         <Lock className="h-3 w-3" aria-hidden="true" />
-                        {t('outfitLocked', { n: o.stars })}
+                        {o.world
+                          ? t('outfitLockedWorld', { world: t(`world_${o.world}` as TKey) })
+                          : t('outfitLocked', { n: o.stars })}
                       </>
                     )}
                   </span>

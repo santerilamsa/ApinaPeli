@@ -27,6 +27,7 @@ import {
 import type { GameEvent } from './game/engine';
 import { TitleScreen } from './components/TitleScreen';
 import { soundFX } from './game/audio';
+import { startGamepadSupport } from './game/gamepad';
 import { PlatformerEngine } from './game/engine';
 import { categoryOf, DAILY_INDEX, setDailyStage, STAGES } from './game/levels';
 import { getDaily, loadDailyBest, saveDailyBest } from './game/daily';
@@ -42,6 +43,7 @@ import {
   recordStageClear,
   saveProgress,
   totalStars,
+  treasureWorlds,
   StageRecord,
 } from './game/progress';
 import { loadTrialBests, recordTrialRun, TrialBests } from './game/timeTrials';
@@ -117,7 +119,7 @@ export default function App() {
   const [recordBeforeClear, setRecordBeforeClear] = useState<StageRecord | null>(null);
   const [selectedStage, setSelectedStage] = useState<number>(() => nextStageToPlay(loadProgress()));
   const [bestScore, setBestScore] = useState<number>(() => readStoredBestScore());
-  const [muted, setMuted] = useState<boolean>(false);
+  const [muted, setMuted] = useState<boolean>(() => soundFX.isMuted());
   const [summary, setSummary] = useState<StageSummary | null>(null);
 
   const [hud, setHud] = useState<HudSnapshot>({
@@ -207,6 +209,27 @@ export default function App() {
       // ignore
     }
   }, [depth]);
+  // PS5 / Xbox controllers: buttons arrive as keyboard events
+  useEffect(() => startGamepadSupport(), []);
+
+  // Assist mode (saved on this device)
+  const [assist, setAssist] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('canopy_dash_assist_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const assistRef = useRef(assist);
+  assistRef.current = assist;
+  useEffect(() => {
+    engineRef.current?.setAssist(assist);
+    try {
+      window.localStorage.setItem('canopy_dash_assist_v1', assist ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }, [assist]);
   const outfitRef = useRef<OutfitId>(outfit);
   outfitRef.current = outfit;
   const statsSavedAt = useRef(0);
@@ -253,7 +276,7 @@ export default function App() {
   onGameEventRef.current = onGameEvent;
 
   useEffect(() => {
-    const wearable = isOutfitUnlocked(outfit, totalStars(progress)) ? outfit : 'classic';
+    const wearable = isOutfitUnlocked(outfit, totalStars(progress), treasureWorlds(progress)) ? outfit : 'classic';
     engineRef.current?.setOutfit(wearable);
   }, [outfit, progress]);
 
@@ -341,8 +364,11 @@ export default function App() {
     engineRef.current = engine;
     // Settings chosen earlier: the effects that sync them ran before the engine existed.
     engine.setDepth(depthRef.current);
+    engine.setAssist(assistRef.current);
     engine.setOutfit(
-      isOutfitUnlocked(outfitRef.current, totalStars(progressRef.current)) ? outfitRef.current : 'classic'
+      isOutfitUnlocked(outfitRef.current, totalStars(progressRef.current), treasureWorlds(progressRef.current))
+        ? outfitRef.current
+        : 'classic'
     );
 
     return () => {
@@ -714,6 +740,7 @@ export default function App() {
       {panel?.kind === 'wardrobe' && (
         <WardrobePanel
           stars={totalStars(progress)}
+          worlds={treasureWorlds(progress)}
           current={outfit}
           onWear={(id) => {
             setOutfit(id);
@@ -736,6 +763,8 @@ export default function App() {
           onToggleMute={handleToggleMute}
           depth={depth}
           onDepthChange={setDepth}
+          assist={assist}
+          onAssistChange={setAssist}
           onClose={() => setPanel(null)}
         />
       )}

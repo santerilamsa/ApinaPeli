@@ -139,8 +139,11 @@ export function GameModal({
           </div>
         )}
 
-        {leaderboardEnabled && summary && isTrialClear && <TrialSubmit summary={summary} />}
-        {leaderboardEnabled && summary && isDailyClear && (
+        {summary?.assist && (isTrialClear || isDailyClear || isStageClear || isVictory) && (
+          <p className="mt-3 text-center text-xs text-[#9CB8A3]">{t('assistNoBoard')}</p>
+        )}
+        {leaderboardEnabled && summary && !summary.assist && isTrialClear && <TrialSubmit summary={summary} />}
+        {leaderboardEnabled && summary && !summary.assist && isDailyClear && (
           <LeaderboardSubmit summary={summary} dailyKey={getDaily().key} />
         )}
 
@@ -171,6 +174,9 @@ export function GameModal({
                   </span>
                 ))}
               </div>
+              {summary.treasureFound && (
+                <div className="text-xs font-semibold text-[#FDE047]">{t('treasureFound')}</div>
+              )}
               {(newCount > 0 || newBest) && (
                 <div className="text-xs font-semibold text-[#6EE7B7]">
                   {[newCount > 0 && (newCount > 1 ? t('newStars', { n: newCount }) : t('newStar')), newBest && t('newStageBest')]
@@ -182,7 +188,7 @@ export function GameModal({
           );
         })()}
 
-        {leaderboardEnabled && summary && (isStageClear || isVictory) && (
+        {leaderboardEnabled && summary && !summary.assist && (isStageClear || isVictory) && (
           <LeaderboardSubmit summary={summary} />
         )}
 

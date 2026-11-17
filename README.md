@@ -109,10 +109,23 @@ Se ei vaikuta tähtiin eikä kenttien avautumiseen.
 - **Asut** aukeavat tähdillä (5, 10, 15, 25, 35, 45 ja 60 tähteä): otsanauhan ja
   turkin värejä, lehväkruunu, aurinkolasit, merirosvohattu, kruunu ja kosminen
   turkki. Valittu asu näkyy pelissä ja tulostauluissa.
+- **Piilotetut aarteet:** jokaisessa kentässä on kultainen apinapatsas vaikeasti
+  löydettävässä paikassa (yleensä korkeimmalla sivutasanteella). Aarre tallentuu,
+  kun kenttä läpäistään. Kun maailman kaikki 5 aarretta on löydetty, aukeaa
+  maailman oma asu: tutkimusmatkailija (viidakko), sammakkohattu (suo),
+  vuorikiipeilijä (vuoret) ja faarao (temppeli).
 
 ### Kieli ja asetukset
 Asetuksista (ratas-ikoni) vaihdetaan kieli **suomi / englanti** ja äänet päälle
 tai pois. Kieli valitaan ensimmäisellä kerralla laitteen kielen mukaan.
+Ääninappi (tai M-näppäin) mykistää efektit ja musiikin, ja valinta muistetaan.
+
+- **Musiikki:** jokaisella maailmalla on oma silmukkakappale, ja pomotaistelussa
+  soi nopeampi versio. Musiikki tehdään Web Audiolla, joten äänitiedostoja ei ole.
+- **Helpotustila:** 5 sydäntä ja peli 80 % nopeudella. Tuloksia ei lähetetä
+  tulostauluille.
+- **Peliohjain (PS5 / Xbox):** tikku tai ristiohjain liikuttaa, ✕ / A hyppää ja
+  aloittaa, Options pysäyttää.
 
 ### Aika-ajo
 Läpäistyn kentän voi ajaa kelloa vastaan. Paras ajo tallentuu ja toistuu

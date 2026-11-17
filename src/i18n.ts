@@ -192,6 +192,12 @@ const en = {
   graphicsClassic: 'Classic',
   graphicsDepth: '2.5D (beta)',
   graphicsHint: 'Experimental: platforms with depth and shadows under characters.',
+  assist: 'Assist mode',
+  assistOff: 'Off',
+  assistOn: 'On',
+  assistHint: '5 hearts and a slower game. Results are not sent to leaderboards.',
+  assistNoBoard: 'Assist mode: this result is not sent to the leaderboard.',
+  gamepadHint: 'Controller (PS5 / Xbox): stick or D-pad to move, ✕ / A to jump and start, Options to pause.',
 
   // Install / offline
   installApp: 'Install App',
@@ -209,6 +215,14 @@ const en = {
   popBlocked: 'BLOCKED!',
   popStorm: 'STORM PHASE!',
   popEnraged: 'ENRAGED!',
+  popTreasure: 'TREASURE!',
+  treasureFound: 'Hidden treasure found!',
+  treasureCount: 'Treasures {n}/{max}',
+  outfitLockedWorld: 'All treasures: {world}',
+  outfit_explorer: 'Explorer',
+  outfit_frog: 'Frog Hat',
+  outfit_climber: 'Climber',
+  outfit_pharaoh: 'Pharaoh',
   popAchievement: 'Achievement!',
 
   // Daily
@@ -226,7 +240,7 @@ const en = {
 
   // Wardrobe
   wardrobeTitle: 'Wardrobe',
-  wardrobePitch: 'Earn stars to unlock new looks. Your outfit shows on the leaderboard too.',
+  wardrobePitch: 'Earn stars, or find every hidden treasure of a world, to unlock new looks. Your outfit shows on the leaderboard too.',
   outfitLocked: 'Unlocks at {n} ★',
   outfitWearing: 'Wearing',
   outfitWear: 'Wear',
@@ -451,6 +465,12 @@ const fi: Record<TKey, string> = {
   graphicsClassic: 'Klassinen',
   graphicsDepth: '2.5D (kokeilu)',
   graphicsHint: 'Kokeellinen: tasoilla syvyyttä ja hahmoilla varjot maassa.',
+  assist: 'Helpotustila',
+  assistOff: 'Pois',
+  assistOn: 'Päällä',
+  assistHint: '5 sydäntä ja hitaampi peli. Tuloksia ei lähetetä tulostauluille.',
+  assistNoBoard: 'Helpotustila: tätä tulosta ei lähetetä tulostaululle.',
+  gamepadHint: 'Peliohjain (PS5 / Xbox): tikku tai ristiohjain liikkuu, ✕ / A hyppää ja aloittaa, Options pysäyttää.',
 
   installApp: 'Asenna sovellus',
   installIOS: 'Asenna iPhoneen',
@@ -466,6 +486,14 @@ const fi: Record<TKey, string> = {
   popBlocked: 'TORJUTTU!',
   popStorm: 'MYRSKYVAIHE!',
   popEnraged: 'RAIVOISSAAN!',
+  popTreasure: 'AARRE!',
+  treasureFound: 'Löysit piilotetun aarteen!',
+  treasureCount: 'Aarteet {n}/{max}',
+  outfitLockedWorld: 'Kaikki aarteet: {world}',
+  outfit_explorer: 'Tutkimusmatkailija',
+  outfit_frog: 'Sammakkohattu',
+  outfit_climber: 'Vuorikiipeilijä',
+  outfit_pharaoh: 'Faarao',
   popAchievement: 'Saavutus!',
 
   dailyTitle: 'Päivän haaste',
@@ -480,7 +508,7 @@ const fi: Record<TKey, string> = {
   achCount: '{n}/{max} avattu',
 
   wardrobeTitle: 'Vaatekaappi',
-  wardrobePitch: 'Kerää tähtiä avataksesi uusia asuja. Asu näkyy myös tulostaulussa.',
+  wardrobePitch: 'Kerää tähtiä tai löydä maailman kaikki piilotetut aarteet avataksesi uusia asuja. Asu näkyy myös tulostaulussa.',
   outfitLocked: 'Aukeaa {n} ★',
   outfitWearing: 'Päällä',
   outfitWear: 'Pue',

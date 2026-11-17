@@ -1,8 +1,80 @@
+/**
+ * Background music, made on the fly with Web Audio (no sound files):
+ * a short loop per world, and a faster, harder version for boss fights.
+ * Melodies are scale steps (null = rest), 32 sixteenth-notes = 2 bars.
+ */
+export type MusicWorld = 'jungle' | 'swamp' | 'mountains' | 'temple';
+
+interface Song {
+  bpm: number;
+  /** MIDI note of the key's root (lead plays here, bass two octaves down). */
+  root: number;
+  scale: number[];
+  /** Bass root per bar, in semitones from the key root (4 bars loop). */
+  bass: number[];
+  melody: (number | null)[];
+  lead: OscillatorType;
+  leadLen: number;
+  perc: 'bongo' | 'wood' | 'soft' | 'tom';
+}
+
+const SONGS: Record<MusicWorld, Song> = {
+  jungle: {
+    bpm: 116,
+    root: 60,
+    scale: [0, 2, 4, 7, 9],
+    bass: [0, -3, -7, -5],
+    melody: [4, null, 2, null, 3, 4, null, 2, 0, null, 1, null, 2, null, null, null, 4, null, 5, null, 4, 2, null, 0, 1, null, 2, null, 0, null, null, null],
+    lead: 'triangle',
+    leadLen: 0.16,
+    perc: 'bongo',
+  },
+  swamp: {
+    bpm: 90,
+    root: 62,
+    scale: [0, 2, 3, 5, 7, 9, 10],
+    bass: [0, -5, -2, -7],
+    melody: [0, null, null, 2, null, null, 4, null, 3, null, 2, null, null, null, null, null, 0, null, null, 2, null, 4, null, 5, 4, null, null, 2, null, null, null, null],
+    lead: 'sine',
+    leadLen: 0.32,
+    perc: 'wood',
+  },
+  mountains: {
+    bpm: 104,
+    root: 69,
+    scale: [0, 2, 3, 5, 7, 8, 10],
+    bass: [0, -4, -2, -5],
+    melody: [0, null, 2, 4, null, 7, null, 4, 5, null, 4, 2, null, null, null, null, 0, null, 2, 4, null, 7, null, 9, 8, null, 7, null, null, null, null, null],
+    lead: 'triangle',
+    leadLen: 0.3,
+    perc: 'soft',
+  },
+  temple: {
+    bpm: 96,
+    root: 64,
+    scale: [0, 1, 4, 5, 7, 8, 10],
+    bass: [0, 1, 0, -2],
+    melody: [0, 1, null, 2, null, 1, 0, null, 4, null, 3, null, 2, 1, null, null, 0, 1, null, 2, null, 4, 5, null, 4, null, 2, null, 1, null, 0, null],
+    lead: 'triangle',
+    leadLen: 0.15,
+    perc: 'tom',
+  },
+};
+
+const midiHz = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
+const MUTE_KEY = 'canopy_dash_muted_v1';
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
-  private muted = false;
+  private muted = readMuted();
   private bananaCombo = 0;
   private lastBananaTime = 0;
+  // Music state
+  private musicKey: string | null = null;
+  private musicGain: GainNode | null = null;
+  private musicTimer: number | null = null;
+  private musicStep = 0;
+  private nextNoteTime = 0;
 
   private ensureContext(): AudioContext | null {
     if (this.muted) return null;
@@ -30,15 +102,163 @@ class SoundEngine {
 
   public setMuted(mute: boolean): void {
     this.muted = mute;
+    saveMuted(mute);
+    this.restartMusic();
   }
 
+  /** Mutes or unmutes everything (effects and music); remembered on this device. */
   public toggleMute(): boolean {
     this.muted = !this.muted;
+    saveMuted(this.muted);
     if (!this.muted) {
       this.ensureContext();
       this.playTick();
     }
+    this.restartMusic();
     return this.muted;
+  }
+
+  // ---------------- Music ----------------
+
+  /** Picks the track: e.g. 'jungle', 'temple-boss', or null for silence. Same key = no change. */
+  public setMusic(key: string | null): void {
+    if (key === this.musicKey) return;
+    this.musicKey = key;
+    this.restartMusic();
+  }
+
+  private stopMusicNow(): void {
+    if (this.musicTimer !== null) {
+      window.clearInterval(this.musicTimer);
+      this.musicTimer = null;
+    }
+    const g = this.musicGain;
+    const ctx = this.ctx;
+    if (g && ctx) {
+      // Short fade so the cut does not click
+      g.gain.cancelScheduledValues(ctx.currentTime);
+      g.gain.setValueAtTime(g.gain.value, ctx.currentTime);
+      g.gain.linearRampToValueAtTime(0.0001, ctx.currentTime + 0.25);
+      window.setTimeout(() => g.disconnect(), 400);
+    }
+    this.musicGain = null;
+  }
+
+  private restartMusic(): void {
+    this.stopMusicNow();
+    if (!this.musicKey || this.muted) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.5, ctx.currentTime + 0.6);
+    gain.connect(ctx.destination);
+    this.musicGain = gain;
+    this.musicStep = 0;
+    this.nextNoteTime = ctx.currentTime + 0.08;
+    this.musicTimer = window.setInterval(() => this.scheduleMusic(), 40);
+  }
+
+  /** Queues the notes of the next ~0.15 s (look-ahead scheduling keeps the beat steady). */
+  private scheduleMusic(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.musicGain || !this.musicKey) return;
+    const [world, mode] = this.musicKey.split('-');
+    const song = SONGS[world as MusicWorld] ?? SONGS.jungle;
+    const boss = mode === 'boss';
+    const stepDur = 60 / (song.bpm * (boss ? 1.22 : 1)) / 4;
+    // After a long pause (hidden tab) jump forward instead of playing a burst of notes
+    if (this.nextNoteTime < ctx.currentTime - 0.3) this.nextNoteTime = ctx.currentTime + 0.05;
+    while (this.nextNoteTime < ctx.currentTime + 0.15) {
+      this.playMusicStep(song, boss, this.musicStep, this.nextNoteTime, stepDur);
+      this.nextNoteTime += stepDur;
+      this.musicStep = (this.musicStep + 1) % 64;
+    }
+  }
+
+  private playMusicStep(song: Song, boss: boolean, step: number, time: number, stepDur: number): void {
+    const s16 = step % 16;
+    const bar = Math.floor(step / 16) % 4;
+    const deg = (d: number) => {
+      const n = song.scale.length;
+      return song.scale[((d % n) + n) % n] + 12 * Math.floor(d / n);
+    };
+    // Lead melody (an octave up in the boss version)
+    const m = song.melody[step % 32];
+    if (m !== null) {
+      const f = midiHz(song.root + deg(m) + (boss ? 12 : 0));
+      this.musicNote(time, f, song.leadLen * (boss ? 0.7 : 1), boss ? 'square' : song.lead, boss ? 0.045 : 0.075);
+    }
+    // Bass: on the beat (boss: driving eighths)
+    const bassMidi = song.root - 24 + song.bass[bar];
+    if (boss ? s16 % 2 === 0 : s16 === 0 || s16 === 8 || s16 === 11) {
+      this.musicNote(time, midiHz(bassMidi), stepDur * (boss ? 1.6 : 3), boss ? 'sawtooth' : 'sine', boss ? 0.07 : 0.14);
+    }
+    // Soft chord tone on the off-beats
+    if (!boss && (s16 === 4 || s16 === 12)) {
+      this.musicNote(time, midiHz(song.root - 12 + song.bass[bar] + 7), stepDur * 2, 'sine', 0.035);
+    }
+    if (boss && s16 % 8 === 4) {
+      this.musicNote(time, midiHz(song.root + song.bass[bar]), stepDur * 1.5, 'sawtooth', 0.04);
+    }
+    // Percussion
+    if (boss) {
+      if (s16 % 4 === 0) this.musicDrum(time, 150, 45, 0.16, 0.32);
+      if (s16 % 2 === 1) this.musicDrum(time, 5200, 4800, 0.03, 0.025, 'square');
+      if (s16 === 4 || s16 === 12) this.musicDrum(time, 260, 120, 0.1, 0.12, 'triangle');
+      return;
+    }
+    if (song.perc === 'bongo') {
+      if (s16 === 0 || s16 === 8) this.musicDrum(time, 120, 50, 0.12, 0.18);
+      if (s16 === 6 || s16 === 14) this.musicDrum(time, 340, 220, 0.08, 0.1);
+      if (s16 === 7 || s16 === 15) this.musicDrum(time, 260, 170, 0.08, 0.08);
+    } else if (song.perc === 'wood') {
+      if (s16 === 0) this.musicDrum(time, 110, 50, 0.14, 0.16);
+      if (s16 === 4 || s16 === 12) this.musicDrum(time, 820, 760, 0.04, 0.05, 'triangle');
+      // A frog's croak now and then
+      if (step % 32 === 30) {
+        this.musicDrum(time, 180, 120, 0.06, 0.07, 'square');
+        this.musicDrum(time + 0.09, 170, 110, 0.07, 0.07, 'square');
+      }
+    } else if (song.perc === 'soft') {
+      if (s16 === 0 || s16 === 8) this.musicDrum(time, 110, 48, 0.14, 0.15);
+      if (s16 === 4 || s16 === 12) this.musicDrum(time, 6000, 5500, 0.025, 0.018, 'square');
+    } else {
+      if (s16 === 0 || s16 === 6 || s16 === 10) this.musicDrum(time, 140, 70, 0.18, 0.2);
+      if (s16 % 2 === 1) this.musicDrum(time, 4200, 3900, 0.02, 0.015, 'triangle');
+    }
+  }
+
+  private musicNote(time: number, freq: number, dur: number, type: OscillatorType, peak: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.musicGain) return;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, time);
+    g.gain.setValueAtTime(0.0001, time);
+    g.gain.linearRampToValueAtTime(peak, time + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+    osc.connect(g);
+    g.connect(this.musicGain);
+    osc.start(time);
+    osc.stop(time + dur + 0.02);
+  }
+
+  private musicDrum(time: number, f0: number, f1: number, dur: number, peak: number, type: OscillatorType = 'sine'): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.musicGain) return;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(f0, time);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(30, f1), time + dur);
+    g.gain.setValueAtTime(peak, time);
+    g.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+    osc.connect(g);
+    g.connect(this.musicGain);
+    osc.start(time);
+    osc.stop(time + dur + 0.02);
   }
 
   private tone(
@@ -137,6 +357,12 @@ class SoundEngine {
     this.tone(392, 784, 0.16, 'triangle', 0.12, 0);
     this.tone(587.33, top, 0.2, 'sine', 0.13, 0.07);
     this.tone(top, top * 1.01, 0.26, 'sine', 0.1, 0.16);
+  }
+
+  /** Golden arpeggio for a hidden treasure. */
+  public playTreasure(): void {
+    [659.25, 830.61, 987.77, 1318.51, 1661.22].forEach((f, i) => this.tone(f, f * 1.01, 0.22, 'triangle', 0.11, i * 0.07));
+    this.tone(1975.53, 1975.53, 0.5, 'sine', 0.07, 0.36);
   }
 
   /** Glassy pop when the shield takes a hit instead of the monkey. */
@@ -249,6 +475,22 @@ class SoundEngine {
   public playBossPunch(): void {
     this.tone(175, 48, 0.16, 'sawtooth', 0.12);
     this.tone(110, 38, 0.19, 'triangle', 0.15, 0.02);
+  }
+}
+
+function readMuted(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(MUTE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveMuted(muted: boolean): void {
+  try {
+    window.localStorage.setItem(MUTE_KEY, muted ? '1' : '0');
+  } catch {
+    // ignore
   }
 }
 

@@ -60,6 +60,13 @@ export interface RuntimeBeetle {
   mode: 'walk' | 'windup' | 'charge' | 'rest';
 }
 
+/** The stage's hidden golden monkey idol. */
+export interface RuntimeTreasure {
+  x: number;
+  y: number;
+  collected: boolean;
+}
+
 /** Temple floor spikes: hidden, then a rattle, then up for a moment. */
 export interface RuntimeSpikeTrap {
   x: number;
@@ -366,6 +373,7 @@ export interface RenderWorldState {
   mushrooms: RuntimeMushroom[];
   beetles: RuntimeBeetle[];
   spikes: RuntimeSpikeTrap[];
+  treasure: RuntimeTreasure | null;
   toucans: RuntimeToucan[];
   bananas: RuntimeBanana[];
   vines: RuntimeVine[];
@@ -502,6 +510,9 @@ export function renderGameWorld(
       drawBanana(ctx, b.x, b.y, b.bunch, worldTime + b.bobOffset);
     }
   }
+
+  // Hidden treasure
+  if (world.treasure && !world.treasure.collected) drawTreasure(ctx, world.treasure, worldTime);
 
   // 2.5D: soft shadows on the ground under characters
   if (world.depth) {
@@ -1551,6 +1562,56 @@ function drawBeetle(ctx: CanvasRenderingContext2D, b: RuntimeBeetle): void {
   ctx.arc(11.5, -10, 2, 0, Math.PI * 2);
   ctx.fill();
 
+  ctx.restore();
+}
+
+/** Golden monkey idol on a little pedestal, glinting. */
+function drawTreasure(ctx: CanvasRenderingContext2D, tr: RuntimeTreasure, time: number): void {
+  const bob = Math.sin(time * 2.4) * 3;
+  ctx.save();
+  ctx.translate(tr.x, tr.y + bob);
+  const glow = ctx.createRadialGradient(0, -4, 2, 0, -4, 30);
+  glow.addColorStop(0, 'rgba(253, 224, 71, 0.55)');
+  glow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(-30, -34, 60, 60);
+  // Pedestal
+  ctx.fillStyle = '#A16207';
+  ctx.fillRect(-11, 10, 22, 6);
+  // Body and head
+  ctx.fillStyle = '#FACC15';
+  ctx.strokeStyle = '#A16207';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.ellipse(0, 3, 9, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, -9, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  // Ears
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(s * 8.5, -10, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  // Face
+  ctx.fillStyle = '#FEF3C7';
+  ctx.beginPath();
+  ctx.ellipse(0, -7, 5, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#A16207';
+  ctx.fillRect(-3, -11, 1.8, 1.8);
+  ctx.fillRect(1.2, -11, 1.8, 1.8);
+  // Glint
+  const k = (time * 0.8) % 1;
+  if (k < 0.3) {
+    ctx.fillStyle = `rgba(255, 255, 255, ${1 - k / 0.3})`;
+    drawMiniStar(ctx, 6, -14, 3.5);
+    ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -2845,6 +2906,77 @@ function drawAccessory(ctx: CanvasRenderingContext2D, acc: Accessory, time: numb
     ctx.fillStyle = '#EF4444';
     ctx.beginPath();
     ctx.arc(2, -47, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (acc === 'safari') {
+    // Explorer's pith helmet
+    ctx.fillStyle = '#D6C08A';
+    ctx.strokeStyle = '#8A7442';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(2, -44, 15, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(2, -45, 9.5, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#8A7442';
+    ctx.fillRect(-7.5, -47, 19, 2);
+  } else if (acc === 'frog') {
+    // Frog hat with big eyes
+    ctx.fillStyle = '#22C55E';
+    ctx.beginPath();
+    ctx.arc(2, -44, 10, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    for (const ex of [-4, 8]) {
+      ctx.fillStyle = '#22C55E';
+      ctx.beginPath();
+      ctx.arc(ex, -53, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(ex, -53.5, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0F172A';
+      ctx.beginPath();
+      ctx.arc(ex + 0.6, -53.5, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (acc === 'beanie') {
+    // Climber's knit beanie with a pompom
+    ctx.fillStyle = '#DC2626';
+    ctx.beginPath();
+    ctx.arc(2, -44, 10, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(-8.5, -45.5, 21, 3.5);
+    ctx.beginPath();
+    ctx.arc(2, -55, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (acc === 'pharaoh') {
+    // Striped headdress
+    ctx.fillStyle = '#FACC15';
+    ctx.beginPath();
+    ctx.moveTo(-10, -42);
+    ctx.lineTo(-13, -30);
+    ctx.lineTo(-7, -30);
+    ctx.lineTo(-6, -44);
+    ctx.arc(2, -44, 8, Math.PI, 0);
+    ctx.lineTo(11, -30);
+    ctx.lineTo(17, -30);
+    ctx.lineTo(14, -42);
+    ctx.quadraticCurveTo(2, -58, -10, -42);
+    ctx.fill();
+    ctx.fillStyle = '#1D4ED8';
+    for (const y of [-49, -45]) ctx.fillRect(-8, y, 20, 1.6);
+    ctx.fillRect(-12, -36, 4, 1.6);
+    ctx.fillRect(12, -36, 4, 1.6);
+    ctx.fillStyle = '#DC2626';
+    ctx.beginPath();
+    ctx.arc(2, -51.5, 1.8, 0, Math.PI * 2);
     ctx.fill();
   } else if (acc === 'sparkle') {
     ctx.fillStyle = '#FDE68A';
