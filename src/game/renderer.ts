@@ -1,5 +1,5 @@
 import { Accessory, getOutfit, OutfitId } from './outfits';
-import { BossStyle, PowerUpKind, StageDefinition } from './types';
+import { BossSpecies, BossStyle, PowerUpKind, StageDefinition } from './types';
 
 export interface RuntimeMovingPlatform {
   baseX: number;
@@ -170,7 +170,25 @@ export interface RuntimeGorillaBoss {
     | 'leap'
     | 'hurt'
     | 'rainWindup'
-    | 'rain';
+    | 'rain'
+    // Crocodile
+    | 'submerged'
+    | 'bubbles'
+    | 'snap'
+    | 'surfaced'
+    | 'diving'
+    // Eagle
+    | 'fly'
+    | 'diveWindup'
+    | 'dive'
+    | 'grounded'
+    | 'takeoff'
+    | 'gust'
+    // Stone golem
+    | 'slamWindup'
+    | 'slam'
+    | 'armRest'
+    | 'walls';
   timer: number;
   attackCounter: number;
   shotsFired: number;
@@ -183,6 +201,21 @@ export interface RuntimeGorillaBoss {
   style: BossStyle;
   /** Storm bosses switch to a harder attack set at half health. */
   phase2: boolean;
+  species: BossSpecies;
+  /** 0-4: position of the stage in its category. Each level adds a trick; 4 is the mega version. */
+  level: number;
+  mega: boolean;
+  /** Attack target (croc snap spot, eagle dive point, golem slam spot). */
+  targetX: number;
+  targetY: number;
+  /** Cruising height for the eagle. */
+  homeY: number;
+  /** Snaps left in a crocodile combo. */
+  combo: number;
+  /** Stone golem's arm, a platform while it rests after a slam. */
+  arm: { x: number; y: number; w: number; h: number } | null;
+  /** Stone walls raised by the golem (rise 0..1, life seconds). */
+  walls: { x: number; y: number; w: number; h: number; full: number; rise: number; life: number }[];
 }
 
 /** Ground shockwave from a boss landing; jump over it. */
@@ -487,7 +520,11 @@ export function renderGameWorld(
 
   // Gorilla Boss
   if (world.boss && (world.boss.alive || world.boss.defeatAnimTimer > 0)) {
-    drawGorillaBoss(ctx, world.boss, worldTime);
+    const sp = world.boss.species;
+    if (sp === 'croc') drawCrocBoss(ctx, world.boss, worldTime);
+    else if (sp === 'eagle') drawEagleBoss(ctx, world.boss, worldTime);
+    else if (sp === 'golem') drawGolemBoss(ctx, world.boss, worldTime);
+    else drawGorillaBoss(ctx, world.boss, worldTime);
   }
 
   // Boss shockwaves and coconut rain (warning markers on the ground first)
@@ -1652,6 +1689,494 @@ function drawGoalShrine(
   ctx.restore();
 }
 
+/** Fades and squashes a defeated boss; call after translating to its feet. */
+function applyDefeatFade(ctx: CanvasRenderingContext2D, boss: RuntimeGorillaBoss): void {
+  if (!boss.alive) {
+    const fade = Math.max(0, boss.defeatAnimTimer / 0.8);
+    ctx.globalAlpha = fade;
+    ctx.scale(1.25 - fade * 0.25, fade);
+  }
+}
+
+function dashedLine(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, color: string): void {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.setLineDash([10, 8]);
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// ---------------- Crocodile ----------------
+function drawCrocBoss(ctx: CanvasRenderingContext2D, boss: RuntimeGorillaBoss, time: number): void {
+  const floor = boss.floorY;
+  const flash = boss.hitFlashTimer > 0;
+  const enraged = boss.phase2;
+  const skin = flash ? '#FFFFFF' : enraged ? '#84CC16' : boss.mega ? '#4D7C0F' : '#65A30D';
+  const belly = flash ? '#FFFFFF' : '#BEF264';
+  const dark = '#1A2E05';
+  const pulse = 0.55 + Math.sin(time * 28) * 0.45;
+  ctx.save();
+
+  // Murky pool across the arena
+  ctx.fillStyle = 'rgba(22, 78, 72, 0.45)';
+  ctx.fillRect(boss.arenaMinX, floor - 8, boss.arenaMaxX - boss.arenaMinX, 10);
+  ctx.fillStyle = 'rgba(153, 246, 228, 0.35)';
+  for (let x = boss.arenaMinX + ((time * 30) % 40); x < boss.arenaMaxX - 20; x += 40) {
+    ctx.fillRect(x, floor - 8 + Math.sin(time * 3 + x * 0.05) * 1.5, 18, 2);
+  }
+
+  if (boss.alive && (boss.state === 'submerged' || boss.state === 'bubbles')) {
+    const cx = boss.x + boss.w / 2;
+    const headX = cx + boss.facing * boss.w * 0.32;
+    // Ripples behind the swimming croc
+    ctx.strokeStyle = 'rgba(204, 251, 241, 0.6)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i++) {
+      const r = ((time * 1.5 + i / 3) % 1) * 30;
+      ctx.globalAlpha = 1 - r / 30;
+      ctx.beginPath();
+      ctx.ellipse(headX, floor - 6, 14 + r, 3 + r * 0.15, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    // Eyes peeking out of the water
+    for (const dx of [-10, 10]) {
+      ctx.fillStyle = skin;
+      ctx.beginPath();
+      ctx.arc(headX + dx, floor - 9, 7, Math.PI, 0);
+      ctx.fill();
+      ctx.fillStyle = '#FDE047';
+      ctx.beginPath();
+      ctx.arc(headX + dx, floor - 10, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = dark;
+      ctx.fillRect(headX + dx - 0.8, floor - 13, 1.6, 6);
+    }
+    if (boss.state === 'bubbles') {
+      // Bubbles + red ring warn where the jaws will burst up
+      ctx.strokeStyle = `rgba(248, 113, 113, ${0.5 + pulse * 0.45})`;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.ellipse(boss.targetX, floor - 4, 40 + pulse * 6, 10, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(224, 255, 250, 0.85)';
+      for (let i = 0; i < 6; i++) {
+        const k = (time * 2.2 + i * 0.37) % 1;
+        ctx.beginPath();
+        ctx.arc(boss.targetX + Math.sin(i * 2.1) * 26, floor - 6 - k * 34, 2.5 + (i % 3), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (boss.alive && boss.state === 'snap') {
+    // Jaws burst straight up out of the water
+    const x = boss.targetX;
+    const top = boss.y - 30;
+    const open = Math.max(0, Math.sin(Math.min(1, boss.timer / 0.55) * Math.PI)) * 0.5;
+    ctx.translate(x, floor);
+    ctx.fillStyle = skin;
+    ctx.fillRect(-26, top - floor + 40, 52, floor - top - 40);
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(0, top - floor + 44);
+      ctx.rotate(side * open);
+      ctx.fillStyle = skin;
+      ctx.beginPath();
+      ctx.moveTo(side * 2, 0);
+      ctx.lineTo(side * 26, 0);
+      ctx.lineTo(side * 8, -70);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      for (let i = 0; i < 4; i++) {
+        const ty = -10 - i * 14;
+        ctx.beginPath();
+        ctx.moveTo(side * 3, ty);
+        ctx.lineTo(side * -4, ty - 5);
+        ctx.lineTo(side * 3, ty - 10);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    // Eyes on the snout so it reads as the croc
+    for (const dx of [-12, 12]) {
+      ctx.fillStyle = '#FDE047';
+      ctx.beginPath();
+      ctx.arc(dx, top - floor + 52, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = dark;
+      ctx.fillRect(dx - 1, top - floor + 48, 2, 8);
+    }
+    ctx.fillStyle = 'rgba(204, 251, 241, 0.8)';
+    for (let i = 0; i < 8; i++) {
+      ctx.beginPath();
+      ctx.arc(Math.cos(i) * 36, -6 - Math.abs(Math.sin(i * 3)) * 10, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
+
+  // Lying on the surface (or sinking back): full croc seen from the side
+  const cx = boss.x + boss.w / 2;
+  ctx.translate(cx, boss.y + boss.h);
+  if (boss.state === 'diving') ctx.globalAlpha = Math.max(0.2, 1 - boss.timer / 0.35);
+  applyDefeatFade(ctx, boss);
+  ctx.scale(boss.facing * boss.scaleX, boss.scaleY);
+  const W = boss.w;
+  const H = boss.h;
+  // Tail
+  const sway = Math.sin(time * 4) * 6;
+  ctx.fillStyle = skin;
+  ctx.beginPath();
+  ctx.moveTo(-W * 0.3, -H * 0.7);
+  ctx.quadraticCurveTo(-W * 0.55, -H * 0.5 + sway, -W * 0.72, -H * 0.2 + sway);
+  ctx.lineTo(-W * 0.3, -H * 0.1);
+  ctx.closePath();
+  ctx.fill();
+  // Body
+  ctx.beginPath();
+  ctx.ellipse(-W * 0.05, -H * 0.45, W * 0.33, H * 0.48, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = belly;
+  ctx.beginPath();
+  ctx.ellipse(-W * 0.05, -H * 0.12, W * 0.28, H * 0.14, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Back scutes: the bounce target
+  ctx.fillStyle = flash ? '#FFFFFF' : dark;
+  for (let i = -3; i <= 3; i++) {
+    const sx = -W * 0.05 + i * W * 0.08;
+    ctx.beginPath();
+    ctx.moveTo(sx - 6, -H * 0.85);
+    ctx.lineTo(sx, -H * 1.05);
+    ctx.lineTo(sx + 6, -H * 0.85);
+    ctx.fill();
+  }
+  // Snout
+  ctx.fillStyle = skin;
+  ctx.beginPath();
+  ctx.moveTo(W * 0.2, -H * 0.75);
+  ctx.lineTo(W * 0.52, -H * 0.5);
+  ctx.lineTo(W * 0.52, -H * 0.2);
+  ctx.lineTo(W * 0.2, -H * 0.15);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = dark;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(W * 0.22, -H * 0.38);
+  ctx.lineTo(W * 0.5, -H * 0.36);
+  ctx.stroke();
+  ctx.fillStyle = '#FFFFFF';
+  for (let i = 0; i < 4; i++) {
+    const tx = W * 0.26 + i * W * 0.06;
+    ctx.beginPath();
+    ctx.moveTo(tx, -H * 0.38);
+    ctx.lineTo(tx + 3, -H * 0.28);
+    ctx.lineTo(tx + 6, -H * 0.38);
+    ctx.fill();
+  }
+  // Eye
+  ctx.fillStyle = '#FDE047';
+  ctx.beginPath();
+  ctx.arc(W * 0.18, -H * 0.82, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = enraged ? '#DC2626' : dark;
+  ctx.fillRect(W * 0.18 - 1, -H * 0.82 - 5, 2, 10);
+  if (boss.mega) {
+    // Mega: a bony crown on the head
+    ctx.fillStyle = '#F5F5F4';
+    for (const dx of [-8, 0, 8]) {
+      ctx.beginPath();
+      ctx.moveTo(W * 0.14 + dx - 4, -H * 0.92);
+      ctx.lineTo(W * 0.14 + dx, -H * 1.12);
+      ctx.lineTo(W * 0.14 + dx + 4, -H * 0.92);
+      ctx.fill();
+    }
+  }
+  // Legs
+  ctx.fillStyle = skin;
+  for (const lx of [-W * 0.22, W * 0.1]) ctx.fillRect(lx, -H * 0.18, 12, H * 0.18);
+  ctx.restore();
+}
+
+// ---------------- Giant eagle ----------------
+function drawEagleBoss(ctx: CanvasRenderingContext2D, boss: RuntimeGorillaBoss, time: number): void {
+  const flash = boss.hitFlashTimer > 0;
+  const feather = flash ? '#FFFFFF' : boss.phase2 ? '#7C2D12' : boss.mega ? '#292524' : '#57361F';
+  const wingTip = flash ? '#FFFFFF' : '#1C1917';
+  const head = flash ? '#FFFFFF' : '#FAFAF9';
+  const pulse = 0.55 + Math.sin(time * 28) * 0.45;
+  const cx = boss.x + boss.w / 2;
+  ctx.save();
+
+  if (boss.alive && boss.state === 'diveWindup') {
+    // Where it will strike
+    const tx = boss.targetX + boss.w / 2;
+    dashedLine(ctx, cx, boss.y + boss.h / 2, tx, boss.floorY - 10, `rgba(248, 113, 113, ${0.45 + pulse * 0.45})`);
+    ctx.strokeStyle = `rgba(248, 113, 113, ${0.5 + pulse * 0.45})`;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.ellipse(tx, boss.floorY - 4, 48 + pulse * 6, 11, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (boss.alive && boss.state === 'gust') {
+    // Wind streaks blowing outward from under the eagle
+    ctx.strokeStyle = 'rgba(241, 245, 249, 0.7)';
+    ctx.lineWidth = 2.5;
+    for (let i = 0; i < 10; i++) {
+      const side = i % 2 === 0 ? 1 : -1;
+      const k = (time * 1.8 + i * 0.17) % 1;
+      const x = cx + side * (40 + k * 320);
+      const y = boss.floorY - 20 - ((i * 37) % 120);
+      ctx.globalAlpha = 1 - k;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + side * 34, y);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  // Shadow on the ground shows where it is
+  if (boss.alive) {
+    const hgt = Math.max(0, boss.floorY - (boss.y + boss.h));
+    ctx.fillStyle = `rgba(0, 0, 0, ${0.28 - Math.min(0.18, hgt / 1500)})`;
+    ctx.beginPath();
+    ctx.ellipse(cx, boss.floorY - 2, boss.w * 0.45 * (1 - Math.min(0.5, hgt / 800)), 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.translate(cx, boss.y + boss.h);
+  applyDefeatFade(ctx, boss);
+  ctx.scale(boss.facing * boss.scaleX, boss.scaleY);
+  const W = boss.w;
+  const H = boss.h;
+  const grounded = boss.state === 'grounded' || boss.state === 'hurt';
+  const diving = boss.state === 'dive';
+
+  // Wings
+  const flap = grounded ? 0.15 : diving ? -1.1 : Math.sin(time * (boss.state === 'gust' ? 22 : 9)) * 0.6;
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.translate(-W * 0.05, -H * 0.62);
+    ctx.scale(side, 1);
+    ctx.rotate(-flap);
+    const span = grounded ? W * 0.45 : diving ? W * 0.5 : W * 0.85;
+    ctx.fillStyle = feather;
+    ctx.beginPath();
+    ctx.moveTo(0, -6);
+    ctx.quadraticCurveTo(span * 0.5, -H * 0.45, span, -H * 0.2);
+    ctx.lineTo(span * 0.85, -H * 0.05);
+    ctx.lineTo(span * 0.7, H * 0.02);
+    ctx.lineTo(span * 0.5, H * 0.05);
+    ctx.quadraticCurveTo(span * 0.2, H * 0.15, 0, 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = wingTip;
+    ctx.beginPath();
+    ctx.moveTo(span * 0.75, -H * 0.28);
+    ctx.lineTo(span, -H * 0.2);
+    ctx.lineTo(span * 0.85, -H * 0.05);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  // Tail
+  ctx.fillStyle = head;
+  ctx.beginPath();
+  ctx.moveTo(-W * 0.3, -H * 0.55);
+  ctx.lineTo(-W * 0.52, -H * 0.4);
+  ctx.lineTo(-W * 0.5, -H * 0.25);
+  ctx.lineTo(-W * 0.28, -H * 0.38);
+  ctx.closePath();
+  ctx.fill();
+  // Body
+  ctx.fillStyle = feather;
+  ctx.beginPath();
+  ctx.ellipse(-W * 0.05, -H * 0.5, W * 0.3, H * 0.34, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Head and beak
+  ctx.fillStyle = head;
+  ctx.beginPath();
+  ctx.arc(W * 0.24, -H * 0.78, H * 0.22, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = flash ? '#FFFFFF' : '#F59E0B';
+  ctx.beginPath();
+  ctx.moveTo(W * 0.36, -H * 0.86);
+  ctx.quadraticCurveTo(W * 0.52, -H * 0.84, W * 0.48, -H * 0.66);
+  ctx.lineTo(W * 0.36, -H * 0.7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = boss.phase2 ? '#DC2626' : '#1C1917';
+  ctx.beginPath();
+  ctx.arc(W * 0.28, -H * 0.82, 3, 0, Math.PI * 2);
+  ctx.fill();
+  // Angry brow
+  ctx.strokeStyle = '#1C1917';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(W * 0.2, -H * 0.94);
+  ctx.lineTo(W * 0.33, -H * 0.88);
+  ctx.stroke();
+  if (boss.mega) {
+    // Mega: golden crest feathers
+    ctx.fillStyle = '#FACC15';
+    for (const a of [-0.5, -0.2, 0.1]) {
+      ctx.save();
+      ctx.translate(W * 0.16, -H * 0.94);
+      ctx.rotate(a - 0.6);
+      ctx.fillRect(-2, -18, 4, 18);
+      ctx.restore();
+    }
+  }
+  // Talons
+  ctx.fillStyle = flash ? '#FFFFFF' : '#F59E0B';
+  for (const lx of [-W * 0.12, W * 0.04]) {
+    ctx.fillRect(lx, -H * 0.2, 5, H * 0.2);
+    ctx.fillRect(lx - 4, -3, 13, 3);
+  }
+  ctx.restore();
+}
+
+// ---------------- Stone golem ----------------
+function drawGolemBoss(ctx: CanvasRenderingContext2D, boss: RuntimeGorillaBoss, time: number): void {
+  const flash = boss.hitFlashTimer > 0;
+  const stone = flash ? '#FFFFFF' : boss.mega ? '#57534E' : '#78716C';
+  const stoneDark = flash ? '#E7E5E4' : '#44403C';
+  const moss = '#4D7C0F';
+  const glow = boss.phase2 ? '#F87171' : '#22D3EE';
+  const pulse = 0.55 + Math.sin(time * 28) * 0.45;
+  const floor = boss.floorY;
+  ctx.save();
+
+  // Raised stone walls
+  for (const w of boss.walls) {
+    if (w.h <= 0) continue;
+    ctx.fillStyle = stoneDark;
+    ctx.fillRect(w.x, w.y, w.w, w.h);
+    ctx.fillStyle = stone;
+    ctx.fillRect(w.x + 4, w.y + 4, w.w - 8, w.h - 4);
+    ctx.fillStyle = stoneDark;
+    for (let yy = w.y + 30; yy < floor - 6; yy += 34) ctx.fillRect(w.x + 4, yy, w.w - 8, 3);
+    ctx.fillStyle = moss;
+    ctx.fillRect(w.x, w.y, w.w, 5);
+  }
+
+  if (boss.alive && boss.state === 'slamWindup') {
+    // Red zone where the fist will land
+    ctx.fillStyle = `rgba(239, 68, 68, ${0.14 + pulse * 0.14})`;
+    ctx.fillRect(boss.targetX - 45, floor - 90, 90, 90);
+    ctx.save();
+    ctx.strokeStyle = `rgba(248, 113, 113, ${0.55 + pulse * 0.4})`;
+    ctx.setLineDash([7, 6]);
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(boss.targetX - 45, floor - 90, 90, 90);
+    ctx.restore();
+  }
+
+  // Arm: raised while winding up, lying on the ground as a bridge after the slam
+  const shoulderX = boss.x + 6;
+  const shoulderY = boss.y + boss.h * 0.35;
+  if (boss.alive && boss.arm) {
+    const a = boss.arm;
+    ctx.fillStyle = stoneDark;
+    ctx.fillRect(a.x, a.y, a.w, a.h);
+    ctx.fillStyle = stone;
+    ctx.fillRect(a.x + 3, a.y + 3, a.w - 6, a.h - 6);
+    ctx.fillStyle = moss;
+    ctx.fillRect(a.x, a.y, a.w, 4);
+    // Fist resting on the ground
+    ctx.fillStyle = stoneDark;
+    ctx.fillRect(a.x - 6, a.y, 60, floor - a.y);
+    ctx.fillStyle = stone;
+    ctx.fillRect(a.x - 2, a.y + 4, 52, floor - a.y - 4);
+    // Upper arm from the shoulder down to the bridge
+    ctx.strokeStyle = stoneDark;
+    ctx.lineWidth = 26;
+    ctx.beginPath();
+    ctx.moveTo(shoulderX, shoulderY);
+    ctx.lineTo(a.x + a.w - 4, a.y + 10);
+    ctx.stroke();
+  } else if (boss.alive) {
+    const raised = boss.state === 'slamWindup' ? Math.min(1, boss.timer / 0.4) : 0;
+    const handX = shoulderX - 30 - raised * 10;
+    const handY = shoulderY + 90 - raised * 200;
+    ctx.strokeStyle = stoneDark;
+    ctx.lineWidth = 26;
+    ctx.beginPath();
+    ctx.moveTo(shoulderX, shoulderY);
+    ctx.lineTo(handX, handY);
+    ctx.stroke();
+    ctx.fillStyle = stone;
+    ctx.fillRect(handX - 24, handY - 20, 48, 44);
+  }
+
+  // Body
+  const cx = boss.x + boss.w / 2;
+  ctx.translate(cx, boss.y + boss.h);
+  applyDefeatFade(ctx, boss);
+  ctx.scale(boss.scaleX, boss.scaleY);
+  const W = boss.w;
+  const H = boss.h;
+  ctx.fillStyle = stoneDark;
+  ctx.fillRect(-W / 2, -H, W, H);
+  ctx.fillStyle = stone;
+  ctx.fillRect(-W / 2 + 5, -H + 5, W - 10, H - 5);
+  // Stone block seams
+  ctx.fillStyle = stoneDark;
+  for (let yy = -H + 60; yy < -10; yy += 52) ctx.fillRect(-W / 2 + 5, yy, W - 10, 3);
+  ctx.fillRect(-2, -H * 0.55, 4, H * 0.3);
+  // Moss and vines
+  ctx.fillStyle = moss;
+  ctx.fillRect(-W / 2, -H, W, 6);
+  ctx.fillRect(-W / 2 + 10, -H, 8, 40);
+  ctx.fillRect(W / 2 - 22, -H + 70, 6, 50);
+  // Face: glowing eyes, angrier when hurt
+  const eyeY = -H + 50;
+  ctx.fillStyle = glow;
+  ctx.globalAlpha *= 0.75 + Math.sin(time * 4) * 0.25;
+  ctx.fillRect(-W * 0.32, eyeY, W * 0.2, 9);
+  ctx.fillRect(W * 0.08, eyeY, W * 0.2, 9);
+  ctx.globalAlpha = boss.alive ? 1 : Math.max(0, boss.defeatAnimTimer / 0.8);
+  ctx.fillStyle = stoneDark;
+  ctx.fillRect(-W * 0.25, eyeY + 30, W * 0.5, 8);
+  // The crystal on its head: the weak point (dim while guarded)
+  const guarded = boss.stompGuard > 0;
+  const crystalH = boss.mega ? 34 : 26;
+  ctx.fillStyle = guarded ? '#64748B' : glow;
+  ctx.beginPath();
+  ctx.moveTo(0, -H - crystalH);
+  ctx.lineTo(14, -H - 4);
+  ctx.lineTo(0, -H + 2);
+  ctx.lineTo(-14, -H - 4);
+  ctx.closePath();
+  ctx.fill();
+  if (!guarded && boss.alive) {
+    ctx.strokeStyle = `rgba(255, 255, 255, ${0.3 + pulse * 0.3})`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+  if (boss.mega) {
+    // Mega: stone horns
+    ctx.fillStyle = stoneDark;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(side * (W / 2 - 4), -H);
+      ctx.lineTo(side * (W / 2 + 14), -H - 30);
+      ctx.lineTo(side * (W / 2 - 22), -H);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
 function drawGorillaBoss(
   ctx: CanvasRenderingContext2D,
   boss: RuntimeGorillaBoss,
@@ -2359,7 +2884,7 @@ function drawRollingCoconut(ctx: CanvasRenderingContext2D, c: RuntimeCoconut): v
   ctx.restore();
 }
 
-/** Background scenery by theme: jungle trees, dunes & cacti, pines, rock spires or a cave. */
+/** Background scenery by theme: jungle trees, swamp, mountains, temple ruins, dunes, pines, rock spires or a cave. */
 function drawScenery(
   ctx: CanvasRenderingContext2D,
   viewW: number,
@@ -2452,6 +2977,160 @@ function drawScenery(
       ctx.lineTo(sx + 4, base - h * 0.5);
       ctx.lineTo(sx - 8, base - h * 0.25);
       ctx.stroke();
+    } else if (scenery === 'swamp') {
+      // Dead tree with hanging moss, and a clump of reeds
+      const h = viewH * (0.45 + v * 0.25);
+      const tx = x + 70 + v * 120;
+      const base = viewH * 0.97;
+      const lean = (v - 0.5) * 30;
+      ctx.strokeStyle = theme.trunkColor + 'DD';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 16;
+      ctx.beginPath();
+      ctx.moveTo(tx, base);
+      ctx.lineTo(tx + lean, base - h);
+      ctx.stroke();
+      ctx.lineWidth = 7;
+      for (const [k, side] of [[0.55, -1], [0.75, 1], [0.9, -1]]) {
+        const bx = tx + lean * k;
+        const by = base - h * k;
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.lineTo(bx + side * 46, by - 28);
+        ctx.stroke();
+        // Moss strands swaying from the branch
+        ctx.strokeStyle = theme.canopyLeafLight + '88';
+        ctx.lineWidth = 2.5;
+        for (let s = 0; s < 4; s++) {
+          const mx = bx + side * (12 + s * 9);
+          const my = by - 8 - s * 5;
+          const len = 26 + ((s * 13 + i * 7) % 20);
+          ctx.beginPath();
+          ctx.moveTo(mx, my);
+          ctx.quadraticCurveTo(mx + Math.sin(time * 1.2 + s + i) * 5, my + len * 0.5, mx, my + len);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = theme.trunkColor + 'DD';
+        ctx.lineWidth = 7;
+      }
+      ctx.strokeStyle = theme.canopyLeafDark + 'CC';
+      ctx.lineWidth = 3;
+      const rx = x + 220 - v * 80;
+      for (let r = 0; r < 7; r++) {
+        const rh = 40 + ((r * 17 + i * 5) % 30);
+        const sway = Math.sin(time * 1.5 + r + i) * 3;
+        ctx.beginPath();
+        ctx.moveTo(rx + r * 6, base);
+        ctx.quadraticCurveTo(rx + r * 6 + sway, base - rh * 0.6, rx + r * 6 + sway * 2 + (r - 3) * 2, base - rh);
+        ctx.stroke();
+        if (r % 3 === 1) {
+          ctx.fillStyle = theme.trunkColor + 'DD';
+          ctx.fillRect(rx + r * 6 + sway * 2 + (r - 3) * 2 - 3, base - rh - 4, 6, 14);
+        }
+      }
+    } else if (scenery === 'mountains') {
+      // Wide snow-capped peak and a slow cloud
+      const h = viewH * (0.5 + v * 0.32);
+      const px = x + 150 + (v - 0.5) * 80;
+      const half = 230 + v * 60;
+      const base = viewH;
+      ctx.fillStyle = theme.midHillColor + 'D8';
+      ctx.beginPath();
+      ctx.moveTo(px - half, base);
+      ctx.lineTo(px - 18, base - h);
+      ctx.lineTo(px + 10, base - h * 0.96);
+      ctx.lineTo(px + half, base);
+      ctx.closePath();
+      ctx.fill();
+      // Lit side
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.beginPath();
+      ctx.moveTo(px - 18, base - h);
+      ctx.lineTo(px - half, base);
+      ctx.lineTo(px - half * 0.4, base);
+      ctx.closePath();
+      ctx.fill();
+      // Snow cap
+      const cap = h * 0.24;
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+      ctx.beginPath();
+      ctx.moveTo(px - 18, base - h);
+      ctx.lineTo(px + 10, base - h * 0.96);
+      ctx.lineTo(px + 10 + (half * cap) / h, base - h + cap);
+      ctx.lineTo(px + 4, base - h + cap * 0.7);
+      ctx.lineTo(px - 10, base - h + cap);
+      ctx.lineTo(px - 18 - (half * cap) / h, base - h + cap * 0.85);
+      ctx.closePath();
+      ctx.fill();
+      if (i % 2 === 0) {
+        const cy = viewH * (0.18 + v * 0.2);
+        const cx = x + 80 + ((time * 8 + v * 200) % 300);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+        for (const [dx, dy, r] of [[0, 0, 26], [28, -8, 32], [60, 2, 24], [30, 8, 28]]) {
+          ctx.beginPath();
+          ctx.arc(cx + dx, cy + dy, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else if (scenery === 'temple') {
+      const base = viewH * 0.97;
+      const stone = theme.trunkColor;
+      if (i % 3 === 0) {
+        // Stepped pyramid in the distance
+        const w = 300;
+        const steps = 6;
+        const stepH = viewH * (0.07 + v * 0.02);
+        ctx.fillStyle = stone + '88';
+        for (let k = 0; k < steps; k++) {
+          const sw = w - k * (w / (steps + 1));
+          ctx.fillRect(x + 150 - sw / 2, base - (k + 1) * stepH, sw, stepH + 1);
+        }
+        ctx.fillStyle = theme.earthTrim + 'AA';
+        ctx.fillRect(x + 140, base - (steps + 1) * stepH, 20, stepH);
+      } else {
+        // Pillars with a lintel, one maybe broken, vines hanging down
+        const h = viewH * (0.38 + v * 0.18);
+        const px = x + 60 + v * 90;
+        const broken = v > 0.6;
+        ctx.fillStyle = stone + 'CC';
+        ctx.fillRect(px, base - h, 26, h);
+        const h2 = broken ? h * 0.55 : h;
+        ctx.fillRect(px + 110, base - h2, 26, h2);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
+        for (let yy = base - h + 30; yy < base; yy += 36) ctx.fillRect(px, yy, 26, 3);
+        ctx.fillStyle = stone + 'CC';
+        if (!broken) ctx.fillRect(px - 14, base - h - 18, 164, 20);
+        else ctx.fillRect(px - 14, base - h - 18, 70, 20);
+        ctx.strokeStyle = theme.canopyLeafLight + '99';
+        ctx.lineWidth = 2.5;
+        for (let s = 0; s < 3; s++) {
+          const vx = px + 4 + s * 22;
+          const len = 40 + ((s * 19 + i * 11) % 50);
+          ctx.beginPath();
+          ctx.moveTo(vx, base - h - 8);
+          ctx.quadraticCurveTo(vx + Math.sin(time + s + i) * 6, base - h - 8 + len * 0.5, vx, base - h - 8 + len);
+          ctx.stroke();
+        }
+        // Torch on the pillar
+        const flick = 0.75 + Math.sin(time * 12 + i * 3) * 0.15 + Math.sin(time * 7.3 + i) * 0.1;
+        const fx = px + 13;
+        const fy = base - h * 0.55;
+        ctx.fillStyle = stone;
+        ctx.fillRect(fx - 4, fy, 8, 14);
+        const g = ctx.createRadialGradient(fx, fy - 6, 0, fx, fy - 6, 34);
+        g.addColorStop(0, `rgba(255, 190, 90, ${0.45 * flick})`);
+        g.addColorStop(1, 'rgba(255, 190, 90, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(fx - 34, fy - 40, 68, 68);
+        ctx.fillStyle = '#FDBA74';
+        ctx.beginPath();
+        ctx.ellipse(fx, fy - 6, 5 * flick, 10 * flick, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#FEF3C7';
+        ctx.beginPath();
+        ctx.ellipse(fx, fy - 3, 2.5, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
     } else if (scenery === 'cave') {
       // Stalactite from the ceiling and a glowing crystal cluster
       const sl = viewH * (0.18 + v * 0.22);
@@ -2479,6 +3158,14 @@ function drawScenery(
       }
     }
     ctx.restore();
+  }
+  if (scenery === 'swamp') {
+    // Low mist over the bog
+    const g = ctx.createLinearGradient(0, viewH * 0.7, 0, viewH);
+    g.addColorStop(0, 'rgba(220, 235, 220, 0)');
+    g.addColorStop(1, 'rgba(220, 235, 220, 0.22)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, viewH * 0.7, viewW, viewH * 0.3);
   }
 }
 

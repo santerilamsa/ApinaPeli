@@ -16,17 +16,17 @@ export interface DailyInfo {
   stage: StageDefinition;
 }
 
-const THEME_CYCLE: ThemeKey[] = [
-  'meadow', 'desert', 'lagoon', 'snow', 'ruins', 'volcano',
-  'sunset', 'autumn', 'canopy', 'crystal', 'moonlit', 'storm',
-];
-const BOSS_CYCLE = [
-  { name: 'Daily Gorilla', variant: 'forest' },
-  { name: 'Daily Gorilla', variant: 'jade' },
-  { name: 'Daily Gorilla', variant: 'moss' },
-  { name: 'Daily Gorilla', variant: 'ember' },
-  { name: 'Daily Gorilla', variant: 'silverback' },
-];
+/** Each difficulty has its own world (and boss), like the categories. */
+const THEMES_BY_TIER: Record<'medium' | 'hard' | 'expert', ThemeKey[]> = {
+  medium: ['swampMist', 'swampDusk', 'swampBog', 'swampRain', 'swampNight'],
+  hard: ['mountainDawn', 'mountainCliff', 'mountainStorm', 'mountainSky', 'mountainPeak'],
+  expert: ['templeGate', 'templeHall', 'templeDeep', 'templeEmber', 'templeMoon'],
+};
+const BOSS_BY_TIER: Record<'medium' | 'hard' | 'expert', string> = {
+  medium: 'Daily Croc',
+  hard: 'Daily Eagle',
+  expert: 'Daily Golem',
+};
 /** Sunday..Saturday (UTC weekday). */
 const TIER_BY_WEEKDAY: Tier[] = ['medium', 'medium', 'hard', 'medium', 'hard', 'medium', 'expert'];
 
@@ -52,8 +52,10 @@ export function getDaily(now: Date = new Date()): DailyInfo {
 
   const seed = Number(key);
   const tier = TIER_BY_WEEKDAY[now.getUTCDay()];
-  const theme = THEME_CYCLE[seed % THEME_CYCLE.length];
-  const boss = BOSS_CYCLE[seed % BOSS_CYCLE.length];
+  const tierKey = tier as 'medium' | 'hard' | 'expert';
+  const themes = THEMES_BY_TIER[tierKey];
+  const theme = themes[seed % themes.length];
+  const boss = { name: BOSS_BY_TIER[tierKey], variant: 'jade' };
   const hp = tier === 'medium' ? 4 : tier === 'hard' ? 5 : 6;
   const speedScale = tier === 'medium' ? 1.05 : tier === 'hard' ? 1.2 : 1.3;
 
@@ -66,7 +68,7 @@ export function getDaily(now: Date = new Date()): DailyInfo {
       subtitle: 'A new stage every day',
       difficulty: tier,
       theme,
-      kind: theme === 'meadow' || theme === 'canopy' || theme === 'autumn' || theme === 'desert' ? 'earth' : 'stone',
+      kind: tier === 'medium' ? 'earth' : 'stone',
       tier,
       // Hard days have wider gaps, so fewer blocks keep the length similar.
       blocks: tier === 'hard' ? 8 : 9,

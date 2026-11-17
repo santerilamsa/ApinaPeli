@@ -1,7 +1,7 @@
 # Apinarata 🐒
 
 2D-tasohyppelypeli, jossa apina loikkii viidakon läpi, kerää banaaneja ja kukistaa
-jokaisen kentän lopussa gorillapomon. Peli toimii selaimessa ja asennettavana
+jokaisen kentän lopussa maailman pomon. Peli toimii selaimessa ja asennettavana
 sovelluksena (PWA) puhelimella ja tietokoneella, myös ilman nettiyhteyttä.
 
 ## Sisällys
@@ -53,15 +53,17 @@ sovelluksena (PWA) puhelimella ja tietokoneella, myös ilman nettiyhteyttä.
 - **Kilpi** pomoareenan reunalla ottaa yhden osuman vastaan.
 
 ### Kentät ja vaikeustasot
-Kenttiä on 20, jaettuna neljään kategoriaan, joissa kussakin on 5 kenttää:
+Kenttiä on 20, jaettuna neljään kategoriaan, joissa kussakin on 5 kenttää.
+Jokainen kategoria on oma maailmansa, jolla on oma maisemansa ja pomonsa:
 
 | Helppo (Easy) | Keskivaikea (Medium) | Vaikea (Hard) | Mestari (Expert) |
 |---|---|---|---|
-| Breeze Meadow | Mossy Ruins | Emerald Rapids | Spider Hollow |
-| Vine Lagoon | Sunset Summit | Thorn Gorge | Hedgehog Ridge |
-| Sunlit Canopy | Waterfall Steps | Storm Canopy | Bat Caverns |
-| Banana Grove | Crumbling Causeway | Moonlit Temple | Ember Spires |
-| Firefly Hollow | Toucan Cliffs | Silverback Peak | Moonlit Gauntlet |
+| *Viidakko* | *Suo* | *Vuoret* | *Muinainen temppeli* |
+| Breeze Meadow | Mossy Marsh | Emerald Pass | Temple Gate |
+| Vine Lagoon | Sunset Bayou | Thorn Gorge | Hedgehog Halls |
+| Sunlit Canopy | Waterfall Steps | Storm Ridge | Bat Crypts |
+| Banana Grove | Crumbling Causeway | Sky Ledges | Ember Sanctum |
+| Firefly Hollow | Toucan Mire | Eagle Peak | Moonlit Gauntlet |
 
 Mestari-kentissä on seiniä, jotka voi ylittää vain seinähypyllä, sekä hämähäkit,
 siilit ja lepakot.
@@ -70,15 +72,20 @@ Jokaisen kategorian ensimmäinen kenttä on aina auki. Seuraava aukeaa, kun
 edellinen on läpäisty.
 
 ### Pomot
-Jokaisen kentän lopussa on gorillapomo, ja maali aukeaa vasta, kun pomo on
-kaatunut. Pomoon osutaan hyppäämällä sen päälle. Osuman jälkeen pomo loikkaa
-areenan toiselle puolelle ja nopeutuu, eikä samaa osumaa voi toistaa heti.
+Jokaisen kentän lopussa on maailman pomo, ja maali aukeaa vasta, kun pomo on
+kaatunut. Pomoon osutaan hyppäämällä sen päälle, ja jokaisen osuman jälkeen se
+nopeutuu, eikä samaa osumaa voi toistaa heti. Areenalla on tasanteita, joille voi
+hypätä karkuun.
 
-| Kategoria | Tyyli | Hyökkäykset |
+Pomo saa uuden tempun jokaisessa kategorian kentässä. Viidennen kentän pomo on
+mega-versio: isompi, ja puolessa välissä elämiä se raivostuu (toinen vaihe).
+
+| Maailma | Pomo | Miten voitetaan |
 |---|---|---|
-| Easy | Heittäjä | Banaaniheitot, loikat, lyönti lähelle |
-| Medium | Tappelija | Rynnistys ja loikat, joista lähtee shokkiaaltoja maata pitkin |
-| Hard ja Expert | Myrsky | Kuten tappelija, ja puolessa välissä elämiä kookossade, jonka putoamiskohdat näkyvät maassa |
+| Viidakko | Gorilla | Banaaniheitot, loikat ja lyönnit; hyppää päähän |
+| Suo | Krokotiili | Ui piilossa ja nappaa kuplien kohdalta; hyppää selkään, kun se lepää pinnalla. Myöhemmin hännänisku, tuplanappaus ja vesisylky |
+| Vuoret | Jättiläiskotka | Lentää ulottumattomissa, syöksyy merkittyyn kohtaan ja jää hetkeksi maahan: silloin päälle. Myöhemmin kivisade ja siipituuli |
+| Temppeli | Muinainen kivijättiläinen | Iskee nyrkin maahan, ja käsi jää sillaksi päähän asti; nostaa kiviseiniä seinähyppyjä varten. Osu päässä olevaan kristalliin |
 
 ### Tähdet ja pisteet
 Jokaisesta kentästä voi saada 3 tähteä: **läpäisy**, **kaikki banaanit** ja

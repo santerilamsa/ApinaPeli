@@ -9,7 +9,7 @@ import { StageDefinition } from './types';
 export const EXTRA_STAGES: StageDefinition[] = [
   // Banana Grove · Easy (generated, seed 8101)
   {
-    theme: THEMES.autumn,
+    theme: THEMES.sunset,
     id: 8,
     name: 'Banana Grove',
     subtitle: 'Hop between sunny groves and outrun the Grove Guardian',
@@ -95,7 +95,7 @@ export const EXTRA_STAGES: StageDefinition[] = [
   },
   // Firefly Hollow · Easy (generated, seed 9203)
   {
-    theme: THEMES.crystal,
+    theme: THEMES.moonlit,
     id: 9,
     name: 'Firefly Hollow',
     subtitle: 'Bounce on glowing mushrooms through a quiet hollow',
@@ -177,11 +177,11 @@ export const EXTRA_STAGES: StageDefinition[] = [
     powerUps: [
       { x: 5030, y: 538, kind: 'shield' },
     ],
-    boss: { name: 'Hollow Brute', variant: 'moss', speedScale: 0.9, x: 5430, y: 580, arenaMinX: 5005, arenaMaxX: 5600, triggerX: 4940, hp: 3 },
+    boss: { name: 'Mega Gorilla', variant: 'moss', speedScale: 0.9, x: 5430, y: 580, arenaMinX: 5005, arenaMaxX: 5600, triggerX: 4940, hp: 3 },
   },
   // Waterfall Steps · Medium (generated, seed 10307)
   {
-    theme: THEMES.snow,
+    theme: THEMES.swampBog,
     id: 10,
     name: 'Waterfall Steps',
     subtitle: 'Ride drifting rafts up the misty falls',
@@ -266,11 +266,11 @@ export const EXTRA_STAGES: StageDefinition[] = [
     powerUps: [
       { x: 4841, y: 458, kind: 'shield' },
     ],
-    boss: { name: 'Falls Keeper', variant: 'jade', speedScale: 1, x: 5241, y: 500, arenaMinX: 4816, arenaMaxX: 5411, triggerX: 4751, hp: 4 },
+    boss: { name: 'Reed Lurker', variant: 'jade', speedScale: 1, x: 5241, y: 500, arenaMinX: 4816, arenaMaxX: 5411, triggerX: 4751, hp: 4 },
   },
   // Crumbling Causeway · Medium (generated, seed 11411)
   {
-    theme: THEMES.desert,
+    theme: THEMES.swampRain,
     id: 11,
     name: 'Crumbling Causeway',
     subtitle: 'Keep moving: the old causeway falls away under you',
@@ -349,14 +349,14 @@ export const EXTRA_STAGES: StageDefinition[] = [
     powerUps: [
       { x: 5076, y: 458, kind: 'shield' },
     ],
-    boss: { name: 'Causeway Colossus', variant: 'moss', speedScale: 1.05, x: 5476, y: 500, arenaMinX: 5051, arenaMaxX: 5646, triggerX: 4986, hp: 4 },
+    boss: { name: 'Causeway Gator', variant: 'moss', speedScale: 1.05, x: 5476, y: 500, arenaMinX: 5051, arenaMaxX: 5646, triggerX: 4986, hp: 4 },
   },
-  // Toucan Cliffs · Medium (generated, seed 12517)
+  // Toucan Mire · Medium (generated, seed 12517)
   {
-    theme: THEMES.desert,
+    theme: THEMES.swampNight,
     id: 12,
-    name: 'Toucan Cliffs',
-    subtitle: 'Climb windy cliffs while toucans dive from above',
+    name: 'Toucan Mire',
+    subtitle: 'Cross the misty mire while toucans dive from above',
     difficulty: 'Medium',
     width: 6375,
     height: 860,
@@ -448,11 +448,11 @@ export const EXTRA_STAGES: StageDefinition[] = [
     powerUps: [
       { x: 5545, y: 458, kind: 'shield' },
     ],
-    boss: { name: 'Cliff Chieftain', variant: 'ember', speedScale: 1.1, x: 5945, y: 500, arenaMinX: 5520, arenaMaxX: 6115, triggerX: 5455, hp: 4 },
+    boss: { name: 'Mega Croc', variant: 'ember', speedScale: 1.1, x: 5945, y: 500, arenaMinX: 5520, arenaMaxX: 6115, triggerX: 5455, hp: 4 },
   },
   // Thorn Gorge · Hard (generated, seed 13619)
   {
-    theme: THEMES.volcano,
+    theme: THEMES.mountainCliff,
     id: 13,
     name: 'Thorn Gorge',
     subtitle: 'Thread the thorny gorge with daring double jumps',
@@ -529,14 +529,14 @@ export const EXTRA_STAGES: StageDefinition[] = [
     powerUps: [
       { x: 5597, y: 458, kind: 'shield' },
     ],
-    boss: { name: 'Gorge Tyrant', variant: 'ember', speedScale: 1.2, x: 5997, y: 500, arenaMinX: 5572, arenaMaxX: 6167, triggerX: 5507, hp: 5 },
+    boss: { name: 'Gorge Raptor', variant: 'ember', speedScale: 1.2, x: 5997, y: 500, arenaMinX: 5572, arenaMaxX: 6167, triggerX: 5507, hp: 5 },
   },
-  // Storm Canopy · Hard (generated, seed 14723)
+  // Storm Ridge · Hard (generated, seed 14723)
   {
-    theme: THEMES.storm,
+    theme: THEMES.mountainStorm,
     id: 14,
-    name: 'Storm Canopy',
-    subtitle: 'Leap crumbling boughs above the storm-dark canopy',
+    name: 'Storm Ridge',
+    subtitle: 'Leap crumbling ledges along the storm-dark ridge',
     difficulty: 'Hard',
     width: 6613,
     height: 900,
@@ -618,14 +618,14 @@ export const EXTRA_STAGES: StageDefinition[] = [
     powerUps: [
       { x: 5783, y: 458, kind: 'shield' },
     ],
-    boss: { name: 'Storm Ape', variant: 'jade', speedScale: 1.26, x: 6183, y: 500, arenaMinX: 5758, arenaMaxX: 6353, triggerX: 5693, hp: 5 },
+    boss: { name: 'Storm Eagle', variant: 'jade', speedScale: 1.26, x: 6183, y: 500, arenaMinX: 5758, arenaMaxX: 6353, triggerX: 5693, hp: 5 },
   },
-  // Silverback Peak · Hard (generated, seed 15829)
+  // Eagle Peak · Hard (generated, seed 15829)
   {
-    theme: THEMES.snow,
+    theme: THEMES.mountainPeak,
     id: 15,
-    name: 'Silverback Peak',
-    subtitle: 'The final climb: every trick you know, against the Peak King',
+    name: 'Eagle Peak',
+    subtitle: 'The final climb: every trick you know, against the Peak Emperor',
     difficulty: 'Hard',
     width: 7939,
     height: 900,
@@ -719,6 +719,6 @@ export const EXTRA_STAGES: StageDefinition[] = [
     powerUps: [
       { x: 7109, y: 458, kind: 'shield' },
     ],
-    boss: { name: 'Peak King', variant: 'silverback', speedScale: 1.32, x: 7509, y: 500, arenaMinX: 7084, arenaMaxX: 7679, triggerX: 7019, hp: 6 },
+    boss: { name: 'Peak Emperor', variant: 'silverback', speedScale: 1.32, x: 7509, y: 500, arenaMinX: 7084, arenaMaxX: 7679, triggerX: 7019, hp: 6 },
   },
 ];

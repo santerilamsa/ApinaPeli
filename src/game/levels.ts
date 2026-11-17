@@ -310,10 +310,10 @@ const BASE_STAGES: StageDefinition[] = [
   // =========================================================================
   {
     id: 4,
-    name: 'Mossy Ruins',
-    subtitle: 'Time crumbling ledges, dodge toucans, and topple Mossback Titan',
+    name: 'Mossy Marsh',
+    subtitle: 'Time crumbling ledges, dodge toucans, and outsmart the Marsh Croc',
     difficulty: 'Normal',
-    theme: THEMES.ruins,
+    theme: THEMES.swampMist,
     width: 4440,
     height: 840,
     spawn: { x: 100, y: 540 },
@@ -388,7 +388,7 @@ const BASE_STAGES: StageDefinition[] = [
       { x: 3665, y: 338, kind: 'shield' },
     ],
     boss: {
-      name: 'Mossback Titan',
+      name: 'Marsh Croc',
       variant: 'moss',
       speedScale: 0.98,
       x: 4040,
@@ -405,10 +405,10 @@ const BASE_STAGES: StageDefinition[] = [
   // =========================================================================
   {
     id: 5,
-    name: 'Sunset Summit',
-    subtitle: 'Scale golden cliffs and defeat Crimson Ape',
+    name: 'Sunset Bayou',
+    subtitle: 'Hop across the golden bayou and face the Bayou Snapper',
     difficulty: 'Normal',
-    theme: THEMES.sunset,
+    theme: THEMES.swampDusk,
     width: 4810,
     height: 880,
     spawn: { x: 100, y: 590 },
@@ -485,7 +485,7 @@ const BASE_STAGES: StageDefinition[] = [
       { x: 4015, y: 258, kind: 'shield' },
     ],
     boss: {
-      name: 'Crimson Ape',
+      name: 'Bayou Snapper',
       variant: 'ember',
       speedScale: 1.06,
       x: 4420,
@@ -502,10 +502,10 @@ const BASE_STAGES: StageDefinition[] = [
   // =========================================================================
   {
     id: 6,
-    name: 'Emerald Rapids',
-    subtitle: 'Cross misty waterfall chasms and face Lagoon Warden',
+    name: 'Emerald Pass',
+    subtitle: 'Cross misty mountain chasms and face the Pass Eagle',
     difficulty: 'Challenging',
-    theme: THEMES.lagoon,
+    theme: THEMES.mountainDawn,
     width: 4870,
     height: 880,
     spawn: { x: 100, y: 580 },
@@ -578,7 +578,7 @@ const BASE_STAGES: StageDefinition[] = [
       { x: 4370, y: 298, kind: 'shield' },
     ],
     boss: {
-      name: 'Lagoon Warden',
+      name: 'Pass Eagle',
       variant: 'jade',
       speedScale: 1.14,
       x: 4480,
@@ -591,14 +591,14 @@ const BASE_STAGES: StageDefinition[] = [
   },
 
   // =========================================================================
-  // STAGE 7: MOONLIT TEMPLE (Hard: starlit stone ruins + Silverback King)
+  // STAGE 7: SKY LEDGES (Hard: cloud-high mountain ledges + Sky Talon)
   // =========================================================================
   {
     id: 7,
-    name: 'Moonlit Temple',
-    subtitle: 'Ascend the starlit sanctuary and defeat the Silverback King',
+    name: 'Sky Ledges',
+    subtitle: 'Climb the cloud-high ledges and defeat the Sky Talon',
     difficulty: 'Hard',
-    theme: THEMES.moonlit,
+    theme: THEMES.mountainSky,
     width: 5200,
     height: 900,
     spawn: { x: 100, y: 590 },
@@ -678,7 +678,7 @@ const BASE_STAGES: StageDefinition[] = [
       { x: 4345, y: 218, kind: 'shield' },
     ],
     boss: {
-      name: 'Silverback King',
+      name: 'Sky Talon',
       variant: 'silverback',
       speedScale: 1.24,
       x: 4760,

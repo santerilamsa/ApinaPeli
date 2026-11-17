@@ -34,10 +34,25 @@ export type StageThemeId =
   | 'volcano'
   | 'autumn'
   | 'crystal'
-  | 'storm';
+  | 'storm'
+  | 'swampMist'
+  | 'swampDusk'
+  | 'swampBog'
+  | 'swampRain'
+  | 'swampNight'
+  | 'mountainDawn'
+  | 'mountainCliff'
+  | 'mountainStorm'
+  | 'mountainSky'
+  | 'mountainPeak'
+  | 'templeGate'
+  | 'templeHall'
+  | 'templeDeep'
+  | 'templeEmber'
+  | 'templeMoon';
 
 /** Background scenery drawn behind the stage. */
-export type Scenery = 'jungle' | 'desert' | 'snow' | 'volcano' | 'cave';
+export type Scenery = 'jungle' | 'desert' | 'snow' | 'volcano' | 'cave' | 'swamp' | 'mountains' | 'temple';
 /** Foreground weather particles. */
 export type Weather = 'motes' | 'sand' | 'snow' | 'embers' | 'leaves' | 'fireflies' | 'rain';
 
@@ -177,6 +192,9 @@ export interface RollingCoconutSpawn {
  * Easy = thrower, Medium = brawler, Hard = storm (with a second phase).
  */
 export type BossStyle = 'thrower' | 'brawler' | 'storm';
+
+/** Which creature guards the stage: one per category. */
+export type BossSpecies = 'gorilla' | 'croc' | 'eagle' | 'golem';
 
 export type BossVariant = 'forest' | 'moss' | 'ember' | 'jade' | 'silverback';
 

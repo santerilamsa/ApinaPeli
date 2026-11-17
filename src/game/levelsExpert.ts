@@ -7,11 +7,11 @@ import { THEMES } from './themes';
 import { StageDefinition } from './types';
 
 export const EXPERT_STAGES: StageDefinition[] = [
-  // Spider Hollow · Expert (generated, seed 16931)
+  // Temple Gate · Expert (generated, seed 16931)
   {
-    theme: THEMES.crystal,
+    theme: THEMES.templeGate,
     id: 16,
-    name: 'Spider Hollow',
+    name: 'Temple Gate',
     subtitle: 'Climb your first walls: slide down, let go of the direction and jump off',
     difficulty: 'Expert',
     width: 6054,
@@ -97,14 +97,14 @@ export const EXPERT_STAGES: StageDefinition[] = [
       { x: 3415, y: 110, drop: 210, speed: 1.5, phase: 1.2 },
       { x: 4357, y: 110, drop: 210, speed: 1.6, phase: 5.8 },
     ],
-    boss: { name: 'Hollow Warden', variant: 'moss', speedScale: 1.22, x: 5624, y: 454, arenaMinX: 5199, arenaMaxX: 5794, triggerX: 5134, hp: 5 },
+    boss: { name: 'Gate Golem', variant: 'moss', speedScale: 1.22, x: 5624, y: 454, arenaMinX: 5199, arenaMaxX: 5794, triggerX: 5134, hp: 5 },
   },
-  // Hedgehog Ridge · Expert (generated, seed 17041)
+  // Hedgehog Halls · Expert (generated, seed 17041)
   {
-    theme: THEMES.autumn,
+    theme: THEMES.templeHall,
     id: 17,
-    name: 'Hedgehog Ridge',
-    subtitle: 'Spiky hedgehogs patrol a ridge of sheer walls',
+    name: 'Hedgehog Halls',
+    subtitle: 'Spiky hedgehogs patrol halls of sheer walls',
     difficulty: 'Expert',
     width: 6224,
     height: 900,
@@ -197,14 +197,14 @@ export const EXPERT_STAGES: StageDefinition[] = [
     bats: [
       { x: 4923, y: 140 },
     ],
-    boss: { name: 'Ridge Brute', variant: 'forest', speedScale: 1.26, x: 5794, y: 380, arenaMinX: 5369, arenaMaxX: 5964, triggerX: 5304, hp: 5 },
+    boss: { name: 'Hall Golem', variant: 'forest', speedScale: 1.26, x: 5794, y: 380, arenaMinX: 5369, arenaMaxX: 5964, triggerX: 5304, hp: 5 },
   },
-  // Bat Caverns · Expert (generated, seed 18149)
+  // Bat Crypts · Expert (generated, seed 18149)
   {
-    theme: THEMES.crystal,
+    theme: THEMES.templeDeep,
     id: 18,
-    name: 'Bat Caverns',
-    subtitle: 'Bats dive from the dark: keep moving and look up',
+    name: 'Bat Crypts',
+    subtitle: 'Bats dive from the dark crypts: keep moving and look up',
     difficulty: 'Expert',
     width: 6750,
     height: 900,
@@ -301,14 +301,14 @@ export const EXPERT_STAGES: StageDefinition[] = [
       { x: 2010, y: 177, drop: 210, speed: 1.5, phase: 3.5 },
       { x: 4396, y: 8, drop: 210, speed: 1.7, phase: 0 },
     ],
-    boss: { name: 'Cavern King', variant: 'jade', speedScale: 1.3, x: 6320, y: 500, arenaMinX: 5895, arenaMaxX: 6490, triggerX: 5830, hp: 6 },
+    boss: { name: 'Crypt Golem', variant: 'jade', speedScale: 1.3, x: 6320, y: 500, arenaMinX: 5895, arenaMaxX: 6490, triggerX: 5830, hp: 6 },
   },
-  // Ember Spires · Expert (generated, seed 19257)
+  // Ember Sanctum · Expert (generated, seed 19257)
   {
-    theme: THEMES.volcano,
+    theme: THEMES.templeEmber,
     id: 19,
-    name: 'Ember Spires',
-    subtitle: 'Wall-jump up the burning spires above the jungle',
+    name: 'Ember Sanctum',
+    subtitle: 'Wall-jump up the burning towers of the sanctum',
     difficulty: 'Expert',
     width: 7197,
     height: 900,
@@ -398,14 +398,14 @@ export const EXPERT_STAGES: StageDefinition[] = [
       { x: 5083, y: 390, drop: 210, speed: 2, phase: 2 },
       { x: 5473, y: 121, drop: 210, speed: 1.6, phase: 4.8 },
     ],
-    boss: { name: 'Ember Titan', variant: 'ember', speedScale: 1.34, x: 6767, y: 380, arenaMinX: 6342, arenaMaxX: 6937, triggerX: 6277, hp: 6 },
+    boss: { name: 'Ember Golem', variant: 'ember', speedScale: 1.34, x: 6767, y: 380, arenaMinX: 6342, arenaMaxX: 6937, triggerX: 6277, hp: 6 },
   },
   // Moonlit Gauntlet · Expert (generated, seed 20363)
   {
-    theme: THEMES.storm,
+    theme: THEMES.templeMoon,
     id: 20,
     name: 'Moonlit Gauntlet',
-    subtitle: 'Everything at once, against the strongest gorilla of all',
+    subtitle: 'Everything at once, against the ancient stone giant',
     difficulty: 'Expert',
     width: 8109,
     height: 900,
@@ -505,6 +505,6 @@ export const EXPERT_STAGES: StageDefinition[] = [
       { x: 4213, y: 140 },
       { x: 5225, y: 140 },
     ],
-    boss: { name: 'Moon Emperor', variant: 'silverback', speedScale: 1.38, x: 7679, y: 380, arenaMinX: 7254, arenaMaxX: 7849, triggerX: 7189, hp: 7 },
+    boss: { name: 'Ancient Colossus', variant: 'silverback', speedScale: 1.38, x: 7679, y: 380, arenaMinX: 7254, arenaMaxX: 7849, triggerX: 7189, hp: 7 },
   },
 ];

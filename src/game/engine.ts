@@ -1,7 +1,7 @@
 import { t, TKey } from '../i18n';
 import { OutfitId } from './outfits';
 import { soundFX } from './audio';
-import { categoryOf, DAILY_INDEX, dailyTier, getStage, nextInCategory, STAGES } from './levels';
+import { categoryOf, DAILY_INDEX, dailyTier, getStage, nextInCategory, positionInCategory, STAGES } from './levels';
 import {
   FloatingText,
   MAGNET_RADIUS,
@@ -28,6 +28,7 @@ import {
   RuntimeVine,
 } from './renderer';
 import {
+  BossSpecies,
   BossStyle,
   GameState,
   GHOST_FRAME_SECONDS,
@@ -92,6 +93,58 @@ const BOSS_PATTERNS: Record<BossStyle, { normal: BossAttack[]; phase2?: BossAtta
     phase2: ['rain', 'leap', 'charge', 'rain', 'leap', 'fist'],
   },
 };
+
+/** One creature per category; the daily challenge follows its difficulty. */
+const SPECIES_BY_CATEGORY: Record<'easy' | 'medium' | 'hard' | 'expert', BossSpecies> = {
+  easy: 'gorilla',
+  medium: 'croc',
+  hard: 'eagle',
+  expert: 'golem',
+};
+
+function speciesFor(idx: number): BossSpecies {
+  return SPECIES_BY_CATEGORY[idx === DAILY_INDEX ? dailyTier() : categoryOf(idx).id];
+}
+
+/** Extra arena width added at load time, so every boss fight has room to move. */
+const ARENA_EXTRA = 300;
+
+/**
+ * Returns a copy of the stage with a wider boss arena (everything past it moves
+ * right) and escape ledges to jump onto: one near the start and one at the end.
+ * The golem stands in the way of the end, so it gets one high ledge instead,
+ * which doubles as the step up to its head.
+ */
+function roomierArena(stage: StageDefinition, species: BossSpecies): StageDefinition {
+  const b = stage.boss;
+  if (!b) return stage;
+  const arena = stage.platforms.find((p) => p.y === b.y && p.x <= b.arenaMinX && p.x + p.w >= b.arenaMaxX);
+  if (!arena) return stage;
+  const maxX = b.arenaMaxX + ARENA_EXTRA;
+  const platforms = stage.platforms.map((p) =>
+    p === arena ? { ...p, w: p.w + ARENA_EXTRA } : p.x >= b.arenaMaxX ? { ...p, x: p.x + ARENA_EXTRA } : p
+  );
+  const ledge = (x: number, rise: number) => ({ x: Math.round(x), y: b.y - rise, w: 150, h: 28, kind: 'stone' as const });
+  if (species === 'golem') platforms.push(ledge(b.arenaMinX + 190, 200));
+  else platforms.push(ledge(b.arenaMinX + 190, 105), ledge(maxX - 170, 105));
+  return {
+    ...stage,
+    width: stage.width + ARENA_EXTRA,
+    goal: { ...stage.goal, x: stage.goal.x + ARENA_EXTRA },
+    platforms,
+    boss: { ...b, arenaMaxX: maxX },
+  };
+}
+
+const BOSS_SIZE: Record<BossSpecies, { w: number; h: number }> = {
+  gorilla: { w: 68, h: 74 },
+  croc: { w: 150, h: 40 },
+  eagle: { w: 96, h: 56 },
+  golem: { w: 120, h: 220 },
+};
+
+/** Eagle cruising height above the floor: out of reach of a double jump from the floor. */
+const EAGLE_CRUISE = 330;
 
 const STYLE_BY_CATEGORY: Record<'easy' | 'medium' | 'hard' | 'expert', BossStyle> = {
   easy: 'thrower',
@@ -474,7 +527,7 @@ export class PlatformerEngine {
 
   private loadStage(idx: number, resetScoreOnFreshRun: boolean): void {
     this.stageIndex = idx;
-    this.stage = getStage(idx);
+    this.stage = roomierArena(getStage(idx), speciesFor(idx));
     this.bananasCollected = 0;
     this.checkpointReached = false;
     this.goalCleared = false;
@@ -655,14 +708,30 @@ export class PlatformerEngine {
     }));
     if (this.stage.boss) {
       const b = this.stage.boss;
+      const catId = idx === DAILY_INDEX ? dailyTier() : categoryOf(idx).id;
+      const species = SPECIES_BY_CATEGORY[catId];
+      const level = idx === DAILY_INDEX ? 2 : positionInCategory(idx);
+      const mega = level >= 4;
+      const size = BOSS_SIZE[species];
+      const scale = mega ? 1.2 : 1;
+      const bw = Math.round(size.w * scale);
+      const bh = Math.round(size.h * scale);
+      const arenaW = b.arenaMaxX - b.arenaMinX;
+      const startX =
+        species === 'golem'
+          ? b.arenaMinX + arenaW * 0.66
+          : species === 'croc'
+            ? b.arenaMinX + arenaW * 0.5 - bw / 2
+            : b.x;
+      const startY = species === 'eagle' ? b.y - EAGLE_CRUISE - bh : b.y - bh;
       this.boss = {
         name: b.name,
         variant: b.variant ?? 'silverback',
         speedScale: b.speedScale ?? 1,
-        x: b.x,
-        y: b.y - 74,
-        w: 68,
-        h: 74,
+        x: species === 'gorilla' ? b.x : startX,
+        y: species === 'gorilla' ? b.y - 74 : startY,
+        w: species === 'gorilla' ? 68 : bw,
+        h: species === 'gorilla' ? 74 : bh,
         vx: 0,
         vy: 0,
         floorY: b.y,
@@ -683,9 +752,20 @@ export class PlatformerEngine {
         scaleY: 1,
         defeatAnimTimer: 0,
         stompGuard: 0,
-        style: STYLE_BY_CATEGORY[idx === DAILY_INDEX ? dailyTier() : categoryOf(idx).id],
+        style: STYLE_BY_CATEGORY[catId],
         phase2: false,
+        species,
+        level,
+        mega,
+        targetX: 0,
+        targetY: 0,
+        homeY: b.y - EAGLE_CRUISE - bh,
+        combo: 0,
+        arm: null,
+        walls: [],
       };
+      if (species === 'croc') this.boss.state = 'submerged';
+      if (species === 'eagle') this.boss.state = 'fly';
     } else {
       this.boss = null;
     }
@@ -794,7 +874,7 @@ export class PlatformerEngine {
     this.updateCritters(dt);
     this.updateToucans(dt);
     this.updateCoconuts(dt);
-    this.updateGorillaBoss(dt);
+    this.updateBoss(dt);
     this.updateBossBananas(dt);
     this.updateBossHazards(dt);
 
@@ -813,9 +893,12 @@ export class PlatformerEngine {
       0,
       Math.min(this.stage.width - viewW, this.monkey.x + this.monkey.w / 2 + lookAhead - viewW * 0.38)
     );
+    // Tall bosses (the eagle up in the air, the stone giant) need more room above the monkey.
+    const tallBoss =
+      this.boss && this.boss.engaged && this.boss.alive && (this.boss.species === 'eagle' || this.boss.species === 'golem');
     const targetCamY = Math.max(
       0,
-      Math.min(this.stage.height - viewH, this.monkey.y + this.monkey.h / 2 - viewH * 0.54)
+      Math.min(this.stage.height - viewH, this.monkey.y + this.monkey.h / 2 - viewH * (tallBoss ? 0.7 : 0.54))
     );
     const camLerp = 1 - Math.exp(-8.5 * dt);
     this.cameraX += (targetCamX - this.cameraX) * camLerp;
@@ -999,6 +1082,9 @@ export class PlatformerEngine {
       if (cp.state !== 'fallen') {
         solids.push({ rect: cp, crumble: cp });
       }
+    }
+    for (const r of this.bossSolids()) {
+      solids.push({ rect: r });
     }
 
     // Move X & resolve
@@ -1631,64 +1717,474 @@ export class PlatformerEngine {
         m.vy = -420;
         m.vx = awayFromBoss * 300;
       } else if (fallingOntoHead) {
-        boss.hp -= 1;
-        boss.stompGuard = BOSS_STOMP_GUARD;
-        boss.hitFlashTimer = 0.16;
-        boss.scaleX = 1.32;
-        boss.scaleY = 0.72;
-        m.y = boss.y - m.h;
-        m.vy = -645;
-        // Bounce off to the side so the monkey doesn't land straight back on its head.
-        m.vx = awayFromBoss * 320;
-        m.jumpsRemaining = 1;
-        m.scaleX = 1.24;
-        m.scaleY = 0.78;
-        this.hitstopTimer = 0.065;
-        this.shakeIntensity = 10;
-
-        if (boss.hp <= 0) {
-          boss.hp = 0;
-          boss.alive = false;
-          boss.defeatAnimTimer = 0.85;
-          this.shockwaves = [];
-          this.rainCoconuts = [];
-          for (const bb of this.bossBananas) {
-            if (bb.active) {
-              bb.active = false;
-              this.spawnBurst(bb.x, bb.y, 6, '#FACC15', 'star', 140);
-            }
-          }
-          this.addScore(1000, bcx, boss.y - 14, '#FDE047');
-          this.spawnBurst(bcx, boss.y + boss.h / 2, 34, '#FACC15', 'star', 340);
-          soundFX.playBossDefeat();
-          this.callbacks.onEvent?.('bossDefeated');
-        } else {
+        this.bounceOffBoss(boss.y, awayFromBoss);
+        if (this.hitBoss(boss)) {
           boss.state = 'hurt';
           boss.timer = 0;
           boss.vx = 0;
-          // Storm bosses get a second, harder phase at half health.
-          if (boss.style === 'storm' && !boss.phase2 && boss.hp <= Math.ceil(boss.maxHp / 2)) {
-            boss.phase2 = true;
-            boss.attackCounter = 0;
-            this.floatingTexts.push({
-              x: bcx,
-              y: boss.y - 40,
-              vy: -40,
-              text: t('popStorm'),
-              color: '#FCA5A5',
-              life: 1.4,
-              maxLife: 1.4,
-            });
-          }
-          this.addScore(250, bcx, boss.y - 12, '#FDE047');
-          this.spawnBurst(bcx, boss.y + 12, 16, '#FDBA74', 'star', 250);
-          soundFX.playBossHit();
         }
-        this.emitHud(true);
       } else if (boss.state !== 'hurt') {
         this.damageMonkey(awayFromBoss, false);
       }
     }
+  }
+
+  /** Runs the boss: timers, engagement, then the species' own behaviour. */
+  private updateBoss(dt: number): void {
+    const boss = this.boss;
+    if (!boss) return;
+    if (boss.species === 'gorilla') {
+      this.updateGorillaBoss(dt);
+      return;
+    }
+    if (!boss.alive) {
+      if (boss.defeatAnimTimer > 0) boss.defeatAnimTimer = Math.max(0, boss.defeatAnimTimer - dt);
+      boss.arm = null;
+      boss.walls = [];
+      return;
+    }
+    if (boss.hitFlashTimer > 0) boss.hitFlashTimer = Math.max(0, boss.hitFlashTimer - dt);
+    if (boss.stompGuard > 0) boss.stompGuard = Math.max(0, boss.stompGuard - dt);
+    boss.scaleX += (1 - boss.scaleX) * Math.min(1, dt * 12);
+    boss.scaleY += (1 - boss.scaleY) * Math.min(1, dt * 12);
+
+    const m = this.monkey;
+    if (!boss.engaged) {
+      if (m.x + m.w / 2 >= boss.triggerX) {
+        boss.engaged = true;
+        boss.timer = 0;
+        this.shakeIntensity = Math.max(this.shakeIntensity, 6);
+        soundFX.playBossRoar();
+      } else {
+        return;
+      }
+    }
+    boss.timer += dt;
+    if (boss.species === 'croc') this.updateCroc(boss, dt);
+    else if (boss.species === 'eagle') this.updateEagle(boss, dt);
+    else this.updateGolem(boss, dt);
+  }
+
+  /** Speed for this fight: base scale, +10% per hit taken, +15% in phase 2. */
+  private bossSpeed(boss: RuntimeGorillaBoss): number {
+    return boss.speedScale * (1 + BOSS_SPEEDUP_PER_HIT * (boss.maxHp - boss.hp)) * (boss.phase2 ? 1.15 : 1);
+  }
+
+  /** Monkey bounces off a boss it just stomped: up and away. */
+  private bounceOffBoss(topY: number, awayDir: number): void {
+    const m = this.monkey;
+    m.y = topY - m.h;
+    m.vy = -645;
+    m.vx = awayDir * 320;
+    m.jumpsRemaining = 1;
+    m.scaleX = 1.24;
+    m.scaleY = 0.78;
+  }
+
+  /**
+   * A stomp landed: lose a heart, maybe enter phase 2, maybe be defeated.
+   * Returns true if the boss is still alive (the caller sets its hurt state).
+   */
+  private hitBoss(boss: RuntimeGorillaBoss): boolean {
+    const bcx = boss.x + boss.w / 2;
+    boss.hp -= 1;
+    boss.stompGuard = BOSS_STOMP_GUARD;
+    boss.hitFlashTimer = 0.16;
+    boss.scaleX = 1.32;
+    boss.scaleY = 0.72;
+    this.hitstopTimer = 0.065;
+    this.shakeIntensity = 10;
+
+    if (boss.hp <= 0) {
+      boss.hp = 0;
+      boss.alive = false;
+      boss.defeatAnimTimer = 0.85;
+      boss.arm = null;
+      boss.walls = [];
+      this.shockwaves = [];
+      this.rainCoconuts = [];
+      for (const bb of this.bossBananas) {
+        if (bb.active) {
+          bb.active = false;
+          this.spawnBurst(bb.x, bb.y, 6, '#FACC15', 'star', 140);
+        }
+      }
+      this.addScore(1000, bcx, boss.y - 14, '#FDE047');
+      this.spawnBurst(bcx, boss.y + boss.h / 2, 34, '#FACC15', 'star', 340);
+      soundFX.playBossDefeat();
+      this.callbacks.onEvent?.('bossDefeated');
+      this.emitHud(true);
+      return false;
+    }
+
+    // Storm gorillas and the mega bosses get a harder second phase at half health.
+    const hasPhase2 = boss.species === 'gorilla' ? boss.style === 'storm' : boss.mega;
+    if (hasPhase2 && !boss.phase2 && boss.hp <= Math.ceil(boss.maxHp / 2)) {
+      boss.phase2 = true;
+      boss.attackCounter = 0;
+      this.floatingTexts.push({
+        x: bcx,
+        y: boss.y - 40,
+        vy: -40,
+        text: boss.species === 'gorilla' ? t('popStorm') : t('popEnraged'),
+        color: '#FCA5A5',
+        life: 1.4,
+        maxLife: 1.4,
+      });
+    }
+    this.addScore(250, bcx, boss.y - 12, '#FDE047');
+    this.spawnBurst(bcx, boss.y + 12, 16, '#FDBA74', 'star', 250);
+    soundFX.playBossHit();
+    this.emitHud(true);
+    return true;
+  }
+
+  /** Picks the next attack from a list that grows with the boss level. */
+  private nextAttack<T>(boss: RuntimeGorillaBoss, byLevel: T[][], phase2: T[] | null): T {
+    const list = boss.phase2 && phase2 ? phase2 : byLevel[Math.min(boss.level, byLevel.length - 1)];
+    const a = list[boss.attackCounter % list.length];
+    boss.attackCounter += 1;
+    return a;
+  }
+
+  // ---------------- Crocodile (Medium): hides in the pool, snaps, then rests ----------------
+  private updateCroc(boss: RuntimeGorillaBoss, dt: number): void {
+    const m = this.monkey;
+    const mcx = m.x + m.w / 2;
+    const spd = this.bossSpeed(boss);
+    const floor = boss.floorY;
+    const minX = boss.arenaMinX + 10;
+    const maxX = boss.arenaMaxX - boss.w - 10;
+    const cx = () => boss.x + boss.w / 2;
+
+    if (boss.state === 'submerged') {
+      // Swim under water toward the monkey (only eyes and ripples show)
+      boss.y = floor - boss.h * 0.25;
+      const target = Math.max(minX, Math.min(maxX, mcx - boss.w / 2));
+      const sp = (160 + boss.level * 25) * spd;
+      boss.x += Math.sign(target - boss.x) * Math.min(Math.abs(target - boss.x), sp * dt);
+      boss.facing = mcx >= cx() ? 1 : -1;
+      if (boss.timer >= Math.max(0.6, 1.3 - boss.level * 0.1) / spd) {
+        boss.state = 'bubbles';
+        boss.timer = 0;
+        boss.targetX = Math.max(boss.arenaMinX + 40, Math.min(boss.arenaMaxX - 40, mcx));
+      }
+    } else if (boss.state === 'bubbles') {
+      // Telegraph: bubbles where it will snap
+      boss.x = boss.targetX - boss.w / 2;
+      if (boss.timer >= Math.max(0.45, 0.8 - boss.level * 0.06) / spd) {
+        boss.state = 'snap';
+        boss.timer = 0;
+        soundFX.playBossPunch();
+        this.shakeIntensity = Math.max(this.shakeIntensity, 5);
+      }
+    } else if (boss.state === 'snap') {
+      // Jaws burst up out of the water and fall back
+      const dur = 0.55;
+      const k = Math.min(1, boss.timer / dur);
+      const lift = Math.sin(k * Math.PI) * 140;
+      boss.y = floor - boss.h - lift;
+      const jaws = { x: boss.targetX - 36, y: boss.y - 30, w: 72, h: floor - (boss.y - 30) };
+      if (rectsOverlap(m, jaws)) this.damageMonkey(mcx < boss.targetX ? -1 : 1, false);
+      if (k >= 1) {
+        boss.timer = 0;
+        if (boss.combo > 0) {
+          boss.combo -= 1;
+          boss.state = 'submerged';
+          boss.timer = 0.9 / spd; // short swim before the next snap
+        } else {
+          boss.state = 'surfaced';
+          boss.y = floor - boss.h;
+          boss.shotsFired = 0;
+          boss.scaleX = 1.2;
+          boss.scaleY = 0.8;
+        }
+      }
+    } else if (boss.state === 'surfaced') {
+      // Resting on the surface: this is the moment to jump on its back
+      boss.y = floor - boss.h;
+      boss.facing = mcx >= cx() ? 1 : -1;
+      if (boss.level >= 1 && boss.shotsFired === 0 && boss.timer >= 0.45) {
+        // Tail slap: a wave along the ground toward the monkey
+        boss.shotsFired = 1;
+        const dir = (mcx >= cx() ? 1 : -1) as 1 | -1;
+        this.shockwaves.push({ x: cx() + dir * (boss.w / 2), floorY: floor, dir, speed: SHOCKWAVE_SPEED * Math.max(1, spd), age: 0 });
+        soundFX.playBossSlam();
+      }
+      if ((boss.mega || boss.phase2) && boss.shotsFired === 1 && boss.timer >= 0.7) {
+        // Mega: spits two water blobs
+        boss.shotsFired = 2;
+        const mouth = cx() + boss.facing * (boss.w / 2);
+        this.spawnBossBanana(mouth, floor - 30, boss.facing * 330 * spd, -380, 640);
+        this.spawnBossBanana(mouth, floor - 30, boss.facing * 230 * spd, -480, 640);
+        soundFX.playBananaThrow();
+      }
+      // Rest windows don't speed up with hits: there is always time to jump on it.
+      if (boss.timer >= Math.max(1.1, 1.7 - boss.level * 0.12)) {
+        boss.state = 'diving';
+        boss.timer = 0;
+      }
+    } else if (boss.state === 'diving') {
+      boss.y = Math.min(floor - boss.h * 0.25, boss.y + 200 * dt);
+      if (boss.timer >= 0.35) {
+        boss.state = 'submerged';
+        boss.timer = 0;
+        // Level 3+: two snaps in a row; phase 2: three
+        boss.combo = boss.phase2 ? 2 : boss.level >= 3 ? 1 : 0;
+      }
+    }
+
+    // Stomp on its back while it rests on the surface
+    if (boss.state === 'surfaced') {
+      const back = { x: boss.x + 10, y: boss.y - 4, w: boss.w - 20, h: boss.h };
+      if (rectsOverlap(m, back)) {
+        const fromAbove = m.vy > 0 && m.y + m.h - m.vy * dt <= boss.y + 16;
+        const away = mcx < cx() ? -1 : 1;
+        if (fromAbove && boss.stompGuard <= 0) {
+          this.bounceOffBoss(boss.y, away);
+          if (this.hitBoss(boss)) {
+            boss.state = 'diving';
+            boss.timer = 0;
+          }
+        } else if (fromAbove) {
+          this.bounceOffBoss(boss.y, away);
+          m.vy = -420;
+        }
+        // Bumping into a resting croc from the side is harmless: the jaws are the danger.
+      }
+    }
+  }
+
+  // ---------------- Giant eagle (Hard): flies out of reach, dives, rests on the ground ----------------
+  private updateEagle(boss: RuntimeGorillaBoss, dt: number): void {
+    const m = this.monkey;
+    const mcx = m.x + m.w / 2;
+    const spd = this.bossSpeed(boss);
+    const floor = boss.floorY;
+    const cx = () => boss.x + boss.w / 2;
+    const groundY = floor - boss.h;
+
+    if (boss.state === 'fly') {
+      // Patrol back and forth high above the arena
+      const span = boss.arenaMaxX - boss.arenaMinX - boss.w;
+      const t2 = this.worldTime * 0.5 * spd;
+      boss.x = boss.arenaMinX + (0.5 + 0.5 * Math.sin(t2)) * span;
+      boss.y = boss.homeY + Math.sin(this.worldTime * 3) * 10;
+      boss.facing = Math.cos(t2) >= 0 ? 1 : -1;
+      if (boss.timer >= Math.max(0.8, 1.6 - boss.level * 0.12) / spd) {
+        boss.timer = 0;
+        const attack = this.nextAttack<'dive' | 'rocks' | 'gust'>(
+          boss,
+          [['dive'], ['dive', 'rocks'], ['dive', 'rocks', 'gust'], ['dive', 'dive', 'rocks', 'gust'], ['dive', 'rocks', 'dive', 'gust']],
+          ['dive', 'rocks', 'dive', 'gust', 'rocks']
+        );
+        if (attack === 'dive') {
+          boss.state = 'diveWindup';
+          boss.targetX = Math.max(boss.arenaMinX, Math.min(boss.arenaMaxX - boss.w, mcx - boss.w / 2));
+          boss.targetY = groundY;
+          soundFX.playBossRoar();
+        } else if (attack === 'rocks') {
+          boss.state = 'rain';
+          const count = 3 + Math.min(3, boss.level) + (boss.phase2 ? 1 : 0);
+          for (let i = 0; i < count; i++) {
+            const x = i === 0 ? mcx : boss.arenaMinX + 40 + Math.random() * (boss.arenaMaxX - boss.arenaMinX - 80);
+            this.rainCoconuts.push({ x: Math.round(x), y: floor - RAIN_FALL_HEIGHT, vy: 0, floorY: floor, warn: 0.8 + i * 0.2, rotation: Math.random() * Math.PI });
+          }
+          soundFX.playBossSlam();
+        } else {
+          boss.state = 'gust';
+        }
+      }
+    } else if (boss.state === 'diveWindup') {
+      // Hover and aim: the dashed line shows where it will strike
+      boss.facing = boss.targetX + boss.w / 2 >= cx() ? 1 : -1;
+      boss.y = boss.homeY - Math.min(1, boss.timer / 0.3) * 20;
+      if (boss.timer >= 0.7 / spd) {
+        boss.state = 'dive';
+        boss.timer = 0;
+      }
+    } else if (boss.state === 'dive') {
+      const dx = boss.targetX - boss.x;
+      const dy = boss.targetY - boss.y;
+      const dist = Math.hypot(dx, dy);
+      const step = 780 * spd * dt;
+      if (dist <= step) {
+        boss.x = boss.targetX;
+        boss.y = boss.targetY;
+        boss.state = 'grounded';
+        boss.timer = 0;
+        this.shakeIntensity = Math.max(this.shakeIntensity, 7);
+        this.spawnBurst(cx(), floor, 12, '#E7E5E4', 'circle', 200);
+        soundFX.playBossSlam();
+      } else {
+        boss.x += (dx / dist) * step;
+        boss.y += (dy / dist) * step;
+        if (rectsOverlap(m, boss)) this.damageMonkey(dx >= 0 ? 1 : -1, false);
+      }
+    } else if (boss.state === 'grounded') {
+      // Catching its breath on the ground: jump on it now
+      boss.y = groundY;
+      if (boss.timer >= Math.max(1.3, 1.9 - boss.level * 0.1)) {
+        boss.state = 'takeoff';
+        boss.timer = 0;
+      }
+    } else if (boss.state === 'takeoff') {
+      boss.y -= 420 * dt;
+      if (boss.y <= boss.homeY) {
+        boss.y = boss.homeY;
+        boss.state = 'fly';
+        boss.timer = 0;
+      }
+    } else if (boss.state === 'rain') {
+      if (boss.timer >= 0.6) {
+        boss.state = 'fly';
+        boss.timer = 0;
+      }
+    } else if (boss.state === 'gust') {
+      // Wing gust pushes the monkey away from under the eagle
+      const dir = mcx >= cx() ? 1 : -1;
+      m.vx = Math.max(-420, Math.min(420, m.vx + dir * 1500 * dt));
+      if (boss.timer >= 1.6) {
+        boss.state = 'fly';
+        boss.timer = 0;
+      }
+    }
+
+    // Stomp only while it rests on the ground
+    if (boss.state === 'grounded' && rectsOverlap(m, boss)) {
+      const fromAbove = m.vy > 0 && m.y + m.h - m.vy * dt <= boss.y + 20;
+      const away = mcx < cx() ? -1 : 1;
+      if (fromAbove && boss.stompGuard <= 0) {
+        this.bounceOffBoss(boss.y, away);
+        if (this.hitBoss(boss)) {
+          boss.state = 'takeoff';
+          boss.timer = 0;
+        }
+      } else if (fromAbove) {
+        this.bounceOffBoss(boss.y, away);
+        m.vy = -420;
+      }
+      // Bumping into a resting eagle from the side is harmless.
+    }
+  }
+
+  // ---------------- Stone golem (Expert): a living wall; hit the crystal on its head ----------------
+  private updateGolem(boss: RuntimeGorillaBoss, dt: number): void {
+    const m = this.monkey;
+    const mcx = m.x + m.w / 2;
+    const spd = this.bossSpeed(boss);
+    const floor = boss.floorY;
+    boss.facing = -1;
+
+    // Raised walls rise, stand, then sink
+    for (const w of boss.walls) {
+      w.life -= dt;
+      w.rise = w.life > 0 ? Math.min(1, w.rise + dt * 2.5) : Math.max(0, w.rise - dt * 2);
+      w.h = Math.round(w.full * w.rise);
+      w.y = floor - w.h;
+    }
+    boss.walls = boss.walls.filter((w) => w.life > 0 || w.rise > 0);
+
+    if (boss.state === 'idle') {
+      if (boss.timer >= Math.max(0.7, 1.4 - boss.level * 0.12) / spd) {
+        boss.timer = 0;
+        const attack = this.nextAttack<'slam' | 'walls' | 'rocks'>(
+          boss,
+          [['slam'], ['slam', 'walls'], ['slam', 'walls', 'slam'], ['slam', 'slam', 'walls'], ['slam', 'walls', 'slam']],
+          ['slam', 'rocks', 'walls', 'slam', 'rocks']
+        );
+        if (attack === 'slam') {
+          boss.state = 'slamWindup';
+          boss.targetX = Math.max(boss.arenaMinX + 50, Math.min(boss.x - 70, mcx));
+          soundFX.playBossRoar();
+        } else if (attack === 'walls') {
+          boss.state = 'walls';
+          for (const off of [170, 470]) {
+            const x = boss.x - off;
+            if (x < boss.arenaMinX + 40) continue;
+            if (Math.abs(mcx - (x + 18)) < 60) continue; // never raise a wall under the monkey
+            boss.walls.push({ x, y: floor, w: 36, h: 0, full: 170, rise: 0, life: 4.5 });
+          }
+          soundFX.playBossSlam();
+          this.shakeIntensity = Math.max(this.shakeIntensity, 5);
+        } else {
+          boss.state = 'rain';
+          for (let i = 0; i < 4; i++) {
+            const x = i === 0 ? mcx : boss.arenaMinX + 40 + Math.random() * (boss.x - boss.arenaMinX - 60);
+            this.rainCoconuts.push({ x: Math.round(x), y: floor - RAIN_FALL_HEIGHT, vy: 0, floorY: floor, warn: 0.8 + i * 0.22, rotation: 0 });
+          }
+        }
+      }
+    } else if (boss.state === 'slamWindup') {
+      if (boss.timer >= 0.85 / spd) {
+        boss.state = 'slam';
+        boss.timer = 0;
+        this.shakeIntensity = Math.max(this.shakeIntensity, 9);
+        soundFX.playBossSlam();
+        this.spawnBurst(boss.targetX, floor - 4, 14, '#A8A29E', 'circle', 220);
+      }
+    } else if (boss.state === 'slam') {
+      // The fist hits the ground; then the arm stays down as a bridge to the golem
+      const fist = { x: boss.targetX - 45, y: floor - 90, w: 90, h: 90 };
+      if (boss.timer < 0.15 && rectsOverlap(m, fist)) this.damageMonkey(mcx < boss.targetX ? -1 : 1, false);
+      if (boss.timer >= 0.15) {
+        // A low step: too low to walk under, so it always works as a stair to the head
+        boss.arm = { x: boss.targetX - 45, y: floor - 62, w: boss.x - (boss.targetX - 45), h: 24 };
+        if (rectsOverlap(m, boss.arm)) {
+          // The arm lands under the monkey: lift it on top
+          m.y = boss.arm.y - m.h;
+          m.vy = Math.min(m.vy, 0);
+        }
+        boss.state = 'armRest';
+        boss.timer = 0;
+      }
+    } else if (boss.state === 'armRest') {
+      if (boss.timer >= Math.max(1.7, 2.4 - boss.level * 0.15)) {
+        boss.arm = null;
+        boss.state = 'idle';
+        boss.timer = 0;
+      }
+    } else if (boss.state === 'walls' || boss.state === 'rain') {
+      if (boss.timer >= 0.6) {
+        boss.state = 'idle';
+        boss.timer = 0;
+      }
+    } else if (boss.state === 'hurt') {
+      if (boss.timer >= 0.5) {
+        boss.state = 'idle';
+        boss.timer = 0;
+      }
+    }
+
+    // The crystal on its head: land on top of the golem
+    const onTop =
+      m.grounded &&
+      Math.abs(m.y + m.h - boss.y) <= 3 &&
+      m.x + m.w > boss.x + 6 &&
+      m.x < boss.x + boss.w - 6;
+    if (onTop && boss.stompGuard <= 0) {
+      this.bounceOffBoss(boss.y, -1);
+      m.vx = -300;
+      boss.arm = null;
+      if (this.hitBoss(boss)) {
+        boss.state = 'hurt';
+        boss.timer = 0;
+      }
+    } else if (onTop) {
+      // Guarded: knocked off the head
+      m.vy = -380;
+      m.vx = -320;
+    }
+  }
+
+  /** Solid parts of the boss the monkey can stand on or wall-jump off (golem body, arm, walls). */
+  private bossSolids(): Rect[] {
+    const boss = this.boss;
+    if (!boss || !boss.alive || boss.species !== 'golem') return [];
+    const out: Rect[] = [{ x: boss.x, y: boss.y, w: boss.w, h: boss.h }];
+    if (boss.arm) out.push(boss.arm);
+    for (const w of boss.walls) if (w.h > 4) out.push(w);
+    return out;
   }
 
   /** Moves boss shockwaves and coconut rain, and hurts the monkey on contact. */
