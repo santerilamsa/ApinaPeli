@@ -4,15 +4,33 @@ import { categoryTreasures, getStageRecord, Progress } from '../game/progress';
 import { formatTrialTime, TrialBests } from '../game/timeTrials';
 import { categoryName, t, TKey } from '../i18n';
 
-/** Node spots along the winding path, in the 360 x 150 map box. */
-const NODES: [number, number][] = [
-  [40, 106],
-  [110, 62],
-  [180, 100],
-  [250, 58],
-  [320, 94],
-];
-const PATH = 'M40 106 Q75 58 110 62 T180 100 T250 58 T320 94';
+/** Map box: 360 wide, 200 high (two rows of stops snake across it). */
+const MAP_W = 360;
+const MAP_H = 200;
+
+/**
+ * Stops along a winding path: one row for up to 5 stages, otherwise a snake of
+ * two rows (left to right, then back) so the buttons never crowd on a phone.
+ */
+function layout(n: number): { nodes: [number, number][]; path: string } {
+  if (n <= 5) {
+    const nodes: [number, number][] = Array.from({ length: n }, (_, i) => [
+      40 + (i * 280) / Math.max(1, n - 1),
+      i % 2 === 0 ? 150 : 108,
+    ]);
+    const path = nodes.map(([x, y], i) => (i === 0 ? `M${x} ${y}` : `L${x} ${y}`)).join(' ');
+    return { nodes, path };
+  }
+  const top = Math.ceil(n / 2);
+  const bottom = n - top;
+  const xs = (k: number, count: number) => 45 + (k * 270) / Math.max(1, count - 1);
+  const nodes: [number, number][] = [];
+  for (let i = 0; i < top; i++) nodes.push([xs(i, top), i % 2 === 0 ? 62 : 48]);
+  for (let i = 0; i < bottom; i++) nodes.push([xs(bottom - 1 - i, bottom), i % 2 === 0 ? 158 : 144]);
+  const pts = nodes.map(([x, y]) => `${x} ${y}`);
+  const path = `M${pts[0]} ` + pts.slice(1).map((p, i) => (i === top - 1 ? `C 360 80 360 140 ${p}` : `L${p}`)).join(' ');
+  return { nodes, path };
+}
 
 /** Background silhouettes per world (jungle, swamp, mountains, temple). */
 function Scenery({ id, hill, dark }: { id: StageCategory['id']; hill: string; dark: string }) {
@@ -43,6 +61,20 @@ function Scenery({ id, hill, dark }: { id: StageCategory['id']; hill: string; da
             <line x1={x + 4} y1="88" x2={x - 18} y2="74" strokeWidth="4" />
           </g>
         ))}
+      </g>
+    );
+  }
+  if (id === 'legend') {
+    return (
+      <g>
+        <polygon points="70,150 180,34 290,150" fill={hill} opacity="0.85" />
+        <polygon points="160,40 200,40 190,60 170,60" fill="#F97316" opacity="0.9" />
+        <path d="M180 40 Q175 80 160 150" stroke="#F97316" strokeWidth="4" fill="none" opacity="0.8" />
+        <path d="M184 44 Q200 90 220 150" stroke="#FACC15" strokeWidth="3" fill="none" opacity="0.6" />
+        {[150, 175, 200].map((x, i) => (
+          <circle key={x} cx={x + i * 4} cy={22 - i * 6} r={8 + i * 3} fill="#57534E" opacity={0.5 - i * 0.1} />
+        ))}
+        <rect x="0" y="138" width="360" height="12" fill="#F97316" opacity="0.35" />
       </g>
     );
   }
@@ -98,6 +130,7 @@ interface WorldMapProps {
  */
 export function WorldMap({ category, progress, selectedStage, trial, trialBests, playable, onSelectStage }: WorldMapProps) {
   const theme = STAGES[category.stages[0]].theme;
+  const { nodes, path } = layout(category.stages.length);
   const gradId = `wm-sky-${category.id}`;
   return (
     <div
@@ -105,18 +138,20 @@ export function WorldMap({ category, progress, selectedStage, trial, trialBests,
       role="group"
       aria-label={t('categoryStages', { category: categoryName(category.id) })}
     >
-      <svg viewBox="0 0 360 150" className="block h-auto w-full" aria-hidden="true" preserveAspectRatio="none">
+      <svg viewBox={`0 0 ${MAP_W} ${MAP_H}`} className="block h-auto w-full" aria-hidden="true" preserveAspectRatio="none">
         <defs>
           <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor={theme.skyTop} />
             <stop offset="1" stopColor={theme.skyBottom} />
           </linearGradient>
         </defs>
-        <rect width="360" height="150" fill={`url(#${gradId})`} />
+        <rect width={MAP_W} height={MAP_H} fill={`url(#${gradId})`} />
         <circle cx="300" cy="30" r="16" fill={theme.sunColor} opacity="0.7" />
-        <Scenery id={category.id} hill={theme.midHillColor} dark={theme.trunkColor} />
-        <path d={PATH} fill="none" stroke="#0B1D13" strokeOpacity="0.45" strokeWidth="9" strokeLinecap="round" />
-        <path d={PATH} fill="none" stroke="#FDE68A" strokeWidth="3" strokeDasharray="7 7" strokeLinecap="round" />
+        <g transform={`translate(0 ${MAP_H - 150})`}>
+          <Scenery id={category.id} hill={theme.midHillColor} dark={theme.trunkColor} />
+        </g>
+        <path d={path} fill="none" stroke="#0B1D13" strokeOpacity="0.45" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+        <path d={path} fill="none" stroke="#FDE68A" strokeWidth="3" strokeDasharray="7 7" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
       <div className="absolute left-2 top-1.5 rounded-md bg-[#0B1D13]/75 px-2 py-0.5 text-xs font-bold text-[#F7F9F2]">
         {t(`world_${category.id}` as TKey)}
@@ -128,7 +163,7 @@ export function WorldMap({ category, progress, selectedStage, trial, trialBests,
 
       {category.stages.map((idx, pos) => {
         const st = STAGES[idx];
-        const [x, y] = NODES[pos];
+        const [x, y] = nodes[pos];
         const unlocked = playable(idx);
         const active = selectedStage === idx;
         const rec = getStageRecord(progress, idx);
@@ -147,7 +182,7 @@ export function WorldMap({ category, progress, selectedStage, trial, trialBests,
           <div
             key={st.id}
             className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
-            style={{ left: `${(x / 360) * 100}%`, top: `${(y / 150) * 100}%` }}
+            style={{ left: `${(x / MAP_W) * 100}%`, top: `${(y / MAP_H) * 100}%` }}
           >
             <button
               type="button"

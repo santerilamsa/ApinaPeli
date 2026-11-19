@@ -58,7 +58,8 @@ export const MAX_STARS = STAGES.length * 3;
 export function isStageUnlocked(progress: Progress, stageIndex: number): boolean {
   const order = categoryOf(stageIndex).stages;
   const pos = order.indexOf(stageIndex);
-  return pos <= 0 || getStageRecord(progress, order[pos - 1]).cleared;
+  // A stage already cleared stays open even if newer stages were added before it.
+  return pos <= 0 || getStageRecord(progress, stageIndex).cleared || getStageRecord(progress, order[pos - 1]).cleared;
 }
 
 /** The first uncleared stage of a category (or its last stage once all are cleared). */

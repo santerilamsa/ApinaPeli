@@ -50,7 +50,7 @@ export interface RuntimeBeetle {
    * The ground patroller takes a world's look and habits: a beetle in the jungle,
    * a hopping frog in the swamp, a charging goat in the mountains, a scarab in the temple.
    */
-  kind: 'beetle' | 'frog' | 'goat' | 'scarab';
+  kind: 'beetle' | 'frog' | 'goat' | 'scarab' | 'salamander';
   /** Ground level (top y when standing), for the frog's hops. */
   baseY: number;
   vy: number;
@@ -75,6 +75,8 @@ export interface RuntimeSpikeTrap {
   w: number;
   /** Seconds into the cycle (SPIKE_CYCLE long). */
   t: number;
+  /** Volcano: a fire geyser instead of spikes (taller, same timing). */
+  fire?: boolean;
 }
 
 export interface RuntimeToucan {
@@ -167,7 +169,7 @@ export interface RuntimeBossBanana {
   spin: number;
   active: boolean;
   /** What is thrown: a banana (gorilla), a water blob (croc) or a rock (stone giant). */
-  kind?: 'banana' | 'water' | 'rock';
+  kind?: 'banana' | 'water' | 'rock' | 'fire';
 }
 
 export interface RuntimeGorillaBoss {
@@ -223,7 +225,13 @@ export interface RuntimeGorillaBoss {
     | 'stuck'
     | 'boulderWindup'
     | 'rollWindup'
-    | 'roll';
+    | 'roll'
+    // Fire serpent
+    | 'burrow'
+    | 'erupt'
+    | 'arc'
+    | 'spitWindup'
+    | 'rest';
   timer: number;
   attackCounter: number;
   shotsFired: number;
@@ -545,6 +553,7 @@ export function renderGameWorld(
     if (beetle.alive || beetle.squashTimer > 0) {
       if (beetle.kind === 'frog') drawFrog(ctx, beetle);
       else if (beetle.kind === 'goat') drawGoat(ctx, beetle, worldTime);
+      else if (beetle.kind === 'salamander') drawSalamander(ctx, beetle, worldTime);
       else drawBeetle(ctx, beetle);
     }
   }
@@ -571,6 +580,7 @@ export function renderGameWorld(
     if (sp === 'croc') drawCrocBoss(ctx, world.boss, worldTime);
     else if (sp === 'eagle') drawEagleBoss(ctx, world.boss, worldTime);
     else if (sp === 'golem') drawGolemBoss(ctx, world.boss, worldTime);
+    else if (sp === 'serpent') drawSerpentBoss(ctx, world.boss, worldTime);
     else drawGorillaBoss(ctx, world.boss, worldTime);
   }
 
@@ -1623,6 +1633,10 @@ function drawSpikeTrap(ctx: CanvasRenderingContext2D, sp: RuntimeSpikeTrap, time
   let k = 0;
   if (t >= 1.2 && t < 1.6) k = 0.18 + Math.sin(time * 60) * 0.05;
   else if (t >= 1.6) k = Math.min(1, (t - 1.6) / 0.08) * (t > 2.45 ? Math.max(0, (SPIKE_CYCLE - t) / 0.15) : 1);
+  if (sp.fire) {
+    drawGeyser(ctx, sp, k, t, time);
+    return;
+  }
   ctx.save();
   // Slot in the floor
   ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
@@ -1644,6 +1658,93 @@ function drawSpikeTrap(ctx: CanvasRenderingContext2D, sp: RuntimeSpikeTrap, time
       ctx.stroke();
     }
   }
+  ctx.restore();
+}
+
+/** Volcano vent: glowing crack, sputters when about to blow, then a column of fire. */
+function drawGeyser(ctx: CanvasRenderingContext2D, sp: RuntimeSpikeTrap, k: number, t: number, time: number): void {
+  ctx.save();
+  const cx = sp.x + sp.w / 2;
+  // Glowing vent in the floor
+  ctx.fillStyle = t >= 1.2 ? '#F97316' : 'rgba(249, 115, 22, 0.55)';
+  ctx.fillRect(sp.x + 6, sp.y - 3, sp.w - 12, 4);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+  ctx.fillRect(sp.x + 2, sp.y - 1, sp.w - 4, 3);
+  if (t >= 1.2 && t < 1.6) {
+    // Sputtering sparks: warning
+    ctx.fillStyle = '#FDE047';
+    for (let i = 0; i < 4; i++) {
+      const ph = (time * 3 + i * 0.27) % 1;
+      ctx.beginPath();
+      ctx.arc(cx + Math.sin(i * 2.3 + time * 9) * 12, sp.y - 4 - ph * 22, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  if (k > 0.25) {
+    const h = 64 * k;
+    const g = ctx.createLinearGradient(0, sp.y - h, 0, sp.y);
+    g.addColorStop(0, 'rgba(254, 240, 138, 0)');
+    g.addColorStop(0.3, 'rgba(253, 186, 116, 0.9)');
+    g.addColorStop(1, 'rgba(239, 68, 68, 0.95)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(sp.x + 6, sp.y);
+    for (let i = 0; i <= 6; i++) {
+      const fx = sp.x + 6 + ((sp.w - 12) * i) / 6;
+      const fy = sp.y - h * (0.75 + 0.25 * Math.sin(time * 18 + i * 1.7)) * (i % 2 === 0 ? 1 : 0.82);
+      ctx.lineTo(fx, fy);
+    }
+    ctx.lineTo(sp.x + sp.w - 6, sp.y);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Fire salamander: the volcano's ground patroller. */
+function drawSalamander(ctx: CanvasRenderingContext2D, b: RuntimeBeetle, time: number): void {
+  ctx.save();
+  ctx.translate(b.x + b.w / 2, b.y + b.h);
+  if (!b.alive) ctx.scale(1.35, 0.38);
+  else ctx.scale(b.dir, 1);
+  const step = Math.sin(b.animPhase) * 3;
+  // Tail swish
+  ctx.strokeStyle = '#EA580C';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-10, -7);
+  ctx.quadraticCurveTo(-20, -6 + Math.sin(time * 6) * 4, -27, -3);
+  ctx.stroke();
+  // Legs
+  ctx.fillStyle = '#C2410C';
+  ctx.fillRect(-9, -5, 4, 5 + step * 0.4);
+  ctx.fillRect(6, -5, 4, 5 - step * 0.4);
+  // Body
+  ctx.fillStyle = '#F97316';
+  ctx.beginPath();
+  ctx.ellipse(0, -9, 14, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Dark spots and a glowing back ridge
+  ctx.fillStyle = '#1C1917';
+  for (const [x, y] of [[-6, -11], [1, -13], [7, -10]]) {
+    ctx.beginPath();
+    ctx.arc(x, y, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = `rgba(254, 240, 138, ${0.6 + Math.sin(time * 8) * 0.3})`;
+  ctx.fillRect(-8, -16, 14, 2);
+  // Head
+  ctx.fillStyle = '#F97316';
+  ctx.beginPath();
+  ctx.ellipse(15, -10, 7, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#FEF08A';
+  ctx.beginPath();
+  ctx.arc(17, -12, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#0F172A';
+  ctx.fillRect(17, -13.2, 1.2, 2.4);
   ctx.restore();
 }
 
@@ -2499,6 +2600,207 @@ function drawGolemBoss(ctx: CanvasRenderingContext2D, boss: RuntimeGorillaBoss, 
   ctx.restore();
 }
 
+// ---------------- Fire serpent ----------------
+/** Body segments trailing the head along the arc, and their spacing (arc fraction). */
+export const SERPENT_SEGMENTS = 11;
+export const SERPENT_SEG_STEP = 0.032;
+/** Where the serpent's head is during an arc (k 0..1), and its arc height. */
+export function serpentArcPoint(boss: RuntimeGorillaBoss, k: number): { x: number; y: number } {
+  const x = boss.targetX + (boss.targetY - boss.targetX) * k;
+  const h = boss.mega ? 270 : 235;
+  return { x, y: boss.floorY - 16 - 4 * h * k * (1 - k) };
+}
+
+function drawSerpentBoss(ctx: CanvasRenderingContext2D, boss: RuntimeGorillaBoss, time: number): void {
+  const floor = boss.floorY;
+  const flash = boss.hitFlashTimer > 0;
+  const scale = flash ? '#FFFFFF' : boss.phase2 ? '#DC2626' : boss.mega ? '#B91C1C' : '#EA580C';
+  const belly = flash ? '#FFFFFF' : '#FDE68A';
+  const dark = '#1C1917';
+  const pulse = 0.55 + Math.sin(time * 28) * 0.45;
+  ctx.save();
+
+  // Flame pillars (level 2+)
+  for (const w of boss.walls) {
+    if (w.warn > 0) {
+      ctx.fillStyle = `rgba(249, 115, 22, ${0.3 + pulse * 0.3})`;
+      ctx.fillRect(w.x, floor - 5, w.w, 5);
+      continue;
+    }
+    if (w.h <= 2) continue;
+    const g = ctx.createLinearGradient(0, w.y, 0, floor);
+    g.addColorStop(0, 'rgba(254, 240, 138, 0.2)');
+    g.addColorStop(0.35, 'rgba(251, 146, 60, 0.9)');
+    g.addColorStop(1, 'rgba(220, 38, 38, 0.95)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(w.x, floor);
+    for (let i = 0; i <= 4; i++) {
+      ctx.lineTo(w.x + (w.w * i) / 4, w.y + (i % 2 === 0 ? 0 : 14) + Math.sin(time * 16 + i) * 5);
+    }
+    ctx.lineTo(w.x + w.w, floor);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Lava seam across the arena floor
+  ctx.fillStyle = `rgba(249, 115, 22, ${0.35 + Math.sin(time * 2) * 0.1})`;
+  ctx.fillRect(boss.arenaMinX, floor - 3, boss.arenaMaxX - boss.arenaMinX, 3);
+
+  const st = boss.state;
+  if (boss.alive && (st === 'burrow' || st === 'erupt')) {
+    // Underground: a glowing bulge travels under the floor
+    const cx = st === 'erupt' ? boss.targetX : boss.x + boss.w / 2;
+    ctx.fillStyle = 'rgba(253, 186, 116, 0.85)';
+    for (let i = 0; i < 5; i++) {
+      const ph = (time * 2.5 + i * 0.2) % 1;
+      ctx.beginPath();
+      ctx.arc(cx + Math.sin(i * 2.1) * 20, floor - 4 - ph * 16, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#7C2D12';
+    ctx.beginPath();
+    ctx.ellipse(cx, floor - 2, 30, 5, 0, Math.PI, 0);
+    ctx.fill();
+    if (st === 'erupt') {
+      ctx.strokeStyle = `rgba(239, 68, 68, ${0.5 + pulse * 0.45})`;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.ellipse(cx, floor - 4, 44 + pulse * 6, 10, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // Where it will land
+      dashedLine(ctx, cx, floor - 30, boss.targetY, floor - 30, `rgba(251, 146, 60, ${0.35 + pulse * 0.35})`);
+      ctx.strokeStyle = `rgba(251, 146, 60, ${0.4 + pulse * 0.35})`;
+      ctx.beginPath();
+      ctx.ellipse(boss.targetY, floor - 4, 36, 8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
+
+  const head = (x: number, y: number, dir: number, open: number, r: number) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(dir, 1);
+    ctx.fillStyle = scale;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.25, r * 0.85, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Jaw
+    ctx.fillStyle = scale;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.2, r * 0.25);
+    ctx.lineTo(r * 1.5, r * 0.25 + open * r);
+    ctx.lineTo(r * 0.2, r * 0.75);
+    ctx.fill();
+    if (open > 0.15) {
+      ctx.fillStyle = '#FEF08A';
+      ctx.beginPath();
+      ctx.arc(r * 1.1, r * 0.3 + open * r * 0.4, r * 0.25, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Flame crest
+    ctx.fillStyle = flash ? '#FFFFFF' : '#FACC15';
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.8 + i * r * 0.45, -r * 0.6);
+      ctx.lineTo(-r * 0.6 + i * r * 0.45, -r * (1.4 + (boss.mega ? 0.4 : 0)) + Math.sin(time * 12 + i) * 3);
+      ctx.lineTo(-r * 0.4 + i * r * 0.45, -r * 0.6);
+      ctx.fill();
+    }
+    // Eye
+    ctx.fillStyle = st === 'rest' ? dark : '#FEF08A';
+    if (st === 'rest') ctx.fillRect(r * 0.2, -r * 0.3, r * 0.5, 2.5);
+    else {
+      ctx.beginPath();
+      ctx.arc(r * 0.45, -r * 0.2, r * 0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = dark;
+      ctx.fillRect(r * 0.42, -r * 0.4, 2, r * 0.4);
+    }
+    ctx.restore();
+  };
+
+  if (boss.alive && st === 'arc') {
+    // Flying out of the lava in an arc: body segments follow the head along the path
+    const k = Math.min(1, boss.timer / Math.max(0.01, boss.homeY));
+    const dir = boss.targetY >= boss.targetX ? 1 : -1;
+    const segs = boss.mega ? SERPENT_SEGMENTS + 3 : SERPENT_SEGMENTS;
+    for (let j = segs; j >= 1; j--) {
+      const kj = k - j * SERPENT_SEG_STEP;
+      if (kj <= 0) continue;
+      const p = serpentArcPoint(boss, kj);
+      const r = 18 - j * 0.6;
+      ctx.fillStyle = j % 2 === 0 ? scale : '#C2410C';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = belly;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y + r * 0.4, r * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const p = serpentArcPoint(boss, k);
+    head(p.x, p.y, dir, 0.5, 19);
+    // Lava splash at the launch hole
+    ctx.fillStyle = 'rgba(249, 115, 22, 0.7)';
+    for (let i = 0; i < 6; i++) {
+      ctx.beginPath();
+      ctx.arc(boss.targetX + Math.cos(i) * 24, floor - 6 - Math.abs(Math.sin(i * 2 + time * 6)) * 14, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
+
+  // Lying on the ground (rest / spit / hurt / defeated): a long wavy body, head at the facing end
+  const cx = boss.x + boss.w / 2;
+  ctx.translate(cx, floor);
+  applyDefeatFade(ctx, boss);
+  ctx.scale(boss.facing * boss.scaleX, boss.scaleY);
+  const W = boss.w;
+  const H = boss.h;
+  const n = boss.mega ? 9 : 7;
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1);
+    const x = -W / 2 + t * W * 0.82;
+    const y = -H * 0.42 - Math.sin(t * Math.PI * 2 + time * (st === 'rest' ? 1.5 : 4)) * 4;
+    const r = H * 0.32 + t * H * 0.12;
+    ctx.fillStyle = i % 2 === 0 ? scale : '#C2410C';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = belly;
+    ctx.beginPath();
+    ctx.arc(x, y + r * 0.45, r * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Back plates: the spot to land on
+  ctx.fillStyle = flash ? '#FFFFFF' : dark;
+  for (let i = 1; i < n - 1; i++) {
+    const x = -W / 2 + (i / (n - 1)) * W * 0.82;
+    ctx.beginPath();
+    ctx.moveTo(x - 5, -H * 0.72);
+    ctx.lineTo(x, -H * 0.98);
+    ctx.lineTo(x + 5, -H * 0.72);
+    ctx.fill();
+  }
+  const open = st === 'spitWindup' ? Math.min(1, boss.timer / 0.3) : 0;
+  head(W * 0.42, -H * 0.55 - open * 10, 1, open, H * 0.42);
+  if (st === 'rest' && boss.alive) {
+    // Tired: smoke puffs over the head
+    ctx.fillStyle = 'rgba(214, 211, 209, 0.55)';
+    for (let i = 0; i < 3; i++) {
+      const ph = (time * 0.9 + i / 3) % 1;
+      ctx.beginPath();
+      ctx.arc(W * 0.42 + Math.sin(ph * 6 + i) * 6, -H * 1.1 - ph * 30, 4 + ph * 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
 function drawGorillaBoss(
   ctx: CanvasRenderingContext2D,
   boss: RuntimeGorillaBoss,
@@ -2821,6 +3123,27 @@ function drawBossBanana(
     drawRock(ctx, bb.x, bb.y, 15, bb.rotation);
     return;
   }
+  if (bb.kind === 'fire') {
+    ctx.save();
+    const g = ctx.createRadialGradient(bb.x, bb.y, 2, bb.x, bb.y, 20);
+    g.addColorStop(0, 'rgba(254, 240, 138, 1)');
+    g.addColorStop(0.4, 'rgba(249, 115, 22, 0.9)');
+    g.addColorStop(1, 'rgba(220, 38, 38, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(bb.x, bb.y, 20, 0, Math.PI * 2);
+    ctx.fill();
+    // Flame tail opposite to its motion
+    const a = Math.atan2(bb.vy, bb.vx);
+    ctx.fillStyle = 'rgba(249, 115, 22, 0.6)';
+    ctx.beginPath();
+    ctx.moveTo(bb.x + Math.cos(a + 1.4) * 9, bb.y + Math.sin(a + 1.4) * 9);
+    ctx.lineTo(bb.x - Math.cos(a) * 30, bb.y - Math.sin(a) * 30);
+    ctx.lineTo(bb.x + Math.cos(a - 1.4) * 9, bb.y + Math.sin(a - 1.4) * 9);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
   if (bb.kind === 'water') {
     ctx.save();
     ctx.fillStyle = 'rgba(94, 234, 212, 0.85)';
@@ -2978,6 +3301,21 @@ function drawAccessory(ctx: CanvasRenderingContext2D, acc: Accessory, time: numb
     ctx.beginPath();
     ctx.arc(2, -51.5, 1.8, 0, Math.PI * 2);
     ctx.fill();
+  } else if (acc === 'flame') {
+    // Flickering flames for hair
+    const flick = Math.sin(time * 14) * 1.5;
+    const colors = ['#DC2626', '#F97316', '#FACC15'];
+    for (let i = 0; i < 3; i++) {
+      const s = 1 - i * 0.28;
+      ctx.fillStyle = colors[i];
+      ctx.beginPath();
+      ctx.moveTo(-8 * s + 2, -43);
+      ctx.quadraticCurveTo(-6 * s + 2, -52 * (0.9 + 0.1 * s) + flick, -2 + 2, -58 * s - 2 + flick);
+      ctx.quadraticCurveTo(2 + 2, -50 * s, 4 * s + 2, -57 * s + flick * 0.6);
+      ctx.quadraticCurveTo(9 * s + 2, -50 * s, 10 * s + 2, -43);
+      ctx.closePath();
+      ctx.fill();
+    }
   } else if (acc === 'sparkle') {
     ctx.fillStyle = '#FDE68A';
     for (let i = 0; i < 3; i++) {

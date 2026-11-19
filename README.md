@@ -53,26 +53,32 @@ sovelluksena (PWA) puhelimella ja tietokoneella, myös ilman nettiyhteyttä.
 - **Kilpi** pomoareenan reunalla ottaa yhden osuman vastaan.
 
 ### Kentät ja vaikeustasot
-Kenttiä on 20, jaettuna neljään kategoriaan, joissa kussakin on 5 kenttää.
+Kenttiä on 40, jaettuna viiteen kategoriaan, joissa kussakin on 8 kenttää.
 Jokainen kategoria on oma maailmansa, jolla on oma maisemansa, pomonsa ja
-vihollisensa: suossa hyppivät sammakot, vuorilla puskevat vuohet ja temppelissä
-skarabeukset sekä lattiasta nousevat piikit. Valikossa kentät näkyvät
-maailmakarttana, jonka viimeinen pysäkki on pomo:
+vihollisensa: suossa hyppivät sammakot, vuorilla puskevat vuohet, temppelissä
+skarabeukset ja lattiasta nousevat piikit, tulivuorella salamanterit ja
+tulisuihkut. Valikossa kentät näkyvät maailmakarttana, jonka viimeinen pysäkki
+on maailman mega-pomo:
 
-| Helppo (Easy) | Keskivaikea (Medium) | Vaikea (Hard) | Mestari (Expert) |
-|---|---|---|---|
-| *Viidakko* | *Suo* | *Vuoret* | *Muinainen temppeli* |
-| Breeze Meadow | Mossy Marsh | Emerald Pass | Temple Gate |
-| Vine Lagoon | Sunset Bayou | Thorn Gorge | Hedgehog Halls |
-| Sunlit Canopy | Waterfall Steps | Storm Ridge | Bat Crypts |
-| Banana Grove | Crumbling Causeway | Sky Ledges | Ember Sanctum |
-| Firefly Hollow | Toucan Mire | Eagle Peak | Moonlit Gauntlet |
+| Helppo (Easy) | Keskivaikea (Medium) | Vaikea (Hard) | Mestari (Expert) | Legenda (Legend) |
+|---|---|---|---|---|
+| *Viidakko* | *Suo* | *Vuoret* | *Muinainen temppeli* | *Tulivuori* |
+| Breeze Meadow | Mossy Marsh | Emerald Pass | Temple Gate | Ash Fields |
+| Vine Lagoon | Sunset Bayou | Thorn Gorge | Hedgehog Halls | Ember Bridges |
+| Sunlit Canopy | Waterfall Steps | Storm Ridge | Bat Crypts | Magma Falls |
+| Banana Grove | Crumbling Causeway | Sky Ledges | Ember Sanctum | Obsidian Steps |
+| Coconut Cove | Lily Lagoon | Avalanche Ridge | Sunken Shrine | Smoke Chimneys |
+| Toucan Treetops | Mangrove Maze | Windy Crags | Golden Vault | Lava Lake |
+| Liana Labyrinth | Bog Bridges | Cloud Steps | Serpent Stairs | Fire Peak |
+| Firefly Hollow | Toucan Mire | Eagle Peak | Moonlit Gauntlet | Heart of the Volcano |
 
-Mestari-kentissä on seiniä, jotka voi ylittää vain seinähypyllä, sekä hämähäkit,
-siilit ja lepakot.
+Kunkin maailman kolme uusinta kenttää (rivit 5–7) ovat pidempiä ja tiheämpiä:
+niissä on enemmän esteitä ja vihollisia. Mestari- ja Legenda-kentissä on seiniä,
+jotka voi ylittää vain seinähypyllä, sekä hämähäkit, siilit ja lepakot.
 
 Jokaisen kategorian ensimmäinen kenttä on aina auki. Seuraava aukeaa, kun
-edellinen on läpäisty.
+edellinen on läpäisty. Jo läpäisty kenttä pysyy auki, vaikka sen eteen olisi
+lisätty uusia kenttiä.
 
 ### Pomot
 Jokaisen kentän lopussa on maailman pomo, ja maali aukeaa vasta, kun pomo on
@@ -80,14 +86,16 @@ kaatunut. Pomoon osutaan hyppäämällä sen päälle, ja jokaisen osuman jälke
 nopeutuu, eikä samaa osumaa voi toistaa heti. Areenalla on tasanne, jolle voi
 hypätä karkuun.
 
-Pomo saa uuden tempun jokaisessa kategorian kentässä. Viidennen kentän pomo on
-mega-versio: isompi, ja puolessa välissä elämiä se raivostuu (toinen vaihe).
+Pomo vaikeutuu kategorian edetessä ja saa uusia temppuja. Kategorian viimeisen
+kentän pomo on mega-versio: isompi, ja puolessa välissä elämiä se raivostuu
+(toinen vaihe).
 
 | Maailma | Pomo | Miten voitetaan |
 |---|---|---|
 | Viidakko | Gorilla | Banaaniheitot, loikat ja lyönnit; hyppää päähän |
 | Suo | Krokotiili | Ui piilossa ja nappaa kuplien kohdalta; hyppää selkään, kun se lepää pinnalla. Myöhemmin hännänisku, tuplanappaus ja vesisylky |
 | Vuoret | Jättiläiskotka | Lentää ulottumattomissa, syöksyy merkittyyn kohtaan ja jää hetkeksi maahan: silloin päälle. Myöhemmin kivisade ja siipituuli |
+| Tulivuori | Tulikäärme | Kaivautuu laavaan ja purkautuu hehkuvan merkin kohdalta kaarena areenan yli; jää sitten väsyneenä maahan: hyppää selkään. Myöhemmin tulipallot, tulipatsaat ja tuplahyppy |
 | Temppeli | Muinainen kivijättiläinen | Kävelee kohti ja iskee nyrkit maahan (shokkiaallot), jolloin nyrkit jäävät hetkeksi jumiin: hyppää päähän ja osu kristalliin. Myöhemmin kivenheitto, maasta nousevat pilarit ja kieriminen kivipallona |
 
 ### Tähdet ja pisteet
@@ -113,9 +121,9 @@ Se ei vaikuta tähtiin eikä kenttien avautumiseen.
   tasanteella alhaalla kuilussa: sinne pitää pudottautua tarkasti ja hypätä
   tuplahypyllä takaisin ylös. Mitä vaikeampi maailma, sitä syvemmällä tasanne on
   (95–180 px). Ilman sopivaa kuilua patsas on korkealla. Aarre tallentuu,
-  kun kenttä läpäistään. Kun maailman kaikki 5 aarretta on löydetty, aukeaa
+  kun kenttä läpäistään. Kun maailman kaikki 8 aarretta on löydetty, aukeaa
   maailman oma asu: tutkimusmatkailija (viidakko), sammakkohattu (suo),
-  vuorikiipeilijä (vuoret) ja faarao (temppeli).
+  vuorikiipeilijä (vuoret), faarao (temppeli) ja magma (tulivuori).
 
 ### Kieli ja asetukset
 Asetuksista (ratas-ikoni) vaihdetaan kieli **suomi / englanti** ja äänet päälle

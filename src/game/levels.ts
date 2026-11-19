@@ -1,5 +1,6 @@
 import { EXPERT_STAGES } from './levelsExpert';
 import { EXTRA_STAGES } from './levelsExtra';
+import { MORE_STAGES } from './levelsMore';
 import { THEMES } from './themes';
 import { StageDefinition } from './types';
 
@@ -708,9 +709,9 @@ const BASE_STAGES: StageDefinition[] = [
  * All stages. Saves, leaderboards and time trials refer to a stage by its index
  * here, so new stages are only ever appended: never reorder this list.
  */
-export const STAGES: StageDefinition[] = [...BASE_STAGES, ...EXTRA_STAGES, ...EXPERT_STAGES];
+export const STAGES: StageDefinition[] = [...BASE_STAGES, ...EXTRA_STAGES, ...EXPERT_STAGES, ...MORE_STAGES];
 
-export type CategoryId = 'easy' | 'medium' | 'hard' | 'expert';
+export type CategoryId = 'easy' | 'medium' | 'hard' | 'expert' | 'legend';
 
 /** Index used for the daily challenge stage (not part of STAGES). */
 export const DAILY_INDEX = 1000;
@@ -740,12 +741,16 @@ export interface StageCategory {
   stages: number[];
 }
 
+// The three newer, busier stages of each world (indices 20-31) come just before
+// its boss finale; the volcano world (Legend, 32-39) is all new.
 export const CATEGORIES: StageCategory[] = [
-  { id: 'easy', name: 'Easy', stages: [0, 1, 2, 7, 8] },
-  { id: 'medium', name: 'Medium', stages: [3, 4, 9, 10, 11] },
-  { id: 'hard', name: 'Hard', stages: [5, 12, 13, 6, 14] },
+  { id: 'easy', name: 'Easy', stages: [0, 1, 2, 7, 20, 21, 22, 8] },
+  { id: 'medium', name: 'Medium', stages: [3, 4, 9, 10, 23, 24, 25, 11] },
+  { id: 'hard', name: 'Hard', stages: [5, 12, 13, 6, 26, 27, 28, 14] },
   // Wall jumps, spiders, hedgehogs and bats
-  { id: 'expert', name: 'Expert', stages: [15, 16, 17, 18, 19] },
+  { id: 'expert', name: 'Expert', stages: [15, 16, 17, 18, 29, 30, 31, 19] },
+  // Volcano: everything at once, fire geysers and the fire serpent
+  { id: 'legend', name: 'Legend', stages: [32, 33, 34, 35, 36, 37, 38, 39] },
 ];
 
 /** Every stage in menu order (Easy 1-5, Medium 1-5, Hard 1-5). */
@@ -758,6 +763,16 @@ export function categoryOf(stageIndex: number): StageCategory {
 /** 0-based position of the stage inside its category. */
 export function positionInCategory(stageIndex: number): number {
   return Math.max(0, categoryOf(stageIndex).stages.indexOf(stageIndex));
+}
+
+/**
+ * The boss for a stage: level 0-4 grows along the category (each level adds a
+ * trick) and the last stage of the category is the mega version.
+ */
+export function bossLevelFor(stageIndex: number): { level: number; mega: boolean } {
+  const n = categoryOf(stageIndex).stages.length;
+  const pos = positionInCategory(stageIndex);
+  return { level: n <= 1 ? 0 : Math.round((pos * 4) / (n - 1)), mega: pos === n - 1 };
 }
 
 /** The stage after this one in the same category, or null if it was the last. */

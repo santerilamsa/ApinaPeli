@@ -49,7 +49,10 @@ export type StageThemeId =
   | 'templeHall'
   | 'templeDeep'
   | 'templeEmber'
-  | 'templeMoon';
+  | 'templeMoon'
+  | 'volcanoAsh'
+  | 'volcanoMagma'
+  | 'volcanoNight';
 
 /** Background scenery drawn behind the stage. */
 export type Scenery = 'jungle' | 'desert' | 'snow' | 'volcano' | 'cave' | 'swamp' | 'mountains' | 'temple';
@@ -194,7 +197,7 @@ export interface RollingCoconutSpawn {
 export type BossStyle = 'thrower' | 'brawler' | 'storm';
 
 /** Which creature guards the stage: one per category. */
-export type BossSpecies = 'gorilla' | 'croc' | 'eagle' | 'golem';
+export type BossSpecies = 'gorilla' | 'croc' | 'eagle' | 'golem' | 'serpent';
 
 export type BossVariant = 'forest' | 'moss' | 'ember' | 'jade' | 'silverback';
 

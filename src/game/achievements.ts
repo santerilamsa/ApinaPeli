@@ -33,6 +33,9 @@ export type AchievementId =
   | 'mediumDone'
   | 'hardDone'
   | 'expertDone'
+  | 'legendDone'
+  | 'treasure1'
+  | 'treasuresWorld'
   | 'wallJumps25'
   | 'shieldBlock'
   | 'daily1'
@@ -58,6 +61,7 @@ const categoryCleared = (p: Progress, id: string) => {
   const stages = CATEGORIES.find((c) => c.id === id)?.stages ?? [];
   return [stages.filter((i) => getStageRecord(p, i).cleared).length, stages.length] as [number, number];
 };
+const treasureCount = (p: Progress) => STAGES.filter((_, i) => getStageRecord(p, i).treasure).length;
 const perfectCount = (p: Progress) =>
   STAGES.filter((_, i) => {
     const r = getStageRecord(p, i);
@@ -75,6 +79,12 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'mediumDone', progress: (c) => categoryCleared(c.progress, 'medium') },
   { id: 'hardDone', progress: (c) => categoryCleared(c.progress, 'hard') },
   { id: 'expertDone', progress: (c) => categoryCleared(c.progress, 'expert') },
+  { id: 'legendDone', progress: (c) => categoryCleared(c.progress, 'legend') },
+  { id: 'treasure1', progress: (c) => [Math.min(1, treasureCount(c.progress)), 1] },
+  {
+    id: 'treasuresWorld',
+    progress: (c) => [Math.max(...CATEGORIES.map((k) => k.stages.filter((i) => getStageRecord(c.progress, i).treasure).length)), 8],
+  },
   { id: 'wallJumps25', progress: (c) => [Math.min(25, c.stats.wallJumps), 25] },
   { id: 'shieldBlock', progress: (c) => [Math.min(1, c.stats.shieldBlocks), 1] },
   { id: 'daily1', progress: (c) => [Math.min(1, c.stats.dailyDays.length), 1] },

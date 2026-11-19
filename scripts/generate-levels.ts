@@ -2,6 +2,7 @@
  * Writes the generated stages into the game:
  *   src/game/levelsExtra.ts   Easy/Medium/Hard additions
  *   src/game/levelsExpert.ts  Expert category
+ *   src/game/levelsMore.ts    newer, busier stages and the volcano world
  *
  * The generator itself lives in src/game/generator.ts (the daily challenge
  * uses it too). It checks every jump on the main route against the engine's
@@ -45,6 +46,56 @@ const EXPERT_SPECS: GenSpec[] = [
     boss: { name: 'Ember Golem', variant: 'ember', speedScale: 1.34, hp: 6 } },
   { id: 20, seed: 20363, name: 'Moonlit Gauntlet', subtitle: 'Everything at once, against the ancient stone giant', difficulty: 'Expert', theme: 'templeMoon', kind: 'stone', tier: 'expert', blocks: 12,
     boss: { name: 'Ancient Colossus', variant: 'silverback', speedScale: 1.38, hp: 7 } },
+];
+
+// Newer stages (indices 20+): three busier ones per category before its boss
+// finale, and the volcano world (Legend). Ids follow the index (id = index + 1).
+const MORE_SPECS: GenSpec[] = [
+  // Easy · jungle
+  { id: 21, seed: 21107, name: 'Coconut Cove', subtitle: 'Rafts, rolling coconuts and toucans around a sunny cove', difficulty: 'Easy', theme: 'lagoon', kind: 'earth', tier: 'easy', blocks: 13, busy: true,
+    boss: { name: 'Cove Gorilla', variant: 'jade', speedScale: 0.86, hp: 3 } },
+  { id: 22, seed: 22211, name: 'Toucan Treetops', subtitle: 'Hop the treetops while toucans swoop from every branch', difficulty: 'Easy', theme: 'canopy', kind: 'earth', tier: 'easy', blocks: 13, busy: true,
+    boss: { name: 'Treetop Gorilla', variant: 'forest', speedScale: 0.88, hp: 3 } },
+  { id: 23, seed: 23327, name: 'Liana Labyrinth', subtitle: 'A long winding jungle path full of beetles and thorns', difficulty: 'Easy', theme: 'meadow', kind: 'earth', tier: 'easy', blocks: 14, busy: true,
+    boss: { name: 'Liana Gorilla', variant: 'moss', speedScale: 0.9, hp: 3 } },
+  // Medium · swamp
+  { id: 24, seed: 24433, name: 'Lily Lagoon', subtitle: 'Leap across lily pools as frogs hop after you', difficulty: 'Medium', theme: 'swampMist', kind: 'earth', tier: 'medium', blocks: 13, busy: true,
+    boss: { name: 'Lily Croc', variant: 'jade', speedScale: 1.0, hp: 4 } },
+  { id: 25, seed: 25541, name: 'Mangrove Maze', subtitle: 'Crumbling roots, drifting rafts and hedgehogs in the mangroves', difficulty: 'Medium', theme: 'swampDusk', kind: 'earth', tier: 'medium', blocks: 14, busy: true,
+    boss: { name: 'Mangrove Croc', variant: 'moss', speedScale: 1.04, hp: 4 } },
+  { id: 26, seed: 26653, name: 'Bog Bridges', subtitle: 'Rainy bog bridges with bats overhead', difficulty: 'Medium', theme: 'swampRain', kind: 'stone', tier: 'medium', blocks: 14, busy: true,
+    boss: { name: 'Bog Croc', variant: 'ember', speedScale: 1.08, hp: 4 } },
+  // Hard · mountains
+  { id: 27, seed: 27767, name: 'Avalanche Ridge', subtitle: 'A long snowy ridge: goats charge and the ledges crumble', difficulty: 'Hard', theme: 'mountainPeak', kind: 'stone', tier: 'hard', blocks: 15, busy: true,
+    boss: { name: 'Avalanche Eagle', variant: 'jade', speedScale: 1.22, hp: 5 } },
+  { id: 28, seed: 28871, name: 'Windy Crags', subtitle: 'Wide gaps between windy crags, toucans and bats everywhere', difficulty: 'Hard', theme: 'mountainCliff', kind: 'stone', tier: 'hard', blocks: 15, busy: true,
+    boss: { name: 'Crag Eagle', variant: 'ember', speedScale: 1.26, hp: 5 } },
+  { id: 29, seed: 29983, name: 'Cloud Steps', subtitle: 'Climb from cloud to cloud above the peaks', difficulty: 'Hard', theme: 'mountainSky', kind: 'stone', tier: 'hard', blocks: 16, busy: true,
+    boss: { name: 'Cloud Eagle', variant: 'silverback', speedScale: 1.3, hp: 5 } },
+  // Expert · temple
+  { id: 30, seed: 30091, name: 'Sunken Shrine', subtitle: 'Wall climbs and spike floors in a flooded shrine', difficulty: 'Expert', theme: 'templeDeep', kind: 'stone', tier: 'expert', blocks: 13, busy: true,
+    boss: { name: 'Shrine Golem', variant: 'moss', speedScale: 1.3, hp: 6 } },
+  { id: 31, seed: 31193, name: 'Golden Vault', subtitle: 'Scarabs, bats and hedgehogs guard the golden vault', difficulty: 'Expert', theme: 'templeHall', kind: 'stone', tier: 'expert', blocks: 14, busy: true,
+    boss: { name: 'Vault Golem', variant: 'ember', speedScale: 1.34, hp: 6 } },
+  { id: 32, seed: 32297, name: 'Serpent Stairs', subtitle: 'Endless stairs of walls and traps up the temple', difficulty: 'Expert', theme: 'templeEmber', kind: 'stone', tier: 'expert', blocks: 14, busy: true,
+    boss: { name: 'Stair Golem', variant: 'jade', speedScale: 1.36, hp: 6 } },
+  // Legend · volcano
+  { id: 33, seed: 33401, name: 'Ash Fields', subtitle: 'Welcome to the volcano: fire geysers and salamanders', difficulty: 'Legend', theme: 'volcanoAsh', kind: 'stone', tier: 'legend', blocks: 11,
+    boss: { name: 'Ash Serpent', variant: 'ember', speedScale: 1.18, hp: 5 } },
+  { id: 34, seed: 34507, name: 'Ember Bridges', subtitle: 'Crumbling bridges over glowing chasms', difficulty: 'Legend', theme: 'volcano', kind: 'stone', tier: 'legend', blocks: 12,
+    boss: { name: 'Ember Serpent', variant: 'ember', speedScale: 1.22, hp: 5 } },
+  { id: 35, seed: 35611, name: 'Magma Falls', subtitle: 'Wall-jump up the cliffs beside the magma falls', difficulty: 'Legend', theme: 'volcanoMagma', kind: 'stone', tier: 'legend', blocks: 12,
+    boss: { name: 'Magma Serpent', variant: 'ember', speedScale: 1.26, hp: 6 } },
+  { id: 36, seed: 36719, name: 'Obsidian Steps', subtitle: 'Black glass steps under a night of falling ash', difficulty: 'Legend', theme: 'volcanoNight', kind: 'stone', tier: 'legend', blocks: 13,
+    boss: { name: 'Obsidian Serpent', variant: 'ember', speedScale: 1.3, hp: 6 } },
+  { id: 37, seed: 37823, name: 'Smoke Chimneys', subtitle: 'Climb the smoking chimneys while bats dive through the haze', difficulty: 'Legend', theme: 'volcanoAsh', kind: 'stone', tier: 'legend', blocks: 13,
+    boss: { name: 'Smoke Serpent', variant: 'ember', speedScale: 1.32, hp: 6 } },
+  { id: 38, seed: 38929, name: 'Lava Lake', subtitle: 'Rafts drift over a lake of lava', difficulty: 'Legend', theme: 'volcanoMagma', kind: 'stone', tier: 'legend', blocks: 14,
+    boss: { name: 'Lake Serpent', variant: 'ember', speedScale: 1.36, hp: 6 } },
+  { id: 39, seed: 39037, name: 'Fire Peak', subtitle: 'The long climb to the rim of the volcano', difficulty: 'Legend', theme: 'volcano', kind: 'stone', tier: 'legend', blocks: 14,
+    boss: { name: 'Peak Serpent', variant: 'ember', speedScale: 1.38, hp: 7 } },
+  { id: 40, seed: 40141, name: 'Heart of the Volcano', subtitle: 'The final challenge: the Fire Serpent King awaits in the core', difficulty: 'Legend', theme: 'volcanoNight', kind: 'stone', tier: 'legend', blocks: 15,
+    boss: { name: 'Fire Serpent King', variant: 'ember', speedScale: 1.42, hp: 7 } },
 ];
 
 // ---- Emit TypeScript ----
@@ -92,3 +143,4 @@ ${out.join(',\n')},
 const repo = process.argv[2] ?? '.';
 emit(EXTRA_SPECS, 'EXTRA_STAGES', `${repo}/src/game/levelsExtra.ts`, 'Extra stages');
 emit(EXPERT_SPECS, 'EXPERT_STAGES', `${repo}/src/game/levelsExpert.ts`, 'Expert stages');
+emit(MORE_SPECS, 'MORE_STAGES', `${repo}/src/game/levelsMore.ts`, 'Newer stages (busier ones per category, and the volcano world)');

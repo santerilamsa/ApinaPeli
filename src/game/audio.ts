@@ -3,7 +3,7 @@
  * a short loop per world, and a faster, harder version for boss fights.
  * Melodies are scale steps (null = rest), 32 sixteenth-notes = 2 bars.
  */
-export type MusicWorld = 'jungle' | 'swamp' | 'mountains' | 'temple';
+export type MusicWorld = 'jungle' | 'swamp' | 'mountains' | 'temple' | 'volcano';
 
 interface Song {
   bpm: number;
@@ -15,7 +15,7 @@ interface Song {
   melody: (number | null)[];
   lead: OscillatorType;
   leadLen: number;
-  perc: 'bongo' | 'wood' | 'soft' | 'tom';
+  perc: 'bongo' | 'wood' | 'soft' | 'tom' | 'forge';
 }
 
 const SONGS: Record<MusicWorld, Song> = {
@@ -58,6 +58,16 @@ const SONGS: Record<MusicWorld, Song> = {
     lead: 'triangle',
     leadLen: 0.15,
     perc: 'tom',
+  },
+  volcano: {
+    bpm: 124,
+    root: 62,
+    scale: [0, 2, 3, 5, 7, 8, 11],
+    bass: [0, -4, -2, -5],
+    melody: [0, null, 0, 2, null, 3, null, 2, 4, null, 3, null, 2, null, 6, null, 7, null, 6, 4, null, 3, null, 2, 3, null, 2, null, 0, null, null, null],
+    lead: 'square',
+    leadLen: 0.12,
+    perc: 'forge',
   },
 };
 
@@ -245,6 +255,11 @@ class SoundEngine {
     } else if (song.perc === 'soft') {
       if (s16 === 0 || s16 === 8) this.musicDrum(time, 110, 48, 0.14, 0.15);
       if (s16 === 4 || s16 === 12) this.musicDrum(time, 6000, 5500, 0.025, 0.018, 'square');
+    } else if (song.perc === 'forge') {
+      // Heavy anvil-like beat
+      if (s16 % 4 === 0) this.musicDrum(time, 130, 42, 0.18, 0.26);
+      if (s16 === 6 || s16 === 14) this.musicDrum(time, 1900, 1700, 0.05, 0.05, 'square');
+      if (s16 % 2 === 1) this.musicDrum(time, 5000, 4600, 0.02, 0.015, 'triangle');
     } else {
       if (s16 === 0 || s16 === 6 || s16 === 10) this.musicDrum(time, 140, 70, 0.18, 0.2);
       if (s16 % 2 === 1) this.musicDrum(time, 4200, 3900, 0.02, 0.015, 'triangle');
@@ -482,6 +497,12 @@ class SoundEngine {
   public playWingFlap(): void {
     this.tone(210, 110, 0.14, 'sine', 0.09);
     this.tone(190, 100, 0.14, 'sine', 0.08, 0.16);
+  }
+
+  /** Fire serpent: a hiss and a crackle of fire. */
+  public playSerpentHiss(): void {
+    this.tone(900, 300, 0.4, 'sawtooth', 0.04);
+    this.tone(160, 90, 0.35, 'triangle', 0.1, 0.05);
   }
 
   public playGolemRumble(): void {

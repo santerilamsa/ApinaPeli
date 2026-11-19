@@ -1,7 +1,7 @@
 import { t, TKey } from '../i18n';
 import { OutfitId } from './outfits';
 import { soundFX } from './audio';
-import { categoryOf, DAILY_INDEX, dailyTier, getStage, nextInCategory, positionInCategory, STAGES } from './levels';
+import { bossLevelFor, categoryOf, DAILY_INDEX, dailyTier, getStage, nextInCategory, STAGES } from './levels';
 import {
   FloatingText,
   MAGNET_RADIUS,
@@ -28,6 +28,9 @@ import {
   RuntimeToucan,
   RuntimeUpdraft,
   RuntimeVine,
+  serpentArcPoint,
+  SERPENT_SEG_STEP,
+  SERPENT_SEGMENTS,
 } from './renderer';
 import {
   BossSpecies,
@@ -100,11 +103,12 @@ const BOSS_PATTERNS: Record<BossStyle, { normal: BossAttack[]; phase2?: BossAtta
 };
 
 /** One creature per category; the daily challenge follows its difficulty. */
-const SPECIES_BY_CATEGORY: Record<'easy' | 'medium' | 'hard' | 'expert', BossSpecies> = {
+const SPECIES_BY_CATEGORY: Record<'easy' | 'medium' | 'hard' | 'expert' | 'legend', BossSpecies> = {
   easy: 'gorilla',
   medium: 'croc',
   hard: 'eagle',
   expert: 'golem',
+  legend: 'serpent',
 };
 
 const SPIKE_CYCLE = 2.6;
@@ -113,7 +117,7 @@ const SPIKE_CYCLE = 2.6;
  * Temple floors get spike traps: one strip in the middle of each long stretch
  * of ground, away from the start, checkpoints and the boss arena.
  */
-function placeSpikeTraps(stage: StageDefinition): RuntimeSpikeTrap[] {
+function placeSpikeTraps(stage: StageDefinition, fire = false): RuntimeSpikeTrap[] {
   const out: RuntimeSpikeTrap[] = [];
   const arenaStart = stage.boss ? stage.boss.arenaMinX - 160 : stage.width;
   const cps = stage.checkpoints ?? [stage.checkpoint];
@@ -123,18 +127,32 @@ function placeSpikeTraps(stage: StageDefinition): RuntimeSpikeTrap[] {
     const x = Math.round(p.x + p.w / 2 - 30);
     if (x < 450 || x + 60 > arenaStart) continue;
     if (cps.some((c) => Math.abs(c.x - (x + 30)) < 140)) continue;
-    out.push({ x, y: p.y, w: 60, t: (out.length * 0.9) % SPIKE_CYCLE });
+    out.push({ x, y: p.y, w: 60, t: (out.length * 0.9) % SPIKE_CYCLE, fire });
     if (out.length >= 7) break;
   }
   return out;
 }
 
+/**
+ * Hand-placed secret ledges for stages without a good chasm (by stage id):
+ * high up, reachable only along one route.
+ */
+const SECRET_LEDGES: Record<number, { x: number; y: number }> = {
+  // Breeze Meadow: ride the last updraft to the top, then jump back left
+  1: { x: 3925, y: 150 },
+  // Sunlit Canopy: from the high branch ledge, a double jump up and left
+  3: { x: 760, y: 180 },
+  // Sky Ledges: above the highest ledge
+  7: { x: 2075, y: 100 },
+};
+
 /** How far below the ground the treasure ledge sits, per world: deeper = harder to get back out. */
-const TREASURE_DEPTH: Record<'easy' | 'medium' | 'hard' | 'expert', number> = {
+const TREASURE_DEPTH: Record<'easy' | 'medium' | 'hard' | 'expert' | 'legend', number> = {
   easy: 95,
   medium: 130,
   hard: 160,
   expert: 180,
+  legend: 185,
 };
 
 /**
@@ -146,8 +164,13 @@ const TREASURE_DEPTH: Record<'easy' | 'medium' | 'hard' | 'expert', number> = {
  */
 function placeTreasure(
   stage: StageDefinition,
-  world: 'easy' | 'medium' | 'hard' | 'expert'
+  world: 'easy' | 'medium' | 'hard' | 'expert' | 'legend'
 ): { treasure: RuntimeTreasure; ledge: StageDefinition['platforms'][number] | null } {
+  const secret = SECRET_LEDGES[stage.id];
+  if (secret) {
+    const ledge = { ...secret, w: 64, h: 20, kind: 'stone' as const };
+    return { treasure: { x: ledge.x + 32, y: ledge.y - 30, collected: false }, ledge };
+  }
   const arenaStart = stage.boss ? stage.boss.arenaMinX - 160 : stage.width;
   const grounds = stage.platforms
     .filter((p) => p.y + p.h >= stage.height - 2)
@@ -174,8 +197,9 @@ function placeTreasure(
       const gap = b.x - (a.x + a.w);
       if (gap < 110 || gap > 300 || a.x + a.w < 450 || b.x > arenaStart) continue;
       if (Math.abs(a.y - b.y) > 140) continue;
-      const y = Math.max(a.y, b.y) + depth;
-      if (y > stage.height - 110) continue;
+      // Shallower if the chasm is short (never closer than 100 px to the bottom), but at least 80 deep
+      const y = Math.min(Math.max(a.y, b.y) + depth, stage.height - 100);
+      if (y - Math.max(a.y, b.y) < 80) continue;
       const ledge = { x: Math.round(a.x + a.w + gap / 2 - LW / 2), y, w: LW, h: 20, kind: 'stone' as const };
       // The chasm column must be empty from just above the rims down to below the ledge
       const top = Math.min(a.y, b.y) - 60;
@@ -227,16 +251,18 @@ const BOSS_SIZE: Record<BossSpecies, { w: number; h: number }> = {
   croc: { w: 150, h: 40 },
   eagle: { w: 96, h: 56 },
   golem: { w: 96, h: 140 },
+  serpent: { w: 160, h: 46 },
 };
 
 /** Eagle cruising height above the floor: out of reach of a double jump from the floor. */
 const EAGLE_CRUISE = 330;
 
-const STYLE_BY_CATEGORY: Record<'easy' | 'medium' | 'hard' | 'expert', BossStyle> = {
+const STYLE_BY_CATEGORY: Record<'easy' | 'medium' | 'hard' | 'expert' | 'legend', BossStyle> = {
   easy: 'thrower',
   medium: 'brawler',
   hard: 'storm',
   expert: 'storm',
+  legend: 'storm',
 };
 
 // Power-ups
@@ -685,7 +711,15 @@ export class PlatformerEngine {
     // The ground patroller takes the world's look and habits.
     const scenery = this.stage.theme.scenery ?? 'jungle';
     const critterKind: RuntimeBeetle['kind'] =
-      scenery === 'swamp' ? 'frog' : scenery === 'mountains' ? 'goat' : scenery === 'temple' ? 'scarab' : 'beetle';
+      scenery === 'swamp'
+        ? 'frog'
+        : scenery === 'mountains'
+          ? 'goat'
+          : scenery === 'temple'
+            ? 'scarab'
+            : scenery === 'volcano'
+              ? 'salamander'
+              : 'beetle';
     this.beetles = this.stage.beetles.map((b, i) => {
       const w = critterKind === 'goat' ? 38 : critterKind === 'frog' ? 30 : 32;
       const h = critterKind === 'goat' ? 30 : critterKind === 'frog' ? 24 : 22;
@@ -708,7 +742,8 @@ export class PlatformerEngine {
         mode: 'walk' as const,
       };
     });
-    this.spikes = scenery === 'temple' ? placeSpikeTraps(this.stage) : [];
+    // Temple floors hide spikes; the volcano has fire geysers that work the same way
+    this.spikes = scenery === 'temple' || scenery === 'volcano' ? placeSpikeTraps(this.stage, scenery === 'volcano') : [];
 
     this.toucans = this.stage.toucans.map((t) => ({
       homeX: t.x,
@@ -837,8 +872,7 @@ export class PlatformerEngine {
       const b = this.stage.boss;
       const catId = idx === DAILY_INDEX ? dailyTier() : categoryOf(idx).id;
       const species = SPECIES_BY_CATEGORY[catId];
-      const level = idx === DAILY_INDEX ? 2 : positionInCategory(idx);
-      const mega = level >= 4;
+      const { level, mega } = idx === DAILY_INDEX ? { level: 2, mega: false } : bossLevelFor(idx);
       const size = BOSS_SIZE[species];
       const scale = mega ? 1.2 : 1;
       const bw = Math.round(size.w * scale);
@@ -892,6 +926,7 @@ export class PlatformerEngine {
         walls: [],
       };
       if (species === 'croc') this.boss.state = 'submerged';
+      if (species === 'serpent') this.boss.state = 'burrow';
       if (species === 'eagle') this.boss.state = 'fly';
     } else {
       this.boss = null;
@@ -939,7 +974,8 @@ export class PlatformerEngine {
   private musicKey(): string | null {
     if (this.gameState !== 'PLAYING') return null;
     const scenery = this.stage.theme.scenery;
-    const world = scenery === 'swamp' || scenery === 'mountains' || scenery === 'temple' ? scenery : 'jungle';
+    const world =
+      scenery === 'swamp' || scenery === 'mountains' || scenery === 'temple' || scenery === 'volcano' ? scenery : 'jungle';
     const boss = this.boss && this.boss.engaged && this.boss.alive;
     return boss ? `${world}-boss` : world;
   }
@@ -1035,7 +1071,7 @@ export class PlatformerEngine {
     );
     // Tall bosses (the eagle up in the air, the stone giant) need more room above the monkey.
     const tallBoss =
-      this.boss && this.boss.engaged && this.boss.alive && (this.boss.species === 'eagle' || this.boss.species === 'golem');
+      this.boss && this.boss.engaged && this.boss.alive && (this.boss.species === 'eagle' || this.boss.species === 'golem' || this.boss.species === 'serpent');
     const targetCamY = Math.max(
       0,
       Math.min(this.stage.height - viewH, this.monkey.y + this.monkey.h / 2 - viewH * (tallBoss ? 0.7 : 0.54))
@@ -1458,7 +1494,8 @@ export class PlatformerEngine {
     for (const sp of this.spikes) {
       sp.t = (sp.t + dt) % SPIKE_CYCLE;
       if (sp.t >= 1.62 && sp.t < 2.5) {
-        const r = { x: sp.x + 4, y: sp.y - 20, w: sp.w - 8, h: 20 };
+        const top = sp.fire ? 56 : 20;
+        const r = { x: sp.x + 4, y: sp.y - top, w: sp.w - 8, h: top };
         if (rectsOverlap(m, r)) {
           this.damageMonkey(m.x + m.w / 2 < sp.x + sp.w / 2 ? -1 : 1, false);
           m.vy = Math.min(m.vy, -420);
@@ -1993,6 +2030,7 @@ export class PlatformerEngine {
         this.shakeIntensity = Math.max(this.shakeIntensity, 6);
         if (boss.species === 'croc') soundFX.playCrocHiss();
         else if (boss.species === 'eagle') soundFX.playEagleScreech();
+        else if (boss.species === 'serpent') soundFX.playSerpentHiss();
         else soundFX.playGolemRumble();
       } else {
         return;
@@ -2001,6 +2039,7 @@ export class PlatformerEngine {
     boss.timer += dt;
     if (boss.species === 'croc') this.updateCroc(boss, dt);
     else if (boss.species === 'eagle') this.updateEagle(boss, dt);
+    else if (boss.species === 'serpent') this.updateSerpent(boss, dt);
     else this.updateGolem(boss, dt);
   }
 
@@ -2486,6 +2525,159 @@ export class PlatformerEngine {
     }
   }
 
+  // ---------------- Fire serpent (Legend): burrows, leaps out in arcs, rests on the ground ----------------
+  private updateSerpent(boss: RuntimeGorillaBoss, dt: number): void {
+    const m = this.monkey;
+    const mcx = m.x + m.w / 2;
+    const spd = this.bossSpeed(boss);
+    const floor = boss.floorY;
+    const minX = boss.arenaMinX + 50;
+    const maxX = boss.arenaMaxX - 50;
+    const cx = () => boss.x + boss.w / 2;
+
+    // Flame pillars (level 2+): a warning glow, then a burst of fire that hurts
+    for (const w of boss.walls) {
+      if (w.warn > 0) {
+        w.warn -= dt;
+        continue;
+      }
+      w.life -= dt;
+      w.rise = w.life > 0 ? Math.min(1, w.rise + dt * 7) : Math.max(0, w.rise - dt * 4);
+      w.h = Math.round(w.full * w.rise);
+      w.y = floor - w.h;
+      if (w.h > 20 && rectsOverlap(m, w)) this.damageMonkey(mcx < w.x + w.w / 2 ? -1 : 1, false);
+    }
+    boss.walls = boss.walls.filter((w) => w.warn > 0 || w.life > 0 || w.rise > 0);
+
+    if (boss.state === 'burrow') {
+      // Underground: slides toward the monkey (only a glow shows)
+      boss.y = floor + 10;
+      const target = Math.max(minX, Math.min(maxX, mcx)) - boss.w / 2;
+      boss.x += Math.sign(target - boss.x) * Math.min(Math.abs(target - boss.x), (180 + boss.level * 20) * spd * dt);
+      if (boss.timer >= Math.max(0.65, 1.15 - boss.level * 0.08) / spd) {
+        boss.state = 'erupt';
+        boss.timer = 0;
+        // Launch under the monkey, leap toward the roomier side
+        const x0 = Math.max(minX, Math.min(maxX, mcx));
+        const dir = x0 - minX > maxX - x0 ? -1 : 1;
+        const len = 330 + boss.level * 25;
+        boss.targetX = x0;
+        boss.targetY = Math.max(minX, Math.min(maxX, x0 + dir * len));
+        boss.facing = dir as 1 | -1;
+        if (boss.level >= 2 || boss.phase2) {
+          // Flame pillars on both sides of the launch spot
+          for (const off of [-190, 190]) {
+            const x = Math.round(x0 + off - 20);
+            if (x < boss.arenaMinX + 10 || x + 40 > boss.arenaMaxX - 10) continue;
+            boss.walls.push({ x, y: floor, w: 40, h: 0, full: 150, rise: 0, life: 0.9, warn: 0.7 });
+          }
+        }
+        soundFX.playSerpentHiss();
+      }
+    } else if (boss.state === 'erupt') {
+      // Telegraph: the floor glows where it will burst out
+      if (boss.timer >= 0.75 / spd) {
+        boss.state = 'arc';
+        boss.timer = 0;
+        // homeY holds this arc's duration
+        boss.homeY = Math.max(0.85, 1.2 - boss.level * 0.05) / spd;
+        this.shakeIntensity = Math.max(this.shakeIntensity, 6);
+        soundFX.playBossSlam();
+      }
+    } else if (boss.state === 'arc') {
+      const k = Math.min(1, boss.timer / boss.homeY);
+      // Head and body hurt along the whole arc
+      const segs = boss.mega ? SERPENT_SEGMENTS + 3 : SERPENT_SEGMENTS;
+      for (let j = 0; j <= segs; j++) {
+        const kj = k - j * SERPENT_SEG_STEP;
+        if (kj <= 0) break;
+        const p = serpentArcPoint(boss, kj);
+        const r = 18 - j * 0.6;
+        if (rectsOverlap(m, { x: p.x - r, y: p.y - r, w: r * 2, h: r * 2 })) {
+          this.damageMonkey(mcx < p.x ? -1 : 1, false);
+          break;
+        }
+      }
+      if (k >= 1) {
+        // Lands and lies stretched out on the ground, head at the landing spot
+        const head = boss.targetY;
+        boss.x = boss.facing > 0 ? head - boss.w * 0.92 : head - boss.w * 0.08;
+        boss.x = Math.max(boss.arenaMinX, Math.min(boss.arenaMaxX - boss.w, boss.x));
+        boss.y = floor - boss.h;
+        boss.timer = 0;
+        boss.scaleX = 1.2;
+        boss.scaleY = 0.8;
+        this.shakeIntensity = Math.max(this.shakeIntensity, 8);
+        this.spawnBurst(head, floor - 6, 14, '#F97316', 'circle', 220);
+        soundFX.playGolemStomp();
+        if (boss.combo > 0) {
+          boss.combo -= 1;
+          boss.state = 'burrow';
+          boss.timer = 0.5 / spd;
+        } else {
+          boss.state = boss.level >= 1 || boss.phase2 ? 'spitWindup' : 'rest';
+          boss.shotsFired = 0;
+        }
+      }
+    } else if (boss.state === 'spitWindup') {
+      boss.y = floor - boss.h;
+      boss.facing = mcx >= cx() ? 1 : -1;
+      if (boss.timer >= 0.45 / spd) {
+        // Fireballs toward the monkey
+        const count = 2 + (boss.mega || boss.phase2 ? 1 : 0);
+        const hx = cx() + boss.facing * boss.w * 0.42;
+        for (let i = 0; i < count; i++) {
+          const dist = Math.abs(mcx - hx) + (i - 1) * 80;
+          const vx = boss.facing * Math.max(150, Math.min(520, dist * 1.1));
+          this.spawnBossBanana(hx, floor - 40, vx, -430 - i * 40, 900, 'fire');
+        }
+        soundFX.playBananaThrow();
+        boss.state = 'rest';
+        boss.timer = 0;
+        if (boss.phase2) {
+          for (let i = 0; i < 4; i++) {
+            const x = i === 0 ? mcx : boss.arenaMinX + 40 + Math.random() * (boss.arenaMaxX - boss.arenaMinX - 80);
+            this.rainCoconuts.push({ x: Math.round(x), y: floor - RAIN_FALL_HEIGHT, vy: 0, floorY: floor, warn: 0.9 + i * 0.2, rotation: 0, rock: true });
+          }
+        }
+      }
+    } else if (boss.state === 'rest') {
+      // Worn out on the ground: jump on its back now. Rest time does not shrink with hits.
+      boss.y = floor - boss.h;
+      if (boss.timer >= Math.max(1.4, 2.0 - boss.level * 0.1)) {
+        boss.state = 'burrow';
+        boss.timer = 0;
+        boss.combo = boss.phase2 ? 2 : boss.level >= 3 ? 1 : 0;
+      }
+    } else if (boss.state === 'hurt') {
+      if (boss.timer >= 0.4) {
+        boss.state = 'burrow';
+        boss.timer = 0;
+        boss.combo = boss.phase2 ? 1 : 0;
+      }
+    }
+
+    // Stomp on its back while it lies on the ground
+    if (boss.state === 'rest' || boss.state === 'spitWindup') {
+      const back = { x: boss.x + 8, y: boss.y - 4, w: boss.w - 16, h: boss.h };
+      if (rectsOverlap(m, back)) {
+        const fromAbove = m.vy > 0 && m.y + m.h - m.vy * dt <= boss.y + 16;
+        const away = mcx < cx() ? -1 : 1;
+        if (fromAbove && boss.stompGuard <= 0) {
+          this.bounceOffBoss(boss.y, away);
+          if (this.hitBoss(boss)) {
+            boss.state = 'hurt';
+            boss.timer = 0;
+          }
+        } else if (fromAbove) {
+          this.bounceOffBoss(boss.y, away);
+          m.vy = -420;
+        }
+        // Side bumps are harmless: the danger is the leap and the fire.
+      }
+    }
+  }
+
   /** Solid parts of the boss the monkey can stand on or wall-jump off (stone giant's pillars). */
   private bossSolids(): Rect[] {
     const boss = this.boss;
@@ -2537,7 +2729,7 @@ export class PlatformerEngine {
     vx: number,
     vy: number,
     gravity: number,
-    kind: 'banana' | 'water' | 'rock' = 'banana'
+    kind: 'banana' | 'water' | 'rock' | 'fire' = 'banana'
   ): void {
     this.bossBananas.push({
       x,

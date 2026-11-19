@@ -27,7 +27,10 @@ export type ThemeKey =
   | 'templeHall'
   | 'templeDeep'
   | 'templeEmber'
-  | 'templeMoon';
+  | 'templeMoon'
+  | 'volcanoAsh'
+  | 'volcanoMagma'
+  | 'volcanoNight';
 
 export const THEMES: Record<ThemeKey, StageTheme> = {
   meadow: {
@@ -507,5 +510,60 @@ export const THEMES: Record<ThemeKey, StageTheme> = {
     ambientDust: 'rgba(224, 231, 255, 0.45)',
     scenery: 'temple',
     weather: 'motes',
+  },
+  // ---- Volcano world (Legend) ----
+  volcanoAsh: {
+    id: 'volcanoAsh',
+    skyTop: '#3B3436',
+    skyBottom: '#9A6A55',
+    sunColor: '#FFB27A',
+    farHillColor: '#4A3E3E',
+    midHillColor: '#352B2C',
+    trunkColor: '#231C1C',
+    canopyLeafDark: '#3A2A22',
+    canopyLeafLight: '#F97316',
+    earthFill: '#4A3F3D',
+    earthTrim: '#2B2322',
+    mossTop: '#78716C',
+    mossHighlight: '#A8A29E',
+    ambientDust: 'rgba(214, 211, 209, 0.6)',
+    scenery: 'volcano',
+    weather: 'snow',
+  },
+  volcanoMagma: {
+    id: 'volcanoMagma',
+    skyTop: '#3A0F0A',
+    skyBottom: '#E2552B',
+    sunColor: '#FFD166',
+    farHillColor: '#4A1612',
+    midHillColor: '#33100D',
+    trunkColor: '#1A0B09',
+    canopyLeafDark: '#4A1A10',
+    canopyLeafLight: '#FF7A3D',
+    earthFill: '#3D2622',
+    earthTrim: '#211311',
+    mossTop: '#F97316',
+    mossHighlight: '#FDBA74',
+    ambientDust: 'rgba(255, 150, 70, 0.8)',
+    scenery: 'volcano',
+    weather: 'embers',
+  },
+  volcanoNight: {
+    id: 'volcanoNight',
+    skyTop: '#0C0A12',
+    skyBottom: '#3B1422',
+    sunColor: '#FCA5A5',
+    farHillColor: '#1C1219',
+    midHillColor: '#140C12',
+    trunkColor: '#0E080C',
+    canopyLeafDark: '#2A1018',
+    canopyLeafLight: '#EF4444',
+    earthFill: '#262028',
+    earthTrim: '#141016',
+    mossTop: '#B91C1C',
+    mossHighlight: '#F87171',
+    ambientDust: 'rgba(248, 113, 113, 0.7)',
+    scenery: 'volcano',
+    weather: 'embers',
   },
 };

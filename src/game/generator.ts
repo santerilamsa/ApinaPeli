@@ -30,7 +30,7 @@ const MH = 44;
 const DT = 1 / 60;
 
 export type Kind = 'earth' | 'wood' | 'stone';
-export type Tier = 'easy' | 'medium' | 'hard' | 'expert';
+export type Tier = 'easy' | 'medium' | 'hard' | 'expert' | 'legend';
 interface Rect { x: number; y: number; w: number; h: number }
 interface Plat extends Rect { kind: Kind }
 
@@ -210,6 +210,8 @@ export interface GenSpec {
   tier: Tier;
   blocks: number;
   boss: { name: string; variant: string; speedScale: number; hp: number };
+  /** Denser version of the tier: more hazards and enemies per block (newer stages). */
+  busy?: boolean;
 }
 
 interface TierParams {
@@ -248,7 +250,34 @@ const TIER: Record<Tier, TierParams> = {
     crumble: 0.22, mover: 0.15, beetle: 0.2, thorn: 0.3, coconut: 0.15, toucan: 0.25, mushroom: 0.1, ledge: 0.2,
     wallStep: 0.7, hedgehog: 0.35, spider: 0.4, bat: 0.35,
   },
+  // Volcano (5th world): everything at once, wall climbs included
+  legend: {
+    gap: [180, 290], up: 130, down: 190, w: [210, 360], margin: 18, double: true,
+    crumble: 0.3, mover: 0.2, beetle: 0.45, thorn: 0.4, coconut: 0.25, toucan: 0.3, mushroom: 0.1, ledge: 0.2,
+    wallStep: 0.55, hedgehog: 0.35, spider: 0.15, bat: 0.45,
+  },
 };
+
+/**
+ * The busy version of a tier (newer stages): more of every hazard, toucans
+ * everywhere, crumbles and rafts from Easy on, hedgehogs and bats from Medium on.
+ */
+function busyParams(tier: Tier): TierParams {
+  const t = TIER[tier];
+  const more = (v: number, add: number) => Math.min(0.85, v + add);
+  return {
+    ...t,
+    crumble: more(t.crumble, tier === 'easy' ? 0.12 : 0.08),
+    mover: more(t.mover, tier === 'easy' ? 0.1 : 0.06),
+    beetle: more(t.beetle, 0.15),
+    thorn: more(t.thorn, 0.15),
+    coconut: more(t.coconut, 0.12),
+    toucan: more(t.toucan, 0.2),
+    ledge: more(t.ledge, 0.1),
+    hedgehog: tier === 'easy' ? t.hedgehog : more(t.hedgehog ?? 0, 0.2),
+    bat: tier === 'easy' ? t.bat : more(t.bat ?? 0, 0.2),
+  };
+}
 
 const Y_MIN = 360;
 const Y_MAX = 640;
@@ -260,7 +289,7 @@ export type GeneratedStage = ReturnType<typeof generateStage>['stage'];
 
 export function generateStage(spec: GenSpec, worldH: number) {
   const r = rng(spec.seed);
-  const t = TIER[spec.tier];
+  const t = spec.busy ? busyParams(spec.tier) : TIER[spec.tier];
   const groundH = (y: number) => worldH - y;
 
   const route: Plat[] = [];
@@ -398,12 +427,12 @@ export function generateStage(spec: GenSpec, worldH: number) {
     } else {
       const roll = r.next();
       if (roll < t.beetle) {
-        beetles.push({ x: Math.round(mid), y: b.y, minX: b.x + 40, maxX: b.x + b.w - 70, speed: r.range(t === TIER.easy ? 60 : 85, t === TIER.hard ? 125 : 100) });
+        beetles.push({ x: Math.round(mid), y: b.y, minX: b.x + 40, maxX: b.x + b.w - 70, speed: r.range(spec.tier === 'easy' ? 60 : 85, spec.tier === 'hard' ? 125 : 100) });
       } else if (roll < t.beetle + t.thorn && b.w >= 300) {
         const tw = r.range(50, 64);
         thorns.push({ x: Math.round(mid - tw / 2), y: b.y - 20, w: tw, h: 20 });
       } else if (roll < t.beetle + t.thorn + t.coconut && b.w >= 320) {
-        coconuts.push({ x: Math.round(mid), y: b.y, minX: b.x + 50, maxX: b.x + b.w - 80, speed: r.range(90, t === TIER.hard ? 135 : 110) });
+        coconuts.push({ x: Math.round(mid), y: b.y, minX: b.x + 50, maxX: b.x + b.w - 80, speed: r.range(90, spec.tier === 'hard' ? 135 : 110) });
       }
     }
     if (t.toucan && r.chance(t.toucan) && i > 1) {
@@ -495,5 +524,5 @@ export function generateStage(spec: GenSpec, worldH: number) {
 
 /** World height used for a tier. */
 export function worldHeightFor(tier: Tier): number {
-  return tier === 'hard' || tier === 'expert' ? 900 : 860;
+  return tier === 'hard' || tier === 'expert' || tier === 'legend' ? 900 : 860;
 }
