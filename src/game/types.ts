@@ -60,16 +60,38 @@ export type StageThemeId =
   | 'gardenMorning'
   | 'gardenSky'
   | 'gardenSunset'
-  | 'gardenRain';
+  | 'gardenRain'
+  | 'darkBlue'
+  | 'darkMoss'
+  | 'darkAmber'
+  | 'darkViolet'
+  | 'reefDay'
+  | 'reefSunset'
+  | 'reefDeep'
+  | 'reefStorm';
 
 /** Background scenery drawn behind the stage. */
-export type Scenery = 'jungle' | 'desert' | 'snow' | 'volcano' | 'cave' | 'swamp' | 'mountains' | 'temple' | 'ice' | 'garden';
+export type Scenery =
+  | 'jungle'
+  | 'desert'
+  | 'snow'
+  | 'volcano'
+  | 'cave'
+  | 'swamp'
+  | 'mountains'
+  | 'temple'
+  | 'ice'
+  | 'garden'
+  | 'darkcave'
+  | 'reef';
 
 /** The six worlds: each has its own look for every obstacle and animal. */
-export type WorldKey = 'jungle' | 'swamp' | 'mountains' | 'temple' | 'volcano' | 'ice' | 'garden';
+export type WorldKey = 'jungle' | 'swamp' | 'mountains' | 'temple' | 'volcano' | 'ice' | 'garden' | 'dark' | 'water';
 
 export function worldOfTheme(theme: { scenery?: Scenery }): WorldKey {
   const s = theme.scenery;
+  if (s === 'darkcave') return 'dark';
+  if (s === 'reef') return 'water';
   return s === 'swamp' || s === 'mountains' || s === 'temple' || s === 'volcano' || s === 'ice' || s === 'garden' ? s : 'jungle';
 }
 /** Foreground weather particles. */
@@ -213,7 +235,7 @@ export interface RollingCoconutSpawn {
 export type BossStyle = 'thrower' | 'brawler' | 'storm';
 
 /** Which creature guards the stage: one per category. */
-export type BossSpecies = 'gorilla' | 'croc' | 'eagle' | 'golem' | 'serpent' | 'mammoth' | 'bee';
+export type BossSpecies = 'gorilla' | 'croc' | 'eagle' | 'golem' | 'serpent' | 'mammoth' | 'bee' | 'bigbat' | 'octopus';
 
 export type BossVariant = 'forest' | 'moss' | 'ember' | 'jade' | 'silverback';
 
@@ -265,6 +287,11 @@ export interface StageDefinition {
   hedgehogs?: HedgehogSpawn[];
   bats?: BatSpawn[];
   boss?: GorillaBossSpawn;
+  /** Water stages: the water surface (everything below is water) and what lives in it. */
+  waterY?: number;
+  fish?: { x: number; y: number; minX: number; maxX: number; speed: number }[];
+  jellyfish?: { x: number; y: number; amp: number }[];
+  bubbleVents?: { x: number; y: number }[];
 }
 
 export interface HudSnapshot {

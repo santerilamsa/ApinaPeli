@@ -14,19 +14,15 @@ Merkinnät: ⭐ = suositeltu seuraavaksi, (S) = pieni työ, (M) = keskikokoinen,
 ### Pelattavaa
 - ⭐ **Lisää pystysuuntaista menoa (M):** hissit (pystysuunnassa liikkuvat lautat),
   ilmavirrat ja pomppusienet ylös-alas-kenttiin sekä botti, joka osaa käyttää niitä
-- ⭐ **Pomokisa (M):** kaikki 7 maailman pomoa peräkkäin samoilla sydämillä, oma
+- ⭐ **Pomokisa (M):** kaikki 9 maailman pomoa peräkkäin samoilla sydämillä, oma
   tulostaulu ja palkintoasu
 - **Kahden pelaajan peli samalla laitteella (L):** toinen apina ohjaimella, kamera
   seuraa molempia, pomo kaatuu yhteistyöllä
 - **Lisää eläinten erilaisia liikkeitä (M):** suon käärme sylkee, haukka nappaa
   apinan hetkeksi kiinni, pingviini liukuu kuiluun asti, etana jättää liukkaan vanan
-- **Uudet esteet (M):** heiluvat piikkipallot, katosta putoavat kivet, tuulettimet
-  jotka puhaltavat sivulle, katkeavat köysisillat, ovet ja painonapit
-- **Vesikentät (L):** sukellus ja uinti, ilmakuplat, kalat ja meduusat; oma
-  vedenalainen maailma ja mustekalapomo
-- **Pimeät luolakentät (M):** näkyvyys vain apinan ympärillä, tulikärpäset ja
-  soihdut valona
-- **Salaiset bonushuoneet (M):** piilo-ovi seinässä vie banaanihuoneeseen
+- **Lisää esteitä (M):** liikkuvat piikkiseinät, vipusillat, teleportit, laavanousu
+- **Pimeisiin kenttiin lyhty (S):** kerättävä lyhty, joka kasvattaa valon sädettä
+- **Vesikenttiin virtaukset (S):** vedenalaiset virrat, jotka kuljettavat apinaa
 - **Kenttäeditori (L):** omien kenttien teko ja jakaminen koodilla kaverille
 - **Viikkohaaste (M):** pidempi generoitu kenttä kerran viikossa, oma tulostaulu
 - **Päivän haasteen putki (S):** montako päivää peräkkäin, palkinto 7 päivän putkesta
@@ -36,9 +32,9 @@ Merkinnät: ⭐ = suositeltu seuraavaksi, (S) = pieni työ, (M) = keskikokoinen,
 - **Tähtikauppa (M):** banaaneilla ostettavia asuja ja hattuja
 
 ### Saavutukset
-- (S) Kaikki 56 aarretta, mega-pomo kaadettu osumatta, pelattu ohjaimella
+- (S) Kaikki 72 aarretta, mega-pomo kaadettu osumatta, pelattu ohjaimella
 - (S) Kenttä läpi ilman tuplahyppyä, 10 tarkistuspisteen lisäelämää, kaikki
-  7 maailmaa läpäisty
+  9 maailmaa läpäisty, salainen huone löydetty
 
 ### Tuntuma ja viimeistely
 - ⭐ **Pomojen nimet suomeksi (S)** suomenkielisessä pelissä (esim. "Marsh Croc"
@@ -54,6 +50,8 @@ Merkinnät: ⭐ = suositeltu seuraavaksi, (S) = pieni työ, (M) = keskikokoinen,
 - **Saavutettavuus (S):** värisokeille sopivat varoitusvärit ja isommat napit
 
 ### Tekniikka
+- **Pienempi latauspaketti (M):** pääpaketti on jo noin 740 kt, koska kaikkien 72
+  kentän data on mukana; maailmojen kentät voisi ladata vasta, kun niitä pelataan
 - **Suorituskyky vanhoilla puhelimilla (M):** piirron keventäminen (esim.
   maisemien välimuisti), FPS-mittari asetuksiin
 - **Automaattiset testit (M):** bottiajot (kentät, pomot, aarteet) skriptiksi, jotta
@@ -65,10 +63,17 @@ Merkinnät: ⭐ = suositeltu seuraavaksi, (S) = pieni työ, (M) = keskikokoinen,
 - Päivitetyt `firestore.rules` pitää julkaista Firebase-konsolissa
 - Musiikki on kuunneltava korvin ja PS5-ohjain kokeiltava oikealla ohjaimella
 - Uudet pitkät kentät, tulikäärme, jääluolan liukas jää, mammutti ja
-  ylös-alas-kentät kannattaa pelata itse läpi: botti läpäisee ne, mutta vaikeustaso
+  ylös-alas-, pimeät ja vesikentät kannattaa pelata itse läpi: botti läpäisee ne, mutta vaikeustaso
   ja tuntuma on hyvä tarkistaa oikealla pelaajalla
 
 ## Valmiit (viimeisimmät)
+- **Uudet esteet kaikkiin kenttiin** (myös vanhoihin): heiluvat piikkipallot,
+  putoavat kivet, tuulettimet, katkeavat köysisillat, ovet ja painonapit
+- **Salaiset huoneet:** halkeillut kohta murtuu kolmannella laskeutumisella
+- **Kahdeksas maailma: Pimeä luola** (Pimeys): näkyvyys vain valojen ympärillä,
+  soihdut, tulikärpäset, kaivosmiesasu ja Suurlepakko-pomo
+- **Yhdeksäs maailma: Koralliriutta** (Sukellus): uinti, sukellus seinien ali,
+  happi ja kuplat, kalat, meduusat, ravut, merisiilit, sukeltaja-asu ja Mustekala-pomo
 - **Lisäelämä jokaisesta tarkistuspisteestä** (enintään kaksi kultaista bonussydäntä)
 - **Seitsemäs maailma: Taivaspuutarha** (Kiipeily): 8 ylös-alas-kenttää omalla
   generaattorilla (portaat ylös, jyrkänteet alas, luolat), etanat, leppäkertut,

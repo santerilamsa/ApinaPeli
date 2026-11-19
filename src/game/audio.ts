@@ -3,7 +3,7 @@
  * a short loop per world, and a faster, harder version for boss fights.
  * Melodies are scale steps (null = rest), 32 sixteenth-notes = 2 bars.
  */
-export type MusicWorld = 'jungle' | 'swamp' | 'mountains' | 'temple' | 'volcano' | 'ice' | 'garden';
+export type MusicWorld = 'jungle' | 'swamp' | 'mountains' | 'temple' | 'volcano' | 'ice' | 'garden' | 'dark' | 'water';
 
 interface Song {
   bpm: number;
@@ -88,6 +88,26 @@ const SONGS: Record<MusicWorld, Song> = {
     lead: 'triangle',
     leadLen: 0.14,
     perc: 'bongo',
+  },
+  dark: {
+    bpm: 84,
+    root: 57,
+    scale: [0, 2, 3, 5, 7, 8, 10],
+    bass: [0, -2, -4, -5],
+    melody: [0, null, null, null, 3, null, 2, null, null, null, 0, null, null, null, null, null, 5, null, null, 4, null, 3, null, null, 2, null, null, null, 0, null, null, null],
+    lead: 'sine',
+    leadLen: 0.5,
+    perc: 'wood',
+  },
+  water: {
+    bpm: 104,
+    root: 64,
+    scale: [0, 2, 4, 7, 9],
+    bass: [0, -3, -7, -5],
+    melody: [0, null, 2, null, 4, null, 2, 3, 4, null, null, null, 2, null, 0, null, 1, null, 2, null, 4, null, 5, null, 4, null, 2, null, null, null, null, null],
+    lead: 'sine',
+    leadLen: 0.3,
+    perc: 'soft',
   },
 };
 
@@ -522,6 +542,12 @@ class SoundEngine {
   public playWingFlap(): void {
     this.tone(210, 110, 0.14, 'sine', 0.09);
     this.tone(190, 100, 0.14, 'sine', 0.08, 0.16);
+  }
+
+  /** One swim stroke under water. */
+  public playSwim(): void {
+    this.tone(260, 420, 0.12, 'sine', 0.05);
+    this.tone(500, 700, 0.08, 'sine', 0.03, 0.04);
   }
 
   /** Queen bee: an angry buzz. */

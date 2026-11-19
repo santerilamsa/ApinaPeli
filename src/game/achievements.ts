@@ -36,6 +36,8 @@ export type AchievementId =
   | 'legendDone'
   | 'mythicDone'
   | 'climbDone'
+  | 'darkDone'
+  | 'waterDone'
   | 'treasure1'
   | 'treasuresWorld'
   | 'wallJumps25'
@@ -84,6 +86,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'legendDone', progress: (c) => categoryCleared(c.progress, 'legend') },
   { id: 'mythicDone', progress: (c) => categoryCleared(c.progress, 'mythic') },
   { id: 'climbDone', progress: (c) => categoryCleared(c.progress, 'climb') },
+  { id: 'darkDone', progress: (c) => categoryCleared(c.progress, 'dark') },
+  { id: 'waterDone', progress: (c) => categoryCleared(c.progress, 'water') },
   { id: 'treasure1', progress: (c) => [Math.min(1, treasureCount(c.progress)), 1] },
   {
     id: 'treasuresWorld',

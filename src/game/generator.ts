@@ -30,7 +30,7 @@ const MH = 44;
 const DT = 1 / 60;
 
 export type Kind = 'earth' | 'wood' | 'stone';
-export type Tier = 'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic' | 'climb';
+export type Tier = 'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic' | 'climb' | 'dark' | 'water';
 interface Rect { x: number; y: number; w: number; h: number }
 interface Plat extends Rect { kind: Kind }
 
@@ -261,6 +261,17 @@ const TIER: Record<Tier, TierParams> = {
     gap: [130, 220], up: 100, down: 120, w: [260, 420], margin: 28, double: true,
     crumble: 0.3, mover: 0, beetle: 0.45, thorn: 0.3, coconut: 0.2, toucan: 0.35, mushroom: 0, ledge: 0,
     hedgehog: 0.2, spider: 0.35, bat: 0.25,
+  },
+  // Dark cave: like Hard, a little gentler since you only see near the monkey and torches
+  dark: {
+    gap: [160, 260], up: 120, down: 130, w: [240, 400], margin: 26, double: true,
+    crumble: 0.25, mover: 0.18, beetle: 0.5, thorn: 0.35, coconut: 0.2, toucan: 0.2, mushroom: 0.15, ledge: 0.2,
+    hedgehog: 0.25, spider: 0.35, bat: 0.4,
+  },
+  // Coral reef: block enemies only; the layout (pools to swim, walls to dive under) has its own generator
+  water: {
+    gap: [120, 210], up: 40, down: 40, w: [260, 420], margin: 30, double: true,
+    crumble: 0, mover: 0, beetle: 0.5, thorn: 0.3, coconut: 0.2, toucan: 0.35, mushroom: 0, ledge: 0,
   },
   // Ice cave (6th world): slippery floors, so wider blocks and slightly shorter gaps
   mythic: {
@@ -751,6 +762,161 @@ export function generateClimbStage(spec: GenSpec) {
       ...(hedgehogs.length ? { hedgehogs } : {}),
       ...(spiders.length ? { spiders } : {}),
       ...(bats.length ? { bats } : {}),
+      boss,
+    },
+    log,
+  };
+}
+
+// =====================================================================
+// Coral reef stages (Diving world)
+// =====================================================================
+
+const WATER_WORLD_H = 900;
+/** Water surface: everything below it is water. */
+export const WATER_Y = 660;
+const SEABED_Y = 860;
+
+/**
+ * Blocks just above the water with pools between them:
+ *  - hop:  an ordinary jump over a narrow pool (checked with the jump physics)
+ *  - swim: a pool too wide to jump; swim across and leap out at the far side
+ *  - dive: a wide pool with a rock wall hanging into the water: dive under it
+ * Pools have a sandy seabed, fish, jellyfish and bubble vents for air.
+ */
+export function generateWaterStage(spec: GenSpec) {
+  const worldH = WATER_WORLD_H;
+  const r = rng(spec.seed);
+  const t = TIER[spec.tier];
+  const groundH = (y: number) => worldH - y;
+  const route: Plat[] = [];
+  const platforms: Plat[] = [];
+  const thorns: Rect[] = [];
+  const beetles: { x: number; y: number; minX: number; maxX: number; speed: number }[] = [];
+  const toucans: { x: number; y: number; swoopDistance: number; direction: -1; cycleOffset: number }[] = [];
+  const coconuts: { x: number; y: number; minX: number; maxX: number; speed: number }[] = [];
+  const bananas: { x: number; y: number; bunch?: boolean }[] = [];
+  const fish: { x: number; y: number; minX: number; maxX: number; speed: number }[] = [];
+  const jellyfish: { x: number; y: number; amp: number }[] = [];
+  const bubbleVents: { x: number; y: number }[] = [];
+  const log: string[] = [];
+
+  let cur: Plat = { x: 0, y: 600, w: 520, h: groundH(600), kind: spec.kind };
+  route.push(cur);
+  platforms.push(cur);
+  let lastType = '';
+  for (let i = 1; i < spec.blocks; i++) {
+    const roll = r.next();
+    let type: 'hop' | 'swim' | 'dive' = roll < 0.35 ? 'hop' : roll < 0.7 ? 'swim' : 'dive';
+    if (i === 1) type = 'hop';
+    if (type === lastType && type !== 'hop') type = 'hop';
+    let placed = false;
+    for (let attempt = 0; attempt < 40 && !placed; attempt++) {
+      const curEnd = cur.x + cur.w;
+      const w = r.range(t.w[0], t.w[1]);
+      const ny = r.range(580, 625);
+      if (type === 'hop') {
+        const gap = r.range(t.gap[0], t.gap[1]);
+        const next: Plat = { x: curEnd + gap, y: ny, w, h: groundH(ny), kind: spec.kind };
+        const d = reachable(cur, next, [...platforms, next], t.margin, t.double);
+        if (d === null) continue;
+        platforms.push(next);
+        route.push(next);
+        bananas.push({ x: Math.round(curEnd + gap / 2), y: Math.min(cur.y, ny) - (d === -1 ? 70 : 110) });
+        if (gap > 160) fish.push({ x: Math.round(curEnd + gap / 2), y: WATER_Y + 110, minX: curEnd + 20, maxX: curEnd + gap - 50, speed: r.range(50, 80) });
+        log.push(`  ${i}: hop ${gap}`);
+        cur = next;
+      } else {
+        const gap = type === 'swim' ? r.range(380, 560) : r.range(440, 600);
+        const next: Plat = { x: curEnd + gap, y: ny, w, h: groundH(ny), kind: spec.kind };
+        platforms.push(next);
+        route.push(next);
+        const mid = Math.round(curEnd + gap / 2);
+        bubbleVents.push({ x: mid + (type === 'dive' ? 90 : 0), y: SEABED_Y });
+        fish.push({ x: mid, y: WATER_Y + r.range(60, 140), minX: curEnd + 30, maxX: curEnd + gap - 60, speed: r.range(60, 95) });
+        if (r.chance(0.6)) jellyfish.push({ x: mid - r.range(80, 140), y: WATER_Y + 100, amp: r.range(40, 70) });
+        for (let k = 1; k <= 3; k++) bananas.push({ x: Math.round(curEnd + (gap * k) / 4), y: WATER_Y + 60 + (k % 2) * 50 });
+        if (type === 'dive') {
+          // Rock wall hanging from far above into the water: swim under it
+          platforms.push({ x: mid - 25, y: -400, w: 50, h: WATER_Y + 110 + 400, kind: spec.kind });
+        }
+        log.push(`  ${i}: ${type} ${gap}`);
+        cur = next;
+      }
+      placed = true;
+    }
+    if (!placed) throw new Error(`${spec.name}: could not place block ${i}`);
+    lastType = type;
+  }
+
+  const cpIdx = [Math.round(route.length / 3), Math.round((route.length * 2) / 3)];
+  const safe = new Set<number>([0, ...cpIdx]);
+  const checkpoints = cpIdx.map((i) => ({ x: route[i].x + Math.min(110, route[i].w / 2), y: route[i].y }));
+  route.forEach((b, i) => {
+    const n = b.w >= 360 ? 3 : 2;
+    for (let k = 0; k < n; k++) bananas.push({ x: Math.round(b.x + b.w * ((k + 1) / (n + 1))), y: b.y - 45 });
+    if (safe.has(i) || b.w < 240) return;
+    const mid = b.x + b.w / 2;
+    const roll2 = r.next();
+    if (roll2 < t.beetle) beetles.push({ x: Math.round(mid), y: b.y, minX: b.x + 40, maxX: b.x + b.w - 70, speed: r.range(70, 100) });
+    else if (roll2 < t.beetle + t.thorn && b.w >= 300) {
+      const tw = r.range(50, 64);
+      thorns.push({ x: Math.round(mid - tw / 2), y: b.y - 20, w: tw, h: 20 });
+    } else if (roll2 < t.beetle + t.thorn + t.coconut && b.w >= 320) {
+      coconuts.push({ x: Math.round(mid), y: b.y, minX: b.x + 50, maxX: b.x + b.w - 80, speed: r.range(90, 110) });
+    }
+    if (r.chance(t.toucan) && i > 1) toucans.push({ x: Math.round(b.x + b.w - 30), y: b.y - 190, swoopDistance: r.range(320, 400), direction: -1, cycleOffset: r.range(0, 15) / 10 });
+  });
+
+  const last = route[route.length - 1];
+  const arena: Plat = { x: last.x + last.w + 140, y: 600, w: 900, h: groundH(600), kind: spec.kind };
+  if (reachable(last, arena, [...platforms, arena], t.margin, t.double) === null) {
+    arena.x = last.x + last.w + 100;
+    arena.y = last.y;
+    arena.h = groundH(arena.y);
+  }
+  platforms.push(arena);
+  const width = arena.x + arena.w;
+  // Sandy seabed under every pool
+  platforms.push({ x: 0, y: SEABED_Y, w: width, h: worldH - SEABED_Y, kind: 'earth' });
+  const boss = {
+    name: spec.boss.name,
+    variant: spec.boss.variant,
+    speedScale: spec.boss.speedScale,
+    x: arena.x + 470,
+    y: arena.y,
+    arenaMinX: arena.x + 45,
+    arenaMaxX: arena.x + 640,
+    triggerX: arena.x - 20,
+    hp: spec.boss.hp,
+  };
+  return {
+    stage: {
+      id: spec.id,
+      name: spec.name,
+      subtitle: spec.subtitle,
+      difficulty: spec.difficulty,
+      theme: spec.theme,
+      width,
+      height: worldH,
+      spawn: { x: 110, y: 540 },
+      checkpoint: checkpoints[0],
+      checkpoints,
+      goal: { x: arena.x + 790, y: arena.y },
+      platforms,
+      movingPlatforms: [] as { x: number; y: number; w: number; h: number; dx: number; dy: number; speed: number; phase: number }[],
+      crumblePlatforms: [] as Rect[],
+      mushrooms: [] as { x: number; y: number; w: number; h: number; power: number }[],
+      thorns,
+      beetles,
+      toucans,
+      bananas,
+      coconuts,
+      powerUps: [{ x: arena.x + 70, y: arena.y - 42, kind: 'shield' as const }],
+      waterY: WATER_Y,
+      fish,
+      jellyfish,
+      bubbleVents,
       boss,
     },
     log,

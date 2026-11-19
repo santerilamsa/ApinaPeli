@@ -12,6 +12,17 @@ import {
   RuntimeBeetle,
   RuntimeSpikeTrap,
   RuntimeTreasure,
+  RuntimePendulum,
+  RuntimeFallRock,
+  RuntimeFan,
+  RuntimeDoor,
+  RuntimeSecretRoom,
+  LightSpot,
+  RuntimeTorch,
+  RuntimeFirefly,
+  RuntimeFish,
+  RuntimeJelly,
+  RuntimeBubble,
   RuntimeBossBanana,
   RuntimeCheckpoint,
   RuntimeCoconut,
@@ -109,7 +120,7 @@ const BOSS_PATTERNS: Record<BossStyle, { normal: BossAttack[]; phase2?: BossAtta
 };
 
 /** One creature per category; the daily challenge follows its difficulty. */
-const SPECIES_BY_CATEGORY: Record<'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic' | 'climb', BossSpecies> = {
+const SPECIES_BY_CATEGORY: Record<'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic' | 'climb' | 'dark' | 'water', BossSpecies> = {
   easy: 'gorilla',
   medium: 'croc',
   hard: 'eagle',
@@ -117,9 +128,32 @@ const SPECIES_BY_CATEGORY: Record<'easy' | 'medium' | 'hard' | 'expert' | 'legen
   legend: 'serpent',
   mythic: 'mammoth',
   climb: 'bee',
+  dark: 'bigbat',
+  water: 'octopus',
 };
 
 const SPIKE_CYCLE = 2.6;
+/** Water: air supply (seconds), and how the monkey moves when swimming. */
+const AIR_MAX = 10;
+const SWIM_GRAVITY = 0.22;
+const SWIM_SINK_MAX = 150;
+const SWIM_STROKE = -330;
+const SWIM_LEAP = -680;
+const SWIM_SPEED = 0.65;
+/** Landing speed that counts as a jump landing on a secret trapdoor (three of them break it). */
+const TRAPDOOR_CRACK_SPEED = 450;
+
+/** Small deterministic random generator for placing gadgets (same stage = same layout). */
+function seeded(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 /**
  * Temple floors get spike traps: one strip in the middle of each long stretch
@@ -155,7 +189,7 @@ const SECRET_LEDGES: Record<number, { x: number; y: number }> = {
 };
 
 /** How far below the ground the treasure ledge sits, per world: deeper = harder to get back out. */
-const TREASURE_DEPTH: Record<'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic' | 'climb', number> = {
+const TREASURE_DEPTH: Record<'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic' | 'climb' | 'dark' | 'water', number> = {
   easy: 95,
   medium: 130,
   hard: 160,
@@ -163,6 +197,8 @@ const TREASURE_DEPTH: Record<'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 
   legend: 185,
   mythic: 170,
   climb: 150,
+  dark: 170,
+  water: 120,
 };
 
 /**
@@ -174,7 +210,7 @@ const TREASURE_DEPTH: Record<'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 
  */
 function placeTreasure(
   stage: StageDefinition,
-  world: 'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic' | 'climb'
+  world: 'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic' | 'climb' | 'dark' | 'water'
 ): { treasure: RuntimeTreasure; ledge: StageDefinition['platforms'][number] | null } {
   const secret = SECRET_LEDGES[stage.id];
   if (secret) {
@@ -264,12 +300,14 @@ const BOSS_SIZE: Record<BossSpecies, { w: number; h: number }> = {
   serpent: { w: 160, h: 46 },
   mammoth: { w: 150, h: 112 },
   bee: { w: 92, h: 64 },
+  bigbat: { w: 120, h: 70 },
+  octopus: { w: 130, h: 120 },
 };
 
 /** Eagle cruising height above the floor: out of reach of a double jump from the floor. */
 const EAGLE_CRUISE = 330;
 
-const STYLE_BY_CATEGORY: Record<'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic' | 'climb', BossStyle> = {
+const STYLE_BY_CATEGORY: Record<'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic' | 'climb' | 'dark' | 'water', BossStyle> = {
   easy: 'thrower',
   medium: 'brawler',
   hard: 'storm',
@@ -277,6 +315,8 @@ const STYLE_BY_CATEGORY: Record<'easy' | 'medium' | 'hard' | 'expert' | 'legend'
   legend: 'storm',
   mythic: 'storm',
   climb: 'storm',
+  dark: 'storm',
+  water: 'storm',
 };
 
 // Power-ups
@@ -361,6 +401,21 @@ export class PlatformerEngine {
   /** Ice cave stage: slippery floors. */
   private icy = false;
   private treasure: RuntimeTreasure | null = null;
+  private pendulums: RuntimePendulum[] = [];
+  private fallRocks: RuntimeFallRock[] = [];
+  private fans: RuntimeFan[] = [];
+  private doors: RuntimeDoor[] = [];
+  private secretRooms: RuntimeSecretRoom[] = [];
+  private torches: RuntimeTorch[] = [];
+  private fireflies: RuntimeFirefly[] = [];
+  private dark = false;
+  private waterY: number | null = null;
+  private fish: RuntimeFish[] = [];
+  private jellies: RuntimeJelly[] = [];
+  private bubbles: RuntimeBubble[] = [];
+  private bubbleTimer = 0;
+  /** Seconds of air left underwater. */
+  private air = AIR_MAX;
   private toucans: RuntimeToucan[] = [];
   private bananas: RuntimeBanana[] = [];
   private vines: RuntimeVine[] = [];
@@ -739,7 +794,9 @@ export class PlatformerEngine {
                 ? 'penguin'
                 : scenery === 'garden'
                   ? 'snail'
-                  : 'beetle';
+                  : scenery === 'reef'
+                    ? 'crab'
+                    : 'beetle';
     this.beetles = this.stage.beetles.map((b, i) => {
       const w = critterKind === 'goat' ? 38 : critterKind === 'frog' ? 30 : critterKind === 'penguin' ? 34 : 32;
       const h = critterKind === 'goat' ? 30 : critterKind === 'frog' ? 24 : critterKind === 'penguin' ? 20 : 22;
@@ -799,6 +856,8 @@ export class PlatformerEngine {
       // Its secret ledge (if any) joins this stage's copy, never the shared stage data
       if (spot.ledge) this.stage = { ...this.stage, platforms: [...this.stage.platforms, spot.ledge] };
     }
+    this.placeGadgets(idx);
+    this.setupDarkAndWater();
 
     this.vines = (this.stage.vines ?? []).map((v, i) => ({
       anchorX: v.x,
@@ -910,7 +969,7 @@ export class PlatformerEngine {
           : species === 'croc'
             ? b.arenaMinX + arenaW * 0.5 - bw / 2
             : b.x;
-      const flier = species === 'eagle' || species === 'bee';
+      const flier = species === 'eagle' || species === 'bee' || species === 'bigbat';
       const startY = flier ? b.y - EAGLE_CRUISE - bh : b.y - bh;
       this.boss = {
         name: b.name,
@@ -954,7 +1013,7 @@ export class PlatformerEngine {
       };
       if (species === 'croc') this.boss.state = 'submerged';
       if (species === 'serpent') this.boss.state = 'burrow';
-      if (species === 'eagle' || species === 'bee') this.boss.state = 'fly';
+      if (species === 'eagle' || species === 'bee' || species === 'bigbat') this.boss.state = 'fly';
     } else {
       this.boss = null;
     }
@@ -1009,7 +1068,11 @@ export class PlatformerEngine {
       scenery === 'ice' ||
       scenery === 'garden'
         ? scenery
-        : 'jungle';
+        : scenery === 'darkcave'
+          ? 'dark'
+          : scenery === 'reef'
+            ? 'water'
+            : 'jungle';
     const boss = this.boss && this.boss.engaged && this.boss.alive;
     return boss ? `${world}-boss` : world;
   }
@@ -1081,6 +1144,8 @@ export class PlatformerEngine {
     this.updateBeetles(dt);
     this.updateSpikes(dt);
     this.updateTreasure();
+    this.updateGadgets(dt);
+    this.updateDarkAndWater(dt);
     this.updateCritters(dt);
     this.updateToucans(dt);
     this.updateCoconuts(dt);
@@ -1108,6 +1173,8 @@ export class PlatformerEngine {
       this.boss && this.boss.engaged && this.boss.alive &&
       (this.boss.species === 'eagle' ||
         this.boss.species === 'bee' ||
+        this.boss.species === 'bigbat' ||
+        this.boss.species === 'octopus' ||
         this.boss.species === 'golem' ||
         this.boss.species === 'serpent' ||
         this.boss.species === 'mammoth');
@@ -1185,7 +1252,7 @@ export class PlatformerEngine {
     // Ice cave floors are slippery: slow to get going, slow to stop
     const icy = m.grounded && this.icy;
     const accel = (m.grounded ? MOVE_ACCEL_GROUND * (icy ? ICE_ACCEL : 1) : MOVE_ACCEL_AIR) * (boosted ? SPEED_ACCEL_MULT : 1);
-    const maxRun = MAX_RUN_SPEED * (boosted ? SPEED_RUN_MULT : 1);
+    const maxRun = MAX_RUN_SPEED * (boosted ? SPEED_RUN_MULT : 1) * (this.inWater() ? SWIM_SPEED : 1);
 
     if (moveDir !== 0) {
       m.facing = moveDir as 1 | -1;
@@ -1216,6 +1283,18 @@ export class PlatformerEngine {
 
     if (m.jumpBufferTimer > 0) {
       m.jumpBufferTimer = Math.max(0, m.jumpBufferTimer - dt);
+    }
+
+    // In water: every press is a swim stroke; at the surface it leaps out
+    const swimming = this.inWater();
+    if (swimming && m.jumpBufferTimer > 0) {
+      const atSurface = this.waterY !== null && m.y + m.h * 0.5 < this.waterY + 26;
+      m.vy = atSurface ? SWIM_LEAP : SWIM_STROKE;
+      m.jumpBufferTimer = 0;
+      m.jumpsRemaining = 1;
+      m.coyoteTimer = 0;
+      if (atSurface) soundFX.playJump(false);
+      else soundFX.playSwim();
     }
 
     // Execute buffered jump (ground/coyote OR air double-jump)
@@ -1265,8 +1344,13 @@ export class PlatformerEngine {
       }
     }
 
-    // Gravity
-    m.vy = Math.min(MAX_FALL_SPEED, m.vy + GRAVITY * dt);
+    // Gravity (water: slow sinking)
+    if (swimming) {
+      m.vy = Math.min(SWIM_SINK_MAX, m.vy + GRAVITY * SWIM_GRAVITY * dt);
+      m.vy = Math.max(m.vy, -620);
+    } else {
+      m.vy = Math.min(MAX_FALL_SPEED, m.vy + GRAVITY * dt);
+    }
 
     // Carry player along moving platform if standing on one
     let standingMoving: RuntimeMovingPlatform | null = null;
@@ -1288,7 +1372,7 @@ export class PlatformerEngine {
     }
 
     // Gather solid colliders
-    const solids: { rect: Rect; crumble?: RuntimeCrumblePlatform }[] = [];
+    const solids: { rect: Rect; crumble?: RuntimeCrumblePlatform; trap?: RuntimeSecretRoom }[] = [];
     for (const p of this.stage.platforms) {
       solids.push({ rect: p });
     }
@@ -1302,6 +1386,13 @@ export class PlatformerEngine {
     }
     for (const r of this.bossSolids()) {
       solids.push({ rect: r });
+    }
+    // Shut doors block the way; an intact trapdoor is floor (until a hard landing breaks it)
+    for (const d of this.doors) {
+      if (d.open < 0.9) solids.push({ rect: { x: d.x, y: d.y, w: d.w, h: d.h * (1 - d.open) } });
+    }
+    for (const room of this.secretRooms) {
+      if (!room.trap.broken) solids.push({ rect: room.trap, trap: room });
     }
 
     // Move X & resolve
@@ -1351,6 +1442,15 @@ export class PlatformerEngine {
 
     for (const s of solids) {
       if (rectsOverlap(m, s.rect)) {
+        if (s.trap && !wasGrounded && m.vy >= TRAPDOOR_CRACK_SPEED && prevBottom <= s.rect.y + 18) {
+          // Each jump landing on the cracked spot cracks it more; the third one breaks it
+          s.trap.trap.cracks += 1;
+          this.spawnBurst(m.x + m.w / 2, s.rect.y, 6, '#A8A29E', 'circle', 120);
+          if (s.trap.trap.cracks >= 3) {
+            this.breakTrapdoor(s.trap);
+            continue;
+          }
+        }
         if (m.vy >= 0 && prevBottom <= s.rect.y + 18) {
           m.y = s.rect.y - m.h;
           if (!wasGrounded && m.vy > 220) {
@@ -1365,7 +1465,8 @@ export class PlatformerEngine {
           m.wallDir = 0;
           if (s.crumble && s.crumble.state === 'solid') {
             s.crumble.state = 'shaking';
-            s.crumble.timer = 0.48;
+            // Rope bridge planks snap faster than crumbling stone
+            s.crumble.timer = s.crumble.bridge ? 0.3 : 0.48;
           }
         } else if (m.vy < 0 && m.y >= s.rect.y + s.rect.h - 18) {
           m.y = s.rect.y + s.rect.h;
@@ -1515,6 +1616,441 @@ export class PlatformerEngine {
     // Penguins slide on their bellies, faster than beetles walk
     b.x += b.dir * b.speed * (b.kind === 'penguin' ? 1.5 : b.kind === 'snail' ? 0.6 : 1) * dt;
     turnAtEnds();
+  }
+
+  /**
+   * Adds the newer obstacles to any stage (old ones too), the same way every time:
+   * swinging spike balls, falling rocks, fans, doors with floor buttons, rope bridges
+   * over gaps and a secret room. Harder worlds get more, faster and timed versions.
+   */
+  private placeGadgets(idx: number): void {
+    this.pendulums = [];
+    this.fallRocks = [];
+    this.fans = [];
+    this.doors = [];
+    this.secretRooms = [];
+    if (idx === DAILY_INDEX) return;
+    const st = this.stage;
+    const rand = seeded(st.id * 7919 + 17);
+    const cat = categoryOf(idx).id;
+    const tier = ['easy', 'medium', 'hard', 'climb', 'expert', 'mythic', 'legend'].indexOf(cat);
+    const hard = Math.max(0, tier) / 6; // 0 (easy) .. 1 (legend)
+    const arenaStart = st.boss ? st.boss.arenaMinX - 200 : st.width;
+    const cps = st.checkpoints ?? [st.checkpoint];
+    const busy: Rect[] = [
+      ...st.thorns,
+      ...st.mushrooms,
+      ...(st.updrafts ?? []).map((u) => ({ x: u.x, y: u.y, w: u.w, h: u.h })),
+      ...this.spikes.map((sp) => ({ x: sp.x, y: sp.y - 30, w: sp.w, h: 30 })),
+      ...st.platforms.filter((p) => p.w === 64 && p.h === 20), // treasure ledges
+    ];
+    // Floating platforms (ceilings, ledges, steps): nothing may swing or drop through them
+    const overhead = st.platforms.filter((p) => p.y + p.h < st.height - 2);
+    const clearAbove = (x: number, w: number, floorY: number, height: number) =>
+      !overhead.some((p) => rectsOverlap({ x, y: floorY - height, w, h: height - 4 }, p));
+    const grounds = st.platforms
+      .filter((p) => p.y + p.h >= st.height - 2 && p.w >= 240 && p.x > 450 && p.x + p.w < arenaStart)
+      .sort((a, b) => a.x - b.x);
+    const free = (r: Rect) => !busy.some((b) => rectsOverlap(r, b));
+    const take = (r: Rect) => busy.push(r);
+    const counts = { pend: 0, rock: 0, fan: 0, door: 0 };
+    const max = { pend: 1 + Math.round(hard * 2), rock: 1 + Math.round(hard * 2), fan: 1 + Math.round(hard), door: 1 };
+
+    // A secret room in the widest suitable block (needs depth under its top)
+    const roomBlock = grounds
+      .filter((p) => p.h >= 330 && p.w >= 320 && !(st.vines ?? []).some((v) => v.x > p.x && v.x < p.x + p.w))
+      .filter((p) => !cps.some((c) => c.x > p.x - 20 && c.x < p.x + p.w + 20))
+      .sort((a, b) => b.w - a.w)[0];
+    const usedBlocks = new Set<StageDefinition['platforms'][number]>();
+    if (roomBlock) {
+      this.addSecretRoom(roomBlock, rand);
+      usedBlocks.add(roomBlock);
+    }
+
+    const nearCheckpoint = (b: Rect, x: number) => cps.some((c) => Math.abs(c.x - x) < 90 && c.x > b.x - 20 && c.x < b.x + b.w + 20);
+    const addPendulum = (b: Rect, mid: number) => {
+      take({ x: mid - 120, y: b.y - 280, w: 240, h: 280 });
+      counts.pend++;
+      const len = 220;
+      this.pendulums.push({ ax: mid, ay: b.y - len - 40, len, amp: 0.95, speed: 1.6 + hard * 1.0, phase: rand() * 6, x: mid, y: b.y - 40, r: 16 });
+    };
+    const addRock = (b: Rect, mid: number) => {
+      take({ x: mid - 22, y: b.y - 60, w: 44, h: 60 });
+      counts.rock++;
+      this.fallRocks.push({ x: mid - 18, homeY: b.y - 320, y: b.y - 320, w: 36, h: 46, vy: 0, floorY: b.y, state: 'idle', timer: 0 });
+    };
+    for (const b of grounds) {
+      if (usedBlocks.has(b)) continue;
+      const mid = b.x + b.w / 2;
+      if (nearCheckpoint(b, mid)) continue;
+      const roll = rand();
+      if (roll < 0.25 && counts.pend < max.pend) {
+        if (!free({ x: mid - 40, y: b.y - 60, w: 80, h: 60 }) || !clearAbove(mid - 230, 460, b.y, 300)) continue;
+        addPendulum(b, mid);
+      } else if (roll < 0.48 && counts.rock < max.rock) {
+        if (!free({ x: mid - 22, y: b.y - 60, w: 44, h: 60 }) || !clearAbove(mid - 30, 60, b.y, 340)) continue;
+        addRock(b, mid);
+      } else if (roll < 0.58 && counts.fan < max.fan && b.w >= 380) {
+        // Blows against the way forward, over the middle of the block (take-off spots stay calm)
+        const zone = { x: b.x + 70, y: b.y - 170, w: b.w - 170, h: 170 };
+        counts.fan++;
+        this.fans.push({ ...zone, dir: -1, power: 650 + hard * 350 });
+      } else if (roll < 0.72 && counts.door < max.door && b.w >= 400) {
+        const button = { x: b.x + 60, y: b.y, w: 40 };
+        const door = { x: b.x + b.w - 80, y: b.y - 300, w: 26, h: 300 };
+        if (!free({ x: button.x, y: b.y - 20, w: button.w, h: 20 }) || !free({ x: door.x - 10, y: b.y - 60, w: 46, h: 60 })) continue;
+        take(door);
+        counts.door++;
+        // From Hard on the door shuts again after a few seconds: run for it
+        const holdTime = hard >= 0.3 ? Math.round(7 - hard * 3) : 0;
+        this.doors.push({ ...door, open: 0, button, pressed: false, holdTime, timer: 0 });
+      }
+    }
+
+    // Every stage gets at least two of the newer obstacles (wide floating ledges count here too)
+    const extraSpots = st.platforms
+      .filter((p) => p.w >= 200 && p.h <= 40 && p.x > 450 && p.x + p.w < arenaStart && !(p.w === 64 && p.h === 20))
+      .sort((a, b) => a.x - b.x);
+    for (const b of [...grounds, ...extraSpots]) {
+      if (counts.pend + counts.rock + counts.fan + counts.door >= 2) break;
+      if (usedBlocks.has(b)) continue;
+      const mid = b.x + b.w / 2;
+      if (nearCheckpoint(b, mid) || !free({ x: mid - 40, y: b.y - 60, w: 80, h: 60 })) continue;
+      if (counts.pend <= counts.rock && clearAbove(mid - 230, 460, b.y, 300)) addPendulum(b, mid);
+      else if (clearAbove(mid - 30, 60, b.y, 340)) addRock(b, mid);
+    }
+
+    // Rope bridges over some gaps between level blocks (a quicker way that snaps under you)
+    const levels = st.platforms
+      .filter((p) => p.y + p.h >= st.height - 2 && p.x > 300 && p.x < arenaStart)
+      .sort((a, b) => a.x - b.x);
+    let bridges = 0;
+    for (let i = 0; i + 1 < levels.length && bridges < 1 + Math.round(hard); i++) {
+      const a = levels[i];
+      const b = levels[i + 1];
+      const gap = b.x - (a.x + a.w);
+      if (gap < 120 || gap > 300 || Math.abs(a.y - b.y) > 8 || rand() > 0.6) continue;
+      const y = Math.min(a.y, b.y);
+      const zone = { x: a.x + a.w, y: y - 40, w: gap, h: 300 };
+      if (!free(zone) || this.crumblePlatforms.some((c) => rectsOverlap(zone, c)) || this.movingPlatforms.some((mp) => rectsOverlap(zone, { x: Math.min(mp.baseX, mp.baseX + mp.dx), y: Math.min(mp.baseY, mp.baseY + mp.dy), w: mp.w + Math.abs(mp.dx), h: mp.h + Math.abs(mp.dy) }))) continue;
+      take(zone);
+      bridges++;
+      const n = Math.max(3, Math.round(gap / 40));
+      const pw = gap / n;
+      for (let k = 0; k < n; k++) {
+        this.crumblePlatforms.push({ x: Math.round(a.x + a.w + k * pw), y, w: Math.round(pw), h: 12, state: 'solid', timer: 0, bridge: true });
+      }
+    }
+  }
+
+  /** Hollows out part of a ground block into a hidden room with a cracked trapdoor and a way back up. */
+  private addSecretRoom(b: StageDefinition['platforms'][number], rand: () => number): void {
+    const wall = 40;
+    const top = 60;
+    const roomH = 230;
+    const room = { x: b.x + wall, y: b.y + top, w: b.w - wall * 2, h: roomH };
+    const trapW = 70;
+    const trapX = Math.round(room.x + 40 + rand() * Math.max(10, room.w - 80 - trapW));
+    // Replace the block with pieces around the cavity
+    const pieces = [
+      { x: b.x, y: b.y, w: trapX - b.x, h: top, kind: b.kind },
+      { x: trapX + trapW, y: b.y, w: b.x + b.w - trapX - trapW, h: top, kind: b.kind },
+      { x: b.x, y: b.y + top, w: wall, h: roomH, kind: b.kind },
+      { x: b.x + b.w - wall, y: b.y + top, w: wall, h: roomH, kind: b.kind },
+      { x: b.x, y: b.y + top + roomH, w: b.w, h: b.h - top - roomH, kind: b.kind },
+    ];
+    this.stage = { ...this.stage, platforms: [...this.stage.platforms.filter((p) => p !== b), ...pieces] };
+    const trap = { x: trapX, y: b.y, w: trapW, h: top, broken: false, cracks: 0 };
+    this.secretRooms.push({ ...room, trap, found: false });
+    // Inside: bananas, and a springboard under the hole to get back out
+    const floor = room.y + room.h;
+    for (let k = 0; k < 6; k++) {
+      this.bananas.push({ x: Math.round(room.x + 30 + (k * (room.w - 60)) / 5), y: floor - 40, bunch: k % 2 === 0, collected: false, bobOffset: k * 0.4 });
+    }
+    this.mushrooms.push({ x: trapX + trapW / 2 - 27, y: floor - 22, w: 54, h: 22, power: 1080, bounceAnim: 0 });
+  }
+
+  private breakTrapdoor(room: RuntimeSecretRoom): void {
+    room.trap.broken = true;
+    room.found = true;
+    this.spawnBurst(room.trap.x + room.trap.w / 2, room.trap.y + 10, 18, '#A8A29E', 'circle', 260);
+    this.shakeIntensity = Math.max(this.shakeIntensity, 6);
+    this.floatingTexts.push({ x: room.trap.x + room.trap.w / 2, y: room.trap.y - 40, vy: -36, text: t('popSecret'), color: '#FDE047', life: 1.8, maxLife: 1.8 });
+    this.addScore(300, room.trap.x + room.trap.w / 2, room.trap.y - 10, '#FDE047');
+    soundFX.playTreasure();
+  }
+
+  /** Moves the gadgets and applies their effects on the monkey. */
+  private updateGadgets(dt: number): void {
+    const m = this.monkey;
+    const mcx = m.x + m.w / 2;
+    for (const p of this.pendulums) {
+      const a = Math.sin(this.worldTime * p.speed + p.phase) * p.amp;
+      p.x = p.ax + Math.sin(a) * p.len;
+      p.y = p.ay + Math.cos(a) * p.len;
+      const r = p.r + 4;
+      if (rectsOverlap(m, { x: p.x - r, y: p.y - r, w: r * 2, h: r * 2 })) this.damageMonkey(mcx < p.x ? -1 : 1, false);
+    }
+    for (const rk of this.fallRocks) {
+      rk.timer += dt;
+      if (rk.state === 'idle') {
+        rk.y = rk.homeY;
+        if (Math.abs(mcx - (rk.x + rk.w / 2)) < 75 && m.y > rk.homeY && m.y < rk.floorY + 10) {
+          rk.state = 'shake';
+          rk.timer = 0;
+        }
+      } else if (rk.state === 'shake') {
+        if (rk.timer >= 0.45) {
+          rk.state = 'fall';
+          rk.vy = 0;
+        }
+      } else if (rk.state === 'fall') {
+        rk.vy = Math.min(1100, rk.vy + GRAVITY * dt);
+        rk.y += rk.vy * dt;
+        if (rectsOverlap(m, { x: rk.x + 4, y: rk.y, w: rk.w - 8, h: rk.h })) this.damageMonkey(mcx < rk.x + rk.w / 2 ? -1 : 1, false);
+        if (rk.y + rk.h >= rk.floorY) {
+          rk.y = rk.floorY - rk.h;
+          rk.state = 'down';
+          rk.timer = 0;
+          this.spawnBurst(rk.x + rk.w / 2, rk.floorY - 4, 10, '#A8A29E', 'circle', 200);
+          this.shakeIntensity = Math.max(this.shakeIntensity, 4);
+          soundFX.playCrumble();
+        }
+      } else if (rk.timer >= 1.6) {
+        // Gone; a new one grows back in the ceiling
+        rk.state = 'idle';
+        rk.y = rk.homeY;
+      }
+    }
+    for (const f of this.fans) {
+      if (rectsOverlap(m, f)) {
+        m.vx += f.dir * f.power * dt;
+        m.vx = Math.max(-MAX_RUN_SPEED * 1.3, Math.min(MAX_RUN_SPEED * 1.3, m.vx));
+      }
+    }
+    for (const d of this.doors) {
+      const b = d.button;
+      const onButton = m.grounded && Math.abs(m.y + m.h - b.y) < 4 && m.x + m.w > b.x && m.x < b.x + b.w;
+      if (onButton && !d.pressed) {
+        d.pressed = true;
+        soundFX.playTick();
+      }
+      if (onButton) d.timer = d.holdTime;
+      if (d.pressed) {
+        d.open = Math.min(1, d.open + dt * 2.5);
+        if (d.holdTime > 0 && !onButton) {
+          d.timer -= dt;
+          if (d.timer <= 0) d.pressed = false;
+        }
+      } else {
+        d.open = Math.max(0, d.open - dt * 1.5);
+      }
+    }
+  }
+
+  /** Monkey's middle is under the water surface. */
+  private inWater(): boolean {
+    const m = this.monkey;
+    return this.waterY !== null && m.y + m.h * 0.6 > this.waterY;
+  }
+
+  /** Dark caves get torches and fireflies; water stages their fish, jellyfish and bubbles. */
+  private setupDarkAndWater(): void {
+    const st = this.stage;
+    this.dark = (st.theme.scenery ?? '') === 'darkcave';
+    this.torches = [];
+    this.fireflies = [];
+    this.waterY = st.waterY ?? null;
+    this.fish = (st.fish ?? []).map((f) => ({ x: f.x, y: f.y, baseY: f.y, minX: f.minX, maxX: f.maxX, speed: f.speed, dir: 1 as const }));
+    this.jellies = (st.jellyfish ?? []).map((j, i) => ({ x: j.x, y: j.y, baseY: j.y, amp: j.amp, phase: i * 1.3 }));
+    this.bubbles = [];
+    this.bubbleTimer = 0;
+    this.air = AIR_MAX;
+    if (!this.dark) return;
+    // A torch at each checkpoint and every ~520 px along the ground; fireflies in between
+    const rand = seeded(st.id * 4391 + 3);
+    const grounds = st.platforms.filter((p) => p.y + p.h >= st.height - 2).sort((a, b) => a.x - b.x);
+    let next = 300;
+    for (const g of grounds) {
+      for (let x = Math.max(g.x + 30, next); x < g.x + g.w - 30; x += 520) {
+        this.torches.push({ x: Math.round(x), y: g.y });
+        next = x + 520;
+      }
+      if (rand() < 0.7) {
+        const hx = g.x + g.w * (0.3 + rand() * 0.4);
+        this.fireflies.push({ hx, hy: g.y - 90 - rand() * 80, x: hx, y: g.y - 90, phase: rand() * 6 });
+      }
+    }
+    for (const c of st.checkpoints ?? [st.checkpoint]) this.torches.push({ x: c.x + 30, y: c.y });
+  }
+
+  private updateDarkAndWater(dt: number): void {
+    const m = this.monkey;
+    for (const f of this.fireflies) {
+      f.phase += dt;
+      f.x = f.hx + Math.sin(f.phase * 0.7) * 70 + Math.sin(f.phase * 1.9) * 14;
+      f.y = f.hy + Math.cos(f.phase * 0.9) * 30;
+    }
+    if (this.waterY === null) return;
+    const wy = this.waterY;
+    // Air: runs out under water, refills quickly at the surface
+    const headUnder = m.y > wy + 4;
+    if (headUnder) {
+      this.air -= dt;
+      if (this.air <= 0) {
+        this.air = AIR_MAX * 0.4;
+        this.floatingTexts.push({ x: m.x + m.w / 2, y: m.y - 20, vy: -30, text: t('popNoAir'), color: '#7DD3FC', life: 1.2, maxLife: 1.2 });
+        this.damageMonkey(0, false);
+      }
+    } else {
+      this.air = Math.min(AIR_MAX, this.air + dt * 5);
+    }
+    // Fish and jellyfish sting on touch
+    for (const f of this.fish) {
+      f.x += f.dir * f.speed * dt;
+      if (f.x < f.minX) { f.x = f.minX; f.dir = 1; }
+      if (f.x > f.maxX) { f.x = f.maxX; f.dir = -1; }
+      f.y = f.baseY + Math.sin(this.worldTime * 2 + f.minX) * 10;
+      if (rectsOverlap(m, { x: f.x - 16, y: f.y - 9, w: 32, h: 18 })) this.damageMonkey(m.x + m.w / 2 < f.x ? -1 : 1, false);
+    }
+    for (const j of this.jellies) {
+      j.phase += dt;
+      j.y = j.baseY + Math.sin(j.phase * 1.3) * j.amp;
+      if (rectsOverlap(m, { x: j.x - 14, y: j.y - 12, w: 28, h: 30 })) this.damageMonkey(m.x + m.w / 2 < j.x ? -1 : 1, false);
+    }
+    // Bubbles rise from the vents; swim into one for air
+    this.bubbleTimer -= dt;
+    if (this.bubbleTimer <= 0) {
+      this.bubbleTimer = 1.3;
+      for (const v of this.stage.bubbleVents ?? []) this.bubbles.push({ x: v.x + (Math.random() - 0.5) * 16, y: v.y - 8, r: 9 + Math.random() * 5 });
+    }
+    for (let i = this.bubbles.length - 1; i >= 0; i--) {
+      const b = this.bubbles[i];
+      b.y -= 55 * dt;
+      b.x += Math.sin(this.worldTime * 3 + b.y * 0.05) * 12 * dt;
+      if (rectsOverlap(m, { x: b.x - b.r, y: b.y - b.r, w: b.r * 2, h: b.r * 2 })) {
+        this.air = Math.min(AIR_MAX, this.air + 4);
+        this.spawnBurst(b.x, b.y, 6, '#E0F2FE', 'circle', 90);
+        soundFX.playTick();
+        this.bubbles.splice(i, 1);
+      } else if (b.y < wy) {
+        this.bubbles.splice(i, 1);
+      }
+    }
+  }
+
+  /** Lights for a dark cave: the monkey, torches, fireflies and a little glow on collectibles. */
+  private collectLights(): LightSpot[] {
+    const m = this.monkey;
+    const boss = this.boss;
+    const fight = Boolean(boss && boss.engaged && boss.alive);
+    const flick = 1 + Math.sin(this.worldTime * 13) * 0.05 + Math.sin(this.worldTime * 7.7) * 0.04;
+    const out: LightSpot[] = [{ x: m.x + m.w / 2, y: m.y + m.h / 2, r: fight ? 300 : 165 }];
+    for (const tc of this.torches) out.push({ x: tc.x, y: tc.y - 40, r: 150 * flick });
+    for (const f of this.fireflies) out.push({ x: f.x, y: f.y, r: 70 });
+    for (const b of this.bananas) if (!b.collected) out.push({ x: b.x, y: b.y, r: 26 });
+    if (this.treasure && !this.treasure.collected) out.push({ x: this.treasure.x, y: this.treasure.y, r: 46 });
+    if (boss && boss.alive && boss.engaged) out.push({ x: boss.x + boss.w / 2, y: boss.y + boss.h / 2, r: 150 });
+    out.push({ x: this.stage.goal.x, y: this.stage.goal.y - 50, r: 120 });
+    return out;
+  }
+
+  // ---------------- Octopus (Diving): tentacle slams, ink, sweeps; head down after a slam ----------------
+  private updateOctopus(boss: RuntimeGorillaBoss, dt: number): void {
+    const m = this.monkey;
+    const mcx = m.x + m.w / 2;
+    const spd = this.bossSpeed(boss);
+    const floor = boss.floorY;
+    const cx = () => boss.x + boss.w / 2;
+    boss.facing = mcx >= cx() ? 1 : -1;
+    boss.y = floor - boss.h;
+    if (boss.state === 'idle') {
+      if (boss.timer >= Math.max(0.7, 1.3 - boss.level * 0.1) / spd) {
+        boss.timer = 0;
+        const attack = this.nextAttack<'slam' | 'ink' | 'sweep'>(
+          boss,
+          [['slam'], ['slam', 'ink'], ['slam', 'ink', 'sweep'], ['slam', 'sweep', 'ink', 'slam'], ['slam', 'ink', 'sweep', 'slam']],
+          ['ink', 'slam', 'sweep', 'ink', 'slam']
+        );
+        if (attack === 'slam') {
+          boss.state = 'slamWindup';
+          boss.targetX = Math.max(boss.arenaMinX + 40, Math.min(boss.arenaMaxX - 40, mcx));
+        } else if (attack === 'ink') {
+          boss.state = 'boulderWindup';
+        } else {
+          boss.state = 'walls';
+        }
+      }
+    } else if (boss.state === 'slamWindup') {
+      // A tentacle rises over the monkey (red zone), then slams down
+      if (boss.timer >= 0.8 / spd) {
+        boss.state = 'slam';
+        boss.timer = 0;
+        this.shakeIntensity = Math.max(this.shakeIntensity, 8);
+        soundFX.playBossSlam();
+        this.spawnBurst(boss.targetX, floor - 4, 12, '#C4B5FD', 'circle', 200);
+        if (boss.level >= 2 || boss.phase2) {
+          for (const dir of [1, -1] as const) this.shockwaves.push({ x: boss.targetX + dir * 40, floorY: floor, dir, speed: SHOCKWAVE_SPEED * Math.max(1, spd), age: 0 });
+        }
+      }
+    } else if (boss.state === 'slam') {
+      const zone = { x: boss.targetX - 40, y: floor - 70, w: 80, h: 70 };
+      if (boss.timer < 0.15 && rectsOverlap(m, zone)) this.damageMonkey(mcx < boss.targetX ? -1 : 1, false);
+      if (boss.timer >= 0.2) {
+        // The tentacle is stuck and the head droops: jump on it
+        boss.state = 'stuck';
+        boss.timer = 0;
+      }
+    } else if (boss.state === 'stuck') {
+      if (boss.timer >= Math.max(1.4, 1.9 - boss.level * 0.05)) {
+        boss.state = 'idle';
+        boss.timer = 0;
+      }
+    } else if (boss.state === 'boulderWindup') {
+      // Ink blobs arc toward the monkey
+      if (boss.timer >= 0.55 / spd) {
+        const n = 2 + (boss.level >= 3 || boss.phase2 ? 1 : 0);
+        for (let i = 0; i < n; i++) {
+          const dist = mcx - cx() + (i - 1) * 90;
+          this.spawnBossBanana(cx(), boss.y + 30, Math.max(-520, Math.min(520, dist * 1.05)), -460 - i * 30, 900, 'ink');
+        }
+        soundFX.playSplash();
+        boss.state = 'idle';
+        boss.timer = 0;
+      }
+    } else if (boss.state === 'walls') {
+      // Sweep: tentacles slap the floor on both sides
+      if (boss.timer >= 0.5 / spd) {
+        for (const dir of [1, -1] as const) this.shockwaves.push({ x: cx() + dir * boss.w * 0.6, floorY: floor, dir, speed: SHOCKWAVE_SPEED * 1.1 * Math.max(1, spd), age: 0 });
+        this.shakeIntensity = Math.max(this.shakeIntensity, 6);
+        soundFX.playBossSlam();
+        boss.state = 'idle';
+        boss.timer = -0.3;
+      }
+    } else if (boss.state === 'hurt') {
+      if (boss.timer >= 0.45) {
+        boss.state = 'idle';
+        boss.timer = 0;
+      }
+    }
+    // Head: stomp it while it droops after a slam; touching it otherwise stings
+    const head = { x: boss.x + 10, y: boss.y, w: boss.w - 20, h: boss.h * 0.7 };
+    if (rectsOverlap(m, head)) {
+      const fromAbove = m.vy > 0 && m.y + m.h - m.vy * dt <= boss.y + 20;
+      const away = mcx < cx() ? -1 : 1;
+      if (fromAbove && boss.state === 'stuck' && boss.stompGuard <= 0) {
+        this.bounceOffBoss(boss.y, away);
+        if (this.hitBoss(boss)) {
+          boss.state = 'hurt';
+          boss.timer = 0;
+        }
+      } else if (fromAbove) {
+        this.bounceOffBoss(boss.y, away);
+        m.vy = -460;
+      } else if (boss.state !== 'stuck' && boss.state !== 'hurt') {
+        this.damageMonkey(away, false);
+      }
+    }
   }
 
   private updateTreasure(): void {
@@ -2077,6 +2613,8 @@ export class PlatformerEngine {
         if (boss.species === 'croc') soundFX.playCrocHiss();
         else if (boss.species === 'eagle') soundFX.playEagleScreech();
         else if (boss.species === 'bee') soundFX.playBuzz();
+        else if (boss.species === 'bigbat') soundFX.playEagleScreech();
+        else if (boss.species === 'octopus') soundFX.playSplash();
         else if (boss.species === 'serpent') soundFX.playSerpentHiss();
         else if (boss.species === 'mammoth') soundFX.playMammothTrumpet();
         else soundFX.playGolemRumble();
@@ -2086,7 +2624,8 @@ export class PlatformerEngine {
     }
     boss.timer += dt;
     if (boss.species === 'croc') this.updateCroc(boss, dt);
-    else if (boss.species === 'eagle' || boss.species === 'bee') this.updateEagle(boss, dt);
+    else if (boss.species === 'eagle' || boss.species === 'bee' || boss.species === 'bigbat') this.updateEagle(boss, dt);
+    else if (boss.species === 'octopus') this.updateOctopus(boss, dt);
     else if (boss.species === 'serpent') this.updateSerpent(boss, dt);
     else if (boss.species === 'mammoth') this.updateMammoth(boss, dt);
     else this.updateGolem(boss, dt);
@@ -2918,7 +3457,7 @@ export class PlatformerEngine {
     vx: number,
     vy: number,
     gravity: number,
-    kind: 'banana' | 'water' | 'rock' | 'fire' = 'banana'
+    kind: 'banana' | 'water' | 'rock' | 'fire' | 'ink' = 'banana'
   ): void {
     this.bossBananas.push({
       x,
@@ -3458,6 +3997,19 @@ export class PlatformerEngine {
       beetles: this.beetles,
       spikes: this.spikes,
       treasure: this.treasure,
+      lights: this.dark ? this.collectLights() : null,
+      torches: this.torches,
+      fireflies: this.fireflies,
+      waterY: this.waterY,
+      fish: this.fish,
+      jellies: this.jellies,
+      bubbles: this.bubbles,
+      air: this.air / AIR_MAX,
+      pendulums: this.pendulums,
+      fallRocks: this.fallRocks,
+      fans: this.fans,
+      doors: this.doors,
+      secretRooms: this.secretRooms,
       toucans: this.toucans,
       bananas: this.bananas,
       vines: this.vines,

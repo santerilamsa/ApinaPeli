@@ -23,6 +23,120 @@ export interface RuntimeCrumblePlatform {
   h: number;
   state: 'solid' | 'shaking' | 'fallen';
   timer: number;
+  /** A plank of a rope bridge (drawn as wood on ropes; snaps faster). */
+  bridge?: boolean;
+}
+
+/** A light in a dark cave stage (torch, firefly, the monkey...). */
+export interface LightSpot {
+  x: number;
+  y: number;
+  r: number;
+}
+
+/** Torch on the ground in a dark cave. */
+export interface RuntimeTorch {
+  x: number;
+  y: number;
+}
+
+/** Firefly wandering around its home spot. */
+export interface RuntimeFirefly {
+  hx: number;
+  hy: number;
+  x: number;
+  y: number;
+  phase: number;
+}
+
+/** Fish swimming back and forth in a pool. */
+export interface RuntimeFish {
+  x: number;
+  y: number;
+  baseY: number;
+  minX: number;
+  maxX: number;
+  speed: number;
+  dir: 1 | -1;
+}
+
+/** Jellyfish bobbing up and down. */
+export interface RuntimeJelly {
+  x: number;
+  y: number;
+  baseY: number;
+  amp: number;
+  phase: number;
+}
+
+/** Air bubble rising from a vent on the seabed. */
+export interface RuntimeBubble {
+  x: number;
+  y: number;
+  r: number;
+}
+
+/** Spiked ball swinging on a chain from an anchor. */
+export interface RuntimePendulum {
+  ax: number;
+  ay: number;
+  len: number;
+  amp: number;
+  speed: number;
+  phase: number;
+  /** Ball centre, updated every frame. */
+  x: number;
+  y: number;
+  r: number;
+}
+
+/** A rock hanging from above: shakes when the monkey walks under it, then drops. */
+export interface RuntimeFallRock {
+  x: number;
+  homeY: number;
+  y: number;
+  w: number;
+  h: number;
+  vy: number;
+  floorY: number;
+  state: 'idle' | 'shake' | 'fall' | 'down';
+  timer: number;
+}
+
+/** Fan blowing sideways over a zone (dir: which way the air pushes). */
+export interface RuntimeFan {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  dir: 1 | -1;
+  power: number;
+}
+
+/** A tall door that opens while (or after) its floor button is pressed. */
+export interface RuntimeDoor {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** 0 = shut, 1 = fully open. */
+  open: number;
+  button: { x: number; y: number; w: number };
+  pressed: boolean;
+  /** Seconds the door stays open after a press (0 = stays open for good). */
+  holdTime: number;
+  timer: number;
+}
+
+/** Hidden room inside a ground block: a cracked trapdoor breaks under a hard landing. */
+export interface RuntimeSecretRoom {
+  /** The cavity (drawn covered until found). */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  trap: { x: number; y: number; w: number; h: number; broken: boolean; cracks: number };
+  found: boolean;
 }
 
 export interface RuntimeMushroom {
@@ -50,7 +164,7 @@ export interface RuntimeBeetle {
    * The ground patroller takes a world's look and habits: a beetle in the jungle,
    * a hopping frog in the swamp, a charging goat in the mountains, a scarab in the temple.
    */
-  kind: 'beetle' | 'frog' | 'goat' | 'scarab' | 'salamander' | 'penguin' | 'snail';
+  kind: 'beetle' | 'frog' | 'goat' | 'scarab' | 'salamander' | 'penguin' | 'snail' | 'crab';
   /** Ground level (top y when standing), for the frog's hops. */
   baseY: number;
   vy: number;
@@ -171,7 +285,7 @@ export interface RuntimeBossBanana {
   spin: number;
   active: boolean;
   /** What is thrown: a banana (gorilla), a water blob (croc) or a rock (stone giant). */
-  kind?: 'banana' | 'water' | 'rock' | 'fire';
+  kind?: 'banana' | 'water' | 'rock' | 'fire' | 'ink';
 }
 
 export interface RuntimeGorillaBoss {
@@ -390,6 +504,21 @@ export interface RenderWorldState {
   beetles: RuntimeBeetle[];
   spikes: RuntimeSpikeTrap[];
   treasure: RuntimeTreasure | null;
+  pendulums: RuntimePendulum[];
+  fallRocks: RuntimeFallRock[];
+  fans: RuntimeFan[];
+  doors: RuntimeDoor[];
+  secretRooms: RuntimeSecretRoom[];
+  /** Dark cave: lights to cut out of the darkness (world coordinates), or null when lit. */
+  lights: LightSpot[] | null;
+  torches: RuntimeTorch[];
+  fireflies: RuntimeFirefly[];
+  /** Water stage: the surface (null = no water), sea life and the monkey's air (0..1). */
+  waterY: number | null;
+  fish: RuntimeFish[];
+  jellies: RuntimeJelly[];
+  bubbles: RuntimeBubble[];
+  air: number;
   toucans: RuntimeToucan[];
   bananas: RuntimeBanana[];
   vines: RuntimeVine[];
@@ -504,12 +633,12 @@ export function renderGameWorld(
 
   // Thorns
   for (const th of stage.thorns) {
-    drawThorns(ctx, th.x, th.y, th.w, th.h, wk, worldTime);
+    drawThorns(ctx, th.x, th.y, th.w, th.h, roleLook(wk, 'hazard'), worldTime);
   }
 
   // Bouncy mushrooms
   for (const m of world.mushrooms) {
-    drawMushroom(ctx, m, wk, worldTime);
+    drawMushroom(ctx, m, roleLook(wk, 'bounce'), worldTime);
   }
 
   // Checkpoint totems
@@ -531,6 +660,19 @@ export function renderGameWorld(
   // Hidden treasure
   if (world.treasure && !world.treasure.collected) drawTreasure(ctx, world.treasure, worldTime);
 
+  // Secret rooms: covered with earth until found; the cracked trapdoor hints at them
+  for (const room of world.secretRooms) drawSecretRoom(ctx, room, theme, worldTime);
+  // Doors and their floor buttons, fans, falling rocks, swinging spike balls
+  for (const d of world.doors) drawDoor(ctx, d, wk, worldTime);
+  for (const f of world.fans) drawFan(ctx, f, wk, worldTime);
+  for (const rk of world.fallRocks) drawFallRock(ctx, rk, wk, worldTime);
+  for (const pd of world.pendulums) drawPendulum(ctx, pd, wk);
+  for (const tc of world.torches) drawTorch(ctx, tc, worldTime);
+  for (const f of world.fireflies) drawFirefly(ctx, f.x, f.y, worldTime + f.phase);
+  for (const b of world.bubbles) drawAirBubble(ctx, b);
+  for (const f of world.fish) drawFish(ctx, f, worldTime);
+  for (const j of world.jellies) drawJelly(ctx, j, worldTime);
+
   // 2.5D: soft shadows on the ground under characters
   if (world.depth) {
     const solids = [
@@ -551,7 +693,7 @@ export function renderGameWorld(
 
   // Rolling spiked coconuts
   for (const c of world.coconuts) {
-    drawRollingCoconut(ctx, c, wk);
+    drawRollingCoconut(ctx, c, roleLook(wk, 'roll'));
   }
 
   // Temple floor spikes
@@ -565,23 +707,24 @@ export function renderGameWorld(
       else if (beetle.kind === 'salamander') drawSalamander(ctx, beetle, worldTime);
       else if (beetle.kind === 'penguin') drawPenguin(ctx, beetle, worldTime);
       else if (beetle.kind === 'snail') drawSnail(ctx, beetle, worldTime);
+      else if (beetle.kind === 'crab') drawCrab(ctx, beetle, worldTime);
       else drawBeetle(ctx, beetle);
     }
   }
 
   // Spiders, hedgehogs and bats
   for (const sp of world.spiders) {
-    if (sp.alive || sp.squashTimer > 0) drawSpider(ctx, sp, worldTime, wk);
+    if (sp.alive || sp.squashTimer > 0) drawSpider(ctx, sp, worldTime, roleLook(wk, 'spider'));
   }
-  for (const hh of world.hedgehogs) drawHedgehog(ctx, hh, wk, worldTime);
+  for (const hh of world.hedgehogs) drawHedgehog(ctx, hh, roleLook(wk, 'spiky'), worldTime);
   for (const bat of world.bats) {
-    if (bat.alive || bat.squashTimer > 0) drawBat(ctx, bat, wk, worldTime);
+    if (bat.alive || bat.squashTimer > 0) drawBat(ctx, bat, roleLook(wk, 'bat'), worldTime);
   }
 
   // Toucans
   for (const toucan of world.toucans) {
     if (toucan.alive) {
-      drawToucan(ctx, toucan, worldTime, wk);
+      drawToucan(ctx, toucan, worldTime, roleLook(wk, 'fly'));
     }
   }
 
@@ -589,7 +732,8 @@ export function renderGameWorld(
   if (world.boss && (world.boss.alive || world.boss.defeatAnimTimer > 0)) {
     const sp = world.boss.species;
     if (sp === 'croc') drawCrocBoss(ctx, world.boss, worldTime);
-    else if (sp === 'eagle' || sp === 'bee') drawEagleBoss(ctx, world.boss, worldTime);
+    else if (sp === 'eagle' || sp === 'bee' || sp === 'bigbat') drawEagleBoss(ctx, world.boss, worldTime);
+    else if (sp === 'octopus') drawOctopusBoss(ctx, world.boss, worldTime);
     else if (sp === 'golem') drawGolemBoss(ctx, world.boss, worldTime);
     else if (sp === 'serpent') drawSerpentBoss(ctx, world.boss, worldTime);
     else if (sp === 'mammoth') drawMammothBoss(ctx, world.boss, worldTime);
@@ -625,6 +769,11 @@ export function renderGameWorld(
   drawMonkeyEffectsBack(ctx, world.monkey, world.effects, worldTime);
   drawMonkey(ctx, world.monkey, worldTime);
   drawMonkeyEffectsFront(ctx, world.monkey, world.effects, worldTime);
+  // Water over everything below the surface, and the air left when diving
+  if (world.waterY !== null) {
+    drawWaterVolume(ctx, world.waterY, cameraX, viewW, stage.height, worldTime);
+    if (world.air < 0.999) drawAirMeter(ctx, world.monkey.x + world.monkey.w / 2, world.monkey.y - 18, world.air, worldTime);
+  }
 
   // Pooled particles
   for (const pt of world.particles) {
@@ -667,6 +816,9 @@ export function renderGameWorld(
   }
 
   ctx.restore(); // end camera transform
+
+  // Dark caves: everything outside the lights goes black
+  if (world.lights) drawDarkness(ctx, viewW, viewH, world.lights, cameraX - shakeX, cameraY - shakeY);
 
   // 6. Subtle foreground atmospheric dust motes
   drawWeather(ctx, viewW, viewH, cameraX, worldTime, theme);
@@ -943,7 +1095,7 @@ function drawMovingPlatform(
   ctx.stroke();
   ctx.restore();
 
-  const wk = worldOfTheme(theme);
+  const wk = roleLook(worldOfTheme(theme), 'raft');
   if (wk !== 'jungle') {
     drawWorldRaft(ctx, mp.x, mp.y, mp.w, mp.h, wk);
     return;
@@ -974,6 +1126,18 @@ function drawCrumblePlatform(
   theme: StageDefinition['theme'],
   time: number
 ): void {
+  if (cp.state === 'fallen' && cp.bridge) {
+    // Snapped plank: only the ropes are left
+    ctx.save();
+    ctx.strokeStyle = '#78350F';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cp.x, cp.y + 2);
+    ctx.lineTo(cp.x + cp.w, cp.y + 2);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
   if (cp.state === 'fallen') {
     // Faint outline showing where block will respawn
     ctx.save();
@@ -990,7 +1154,11 @@ function drawCrumblePlatform(
   const jitterY = cp.state === 'shaking' ? Math.cos(time * 47) * 1.5 : 0;
   const x = cp.x + jitterX;
   const y = cp.y + jitterY;
-  const wk = worldOfTheme(theme);
+  const wk = roleLook(worldOfTheme(theme), 'crumble');
+  if (cp.bridge) {
+    drawBridgePlank(ctx, x, y, cp.w, cp.state === 'shaking');
+    return;
+  }
   if (wk !== 'jungle') {
     drawWorldCrumble(ctx, x, y, cp.w, cp.h, wk, cp.state === 'shaking', time);
     return;
@@ -1324,6 +1492,8 @@ function drawSpider(ctx: CanvasRenderingContext2D, sp: RuntimeSpider, time: numb
     ice: ['#334155', '#E0F2FE', '#38BDF8', '#1D4ED8'],
     swamp: ['#1E1B2E', '#4C1D95', '#A78BFA', '#FDE047'],
     garden: ['#14532D', '#16A34A', '#BBF7D0', '#FDE047'],
+    dark: ['#0F172A', '#1E1B4B', '#4ADE80', '#BEF264'],
+    water: ['#1E1B2E', '#4C1D95', '#A78BFA', '#FDE047'],
   }[wk];
   ctx.save();
   // Silk thread from the anchor
@@ -1435,6 +1605,8 @@ function drawBat(ctx: CanvasRenderingContext2D, bat: RuntimeBat, wk: WorldKey, t
     ice: ['#7DD3FC', '#E0F2FE', '#1D4ED8'],
     swamp: ['#312E81', '#1E1B4B', '#F87171'],
     garden: ['#312E81', '#1E1B4B', '#F87171'],
+    dark: ['#1E1B4B', '#0F0D1E', '#FACC15'],
+    water: ['#57534E', '#292524', '#FDE047'],
   }[wk];
   ctx.save();
   ctx.translate(bat.x, bat.y);
@@ -2515,6 +2687,11 @@ function drawEagleBoss(ctx: CanvasRenderingContext2D, boss: RuntimeGorillaBoss, 
     ctx.restore();
     return;
   }
+  if (boss.species === 'bigbat') {
+    drawBigBatBody(ctx, boss, time);
+    ctx.restore();
+    return;
+  }
   const W = boss.w;
   const H = boss.h;
   const grounded = boss.state === 'grounded' || boss.state === 'hurt';
@@ -3486,6 +3663,23 @@ function drawBossBanana(
     drawRock(ctx, bb.x, bb.y, 15, bb.rotation);
     return;
   }
+  if (bb.kind === 'ink') {
+    ctx.save();
+    ctx.fillStyle = '#1E1B4B';
+    ctx.beginPath();
+    ctx.arc(bb.x, bb.y, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(30, 27, 75, 0.5)';
+    ctx.beginPath();
+    ctx.arc(bb.x - bb.vx * 0.03, bb.y - bb.vy * 0.03, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+    ctx.beginPath();
+    ctx.arc(bb.x - 4, bb.y - 4, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
   if (bb.kind === 'fire') {
     ctx.save();
     const g = ctx.createRadialGradient(bb.x, bb.y, 2, bb.x, bb.y, 20);
@@ -3664,6 +3858,40 @@ function drawAccessory(ctx: CanvasRenderingContext2D, acc: Accessory, time: numb
     ctx.beginPath();
     ctx.arc(2, -51.5, 1.8, 0, Math.PI * 2);
     ctx.fill();
+  } else if (acc === 'lamp') {
+    // Miner's helmet with a lamp
+    ctx.fillStyle = '#FACC15';
+    ctx.beginPath();
+    ctx.arc(2, -44, 10, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(-9, -45, 22, 3);
+    ctx.fillStyle = '#E2E8F0';
+    ctx.beginPath();
+    ctx.arc(11, -49, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(254, 240, 138, 0.4)';
+    ctx.beginPath();
+    ctx.moveTo(13, -51);
+    ctx.lineTo(34, -58);
+    ctx.lineTo(34, -42);
+    ctx.lineTo(13, -47);
+    ctx.fill();
+  } else if (acc === 'snorkel') {
+    // Diving mask and snorkel
+    ctx.fillStyle = 'rgba(125, 211, 252, 0.7)';
+    ctx.strokeStyle = '#0E7490';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(6, -37, 8, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#F97316';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-6, -34);
+    ctx.lineTo(-8, -54);
+    ctx.stroke();
   } else if (acc === 'antennae') {
     // Bee antennae with little bobbles
     ctx.strokeStyle = '#1C1917';
@@ -4401,7 +4629,33 @@ function drawScenery(
         ctx.quadraticCurveTo(x + 150, viewH * (0.12 + Math.sin(time * 0.5 + i) * 0.05), x + 300, viewH * 0.22);
         ctx.stroke();
       }
-    } else if (scenery === 'cave') {
+    } else if (scenery === 'reef') {
+      // The sea on the horizon with a palm island now and then
+      const horizon = viewH * 0.62;
+      ctx.fillStyle = 'rgba(14, 116, 144, 0.55)';
+      ctx.fillRect(x, horizon, spacing + 2, viewH - horizon);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      for (let k = 0; k < 3; k++) ctx.fillRect(x + ((k * 97 + time * 10) % spacing), horizon + 10 + k * 18, 30, 2);
+      if (i % 2 === 0) {
+        const ix = x + 150 + v * 60;
+        ctx.fillStyle = theme.earthFill + 'CC';
+        ctx.beginPath();
+        ctx.ellipse(ix, horizon, 70, 14, 0, Math.PI, 0);
+        ctx.fill();
+        ctx.strokeStyle = theme.trunkColor + 'CC';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(ix, horizon - 10);
+        ctx.quadraticCurveTo(ix + 10, horizon - 50, ix + 4, horizon - 80);
+        ctx.stroke();
+        ctx.fillStyle = theme.canopyLeafDark + 'CC';
+        for (const a of [-2.6, -2.0, -1.2, -0.5]) {
+          ctx.beginPath();
+          ctx.ellipse(ix + 4 + Math.cos(a) * 20, horizon - 80 + Math.sin(a) * 6 + 6, 22, 6, a + Math.PI / 2 + 1.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else if (scenery === 'cave' || scenery === 'darkcave') {
       // Stalactite from the ceiling and a glowing crystal cluster
       const sl = viewH * (0.18 + v * 0.22);
       const sx = x + 40 + v * 160;
@@ -4628,7 +4882,8 @@ function drawWorldFlyer(ctx: CanvasRenderingContext2D, t: RuntimeToucan, wk: Wor
     temple: { body: '#1C1917', wing: '#292524', chest: '#44403C', beak: '#D6D3D1', head: '#FDA4AF' },
     volcano: { body: '#DC2626', wing: '#F97316', chest: '#FDE047', beak: '#FACC15', head: '#DC2626' },
     ice: { body: '#F8FAFC', wing: '#E2E8F0', chest: '#FFFFFF', beak: '#334155', head: '#F8FAFC' },
-  }[wk as 'mountains' | 'temple' | 'volcano' | 'ice'];
+    water: { body: '#F8FAFC', wing: '#94A3B8', chest: '#FFFFFF', beak: '#F59E0B', head: '#F8FAFC' },
+  }[wk as 'mountains' | 'temple' | 'volcano' | 'ice' | 'water'];
   if (wk === 'volcano') {
     // Fire bird: a flaming tail and glow
     const g = ctx.createRadialGradient(0, 0, 4, 0, 0, 34);
@@ -4803,6 +5058,29 @@ function drawWorldRoller(ctx: CanvasRenderingContext2D, r: number, wk: WorldKey)
 function drawWorldHazard(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, wk: WorldKey, time: number): void {
   ctx.save();
   const base = y + h;
+  if (wk === 'water') {
+    // Sea urchins
+    const n = Math.max(2, Math.floor(w / 22));
+    for (let i = 0; i < n; i++) {
+      const cx = x + (i + 0.5) * (w / n);
+      const cy = base - 8;
+      ctx.strokeStyle = '#4C1D95';
+      ctx.lineWidth = 2;
+      for (let k = 0; k < 10; k++) {
+        const a = Math.PI + (k / 9) * Math.PI;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(a) * 14, cy + Math.sin(a) * 14);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#6D28D9';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
   if (wk === 'garden') {
     // Thistle patch: spiky leaves and purple flower heads
     const n = Math.max(3, Math.floor(w / 16));
@@ -5468,6 +5746,668 @@ function drawWorldCrumble(
     ctx.fillRect(x + w / 2 - 1, y + 4, 2, 7);
   }
   ctx.restore();
+}
+
+// =====================================================================
+// Gadgets: swinging spike balls, falling rocks, fans, doors, rope bridges, secret rooms
+// =====================================================================
+
+const GADGET_TINT: Record<WorldKey, { metal: string; dark: string; glow?: string }> = {
+  jungle: { metal: '#57534E', dark: '#292524' },
+  swamp: { metal: '#4D7C0F', dark: '#1A2E05' },
+  mountains: { metal: '#78716C', dark: '#44403C' },
+  temple: { metal: '#A16207', dark: '#713F12' },
+  volcano: { metal: '#1C1917', dark: '#0C0A09', glow: '#F97316' },
+  ice: { metal: '#7DD3FC', dark: '#0369A1' },
+  garden: { metal: '#78716C', dark: '#44403C' },
+  dark: { metal: '#475569', dark: '#1E293B' },
+  water: { metal: '#0E7490', dark: '#164E63' },
+};
+
+function drawPendulum(ctx: CanvasRenderingContext2D, p: RuntimePendulum, wk: WorldKey): void {
+  const tint = GADGET_TINT[wk];
+  ctx.save();
+  // Anchor and chain
+  ctx.fillStyle = tint.dark;
+  ctx.fillRect(p.ax - 10, p.ay - 6, 20, 8);
+  ctx.strokeStyle = '#A8A29E';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath();
+  ctx.moveTo(p.ax, p.ay);
+  ctx.lineTo(p.x, p.y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // Spiked ball
+  ctx.translate(p.x, p.y);
+  if (tint.glow) {
+    const g = ctx.createRadialGradient(0, 0, 4, 0, 0, p.r * 2);
+    g.addColorStop(0, 'rgba(249, 115, 22, 0.45)');
+    g.addColorStop(1, 'rgba(249, 115, 22, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(-p.r * 2, -p.r * 2, p.r * 4, p.r * 4);
+  }
+  ctx.fillStyle = '#E7E5E4';
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a - 0.3) * p.r, Math.sin(a - 0.3) * p.r);
+    ctx.lineTo(Math.cos(a) * (p.r + 9), Math.sin(a) * (p.r + 9));
+    ctx.lineTo(Math.cos(a + 0.3) * p.r, Math.sin(a + 0.3) * p.r);
+    ctx.fill();
+  }
+  ctx.fillStyle = tint.metal;
+  ctx.beginPath();
+  ctx.arc(0, 0, p.r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+  ctx.beginPath();
+  ctx.arc(-p.r * 0.35, -p.r * 0.35, p.r * 0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawFallRock(ctx: CanvasRenderingContext2D, rk: RuntimeFallRock, wk: WorldKey, time: number): void {
+  ctx.save();
+  const jitter = rk.state === 'shake' ? Math.sin(time * 70) * 2.5 : 0;
+  const x = rk.x + jitter;
+  // Warning: a shadow on the floor while it shakes or falls
+  if (rk.state === 'shake' || rk.state === 'fall') {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+    ctx.beginPath();
+    ctx.ellipse(rk.x + rk.w / 2, rk.floorY - 2, rk.w * 0.6, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Crack in the ceiling it hangs from
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.fillRect(rk.x - 6, rk.homeY - 6, rk.w + 12, 5);
+  const ice = wk === 'ice';
+  const lava = wk === 'volcano';
+  ctx.fillStyle = ice ? '#BAE6FD' : lava ? '#292524' : '#78716C';
+  ctx.strokeStyle = ice ? '#0284C7' : '#44403C';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  // A pointed stalactite-like rock
+  ctx.moveTo(x, rk.y);
+  ctx.lineTo(x + rk.w, rk.y);
+  ctx.lineTo(x + rk.w * 0.75, rk.y + rk.h * 0.7);
+  ctx.lineTo(x + rk.w / 2, rk.y + rk.h);
+  ctx.lineTo(x + rk.w * 0.25, rk.y + rk.h * 0.7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  if (lava) {
+    ctx.strokeStyle = '#F97316';
+    ctx.beginPath();
+    ctx.moveTo(x + rk.w * 0.4, rk.y + 4);
+    ctx.lineTo(x + rk.w * 0.55, rk.y + rk.h * 0.5);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawFan(ctx: CanvasRenderingContext2D, f: RuntimeFan, wk: WorldKey, time: number): void {
+  ctx.save();
+  // The fan sits on the upwind side of its zone, on the floor
+  const fx = f.dir > 0 ? f.x - 10 : f.x + f.w + 10;
+  const fy = f.y + f.h - 34;
+  const tint = GADGET_TINT[wk];
+  ctx.fillStyle = tint.dark;
+  ctx.fillRect(fx - 6, fy + 10, 12, 24);
+  ctx.save();
+  ctx.translate(fx, fy);
+  ctx.fillStyle = tint.metal;
+  ctx.beginPath();
+  ctx.arc(0, 0, 16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.rotate(time * 18);
+  ctx.fillStyle = '#E7E5E4';
+  for (let i = 0; i < 3; i++) {
+    ctx.rotate((Math.PI * 2) / 3);
+    ctx.beginPath();
+    ctx.ellipse(0, -8, 4, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+  // Wind streaks across the zone
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 7; i++) {
+    const k = (time * 1.6 + i * 0.37) % 1;
+    const x = f.dir > 0 ? f.x + k * f.w : f.x + f.w - k * f.w;
+    const y = f.y + 14 + ((i * 41) % Math.max(20, f.h - 28));
+    ctx.globalAlpha = 1 - k;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + f.dir * 26, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawDoor(ctx: CanvasRenderingContext2D, d: RuntimeDoor, wk: WorldKey, time: number): void {
+  ctx.save();
+  const tint = GADGET_TINT[wk];
+  // Floor button (sinks when pressed)
+  const b = d.button;
+  ctx.fillStyle = tint.dark;
+  ctx.fillRect(b.x - 4, b.y - 4, b.w + 8, 4);
+  ctx.fillStyle = d.pressed ? '#22C55E' : '#EF4444';
+  ctx.fillRect(b.x, b.y - (d.pressed ? 4 : 9), b.w, d.pressed ? 4 : 6);
+  // Frame and the door sliding up into it
+  const shown = d.h * (1 - d.open);
+  ctx.fillStyle = tint.dark;
+  ctx.fillRect(d.x - 4, d.y - 8, d.w + 8, 8);
+  if (shown > 2) {
+    ctx.fillStyle = tint.metal;
+    ctx.fillRect(d.x, d.y, d.w, shown);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+    for (let yy = d.y + 20; yy < d.y + shown - 6; yy += 34) ctx.fillRect(d.x + 3, yy, d.w - 6, 3);
+    // Lamp: red = shut, green = open; a timed door blinks as it is about to shut
+    const closing = d.holdTime > 0 && d.pressed === false && d.open > 0 && d.timer < 1.5;
+    ctx.fillStyle = d.open > 0.5 ? (closing && Math.sin(time * 20) > 0 ? '#FACC15' : '#22C55E') : '#EF4444';
+    ctx.beginPath();
+    ctx.arc(d.x + d.w / 2, d.y + 12, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // A dotted line linking the button to its door
+  ctx.strokeStyle = d.pressed ? 'rgba(34, 197, 94, 0.5)' : 'rgba(239, 68, 68, 0.35)';
+  ctx.setLineDash([4, 6]);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(b.x + b.w / 2, b.y - 2);
+  ctx.lineTo(d.x + d.w / 2, b.y - 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawBridgePlank(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, shaking: boolean): void {
+  ctx.save();
+  ctx.strokeStyle = '#78350F';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x, y + 2);
+  ctx.lineTo(x + w, y + 2);
+  ctx.moveTo(x, y - 18);
+  ctx.lineTo(x + w, y - 18);
+  ctx.moveTo(x + w / 2, y - 18);
+  ctx.lineTo(x + w / 2, y);
+  ctx.stroke();
+  ctx.fillStyle = shaking ? '#B45309' : '#A16207';
+  ctx.fillRect(x + 2, y, w - 4, 10);
+  ctx.fillStyle = '#713F12';
+  ctx.fillRect(x + 2, y + 7, w - 4, 3);
+  ctx.restore();
+}
+
+function drawSecretRoom(ctx: CanvasRenderingContext2D, room: RuntimeSecretRoom, theme: StageDefinition['theme'], time: number): void {
+  ctx.save();
+  if (!room.found) {
+    // Covered: looks like the rest of the block
+    ctx.fillStyle = theme.earthFill;
+    ctx.fillRect(room.x - 1, room.y - 1, room.w + 2, room.h + 2);
+  } else {
+    // Cosy hidden room
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.fillRect(room.x, room.y, room.w, room.h);
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.08)';
+    ctx.fillRect(room.x, room.y, room.w, room.h);
+  }
+  // The trapdoor: faint cracks and a rare glint as a hint
+  const tr = room.trap;
+  if (!tr.broken) {
+    // More cracks with each landing on it
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.lineWidth = 1.5 + tr.cracks;
+    ctx.beginPath();
+    ctx.moveTo(tr.x + 6, tr.y + 3);
+    ctx.lineTo(tr.x + tr.w * 0.35, tr.y + 11);
+    ctx.lineTo(tr.x + tr.w * 0.6, tr.y + 5);
+    ctx.lineTo(tr.x + tr.w - 6, tr.y + 13);
+    if (tr.cracks >= 1) {
+      ctx.moveTo(tr.x + tr.w * 0.35, tr.y + 11);
+      ctx.lineTo(tr.x + tr.w * 0.3, tr.y + 26);
+    }
+    if (tr.cracks >= 2) {
+      ctx.moveTo(tr.x + tr.w * 0.6, tr.y + 5);
+      ctx.lineTo(tr.x + tr.w * 0.72, tr.y + 24);
+    }
+    ctx.stroke();
+    const k = (time * 0.35) % 1;
+    if (k < 0.12) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${1 - k / 0.12})`;
+      drawMiniStar(ctx, tr.x + tr.w / 2, tr.y - 4, 3);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+// =====================================================================
+// Dark caves and water
+// =====================================================================
+
+/** Which world's look an obstacle role borrows (the dark caves and the reef reuse a few). */
+function roleLook(wk: WorldKey, role: 'fly' | 'roll' | 'hazard' | 'bounce' | 'spiky' | 'spider' | 'bat' | 'raft' | 'crumble'): WorldKey {
+  if (wk === 'dark') {
+    return ({ fly: 'temple', roll: 'mountains', hazard: 'ice', bounce: 'ice', spiky: 'volcano', spider: 'dark', bat: 'dark', raft: 'mountains', crumble: 'mountains' } as const)[role];
+  }
+  if (wk === 'water') {
+    return ({ fly: 'water', roll: 'jungle', hazard: 'water', bounce: 'swamp', spiky: 'swamp', spider: 'jungle', bat: 'mountains', raft: 'jungle', crumble: 'jungle' } as const)[role];
+  }
+  return wk;
+}
+
+let darkCanvas: HTMLCanvasElement | null = null;
+
+/** Covers the view in darkness with soft holes at every light. */
+function drawDarkness(ctx: CanvasRenderingContext2D, viewW: number, viewH: number, lights: LightSpot[], camX: number, camY: number): void {
+  // Half resolution is plenty for soft light edges
+  const scale = 0.5;
+  const w = Math.max(1, Math.ceil(viewW * scale));
+  const h = Math.max(1, Math.ceil(viewH * scale));
+  if (!darkCanvas) darkCanvas = document.createElement('canvas');
+  if (darkCanvas.width !== w || darkCanvas.height !== h) {
+    darkCanvas.width = w;
+    darkCanvas.height = h;
+  }
+  const d = darkCanvas.getContext('2d');
+  if (!d) return;
+  d.globalCompositeOperation = 'source-over';
+  d.clearRect(0, 0, w, h);
+  d.fillStyle = 'rgba(3, 4, 10, 0.94)';
+  d.fillRect(0, 0, w, h);
+  d.globalCompositeOperation = 'destination-out';
+  for (const l of lights) {
+    const x = (l.x - camX) * scale;
+    const y = (l.y - camY) * scale;
+    const r = l.r * scale;
+    if (x < -r || y < -r || x > w + r || y > h + r) continue;
+    const g = d.createRadialGradient(x, y, r * 0.15, x, y, r);
+    g.addColorStop(0, 'rgba(0, 0, 0, 1)');
+    g.addColorStop(0.6, 'rgba(0, 0, 0, 0.75)');
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    d.fillStyle = g;
+    d.beginPath();
+    d.arc(x, y, r, 0, Math.PI * 2);
+    d.fill();
+  }
+  d.globalCompositeOperation = 'source-over';
+  ctx.drawImage(darkCanvas, 0, 0, viewW, viewH);
+}
+
+function drawTorch(ctx: CanvasRenderingContext2D, tc: RuntimeTorch, time: number): void {
+  ctx.save();
+  ctx.fillStyle = '#44403C';
+  ctx.fillRect(tc.x - 3, tc.y - 44, 6, 44);
+  ctx.fillStyle = '#78350F';
+  ctx.fillRect(tc.x - 6, tc.y - 48, 12, 6);
+  const flick = 1 + Math.sin(time * 14 + tc.x) * 0.12;
+  const g = ctx.createRadialGradient(tc.x, tc.y - 56, 2, tc.x, tc.y - 56, 40);
+  g.addColorStop(0, 'rgba(253, 186, 116, 0.6)');
+  g.addColorStop(1, 'rgba(253, 186, 116, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(tc.x - 40, tc.y - 96, 80, 80);
+  ctx.fillStyle = '#F97316';
+  ctx.beginPath();
+  ctx.ellipse(tc.x, tc.y - 56, 6 * flick, 11 * flick, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#FEF08A';
+  ctx.beginPath();
+  ctx.ellipse(tc.x, tc.y - 53, 3, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawFirefly(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+  ctx.save();
+  const glow = 0.6 + Math.sin(time * 5) * 0.4;
+  const g = ctx.createRadialGradient(x, y, 0, x, y, 14);
+  g.addColorStop(0, `rgba(217, 249, 157, ${glow})`);
+  g.addColorStop(1, 'rgba(217, 249, 157, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(x - 14, y - 14, 28, 28);
+  ctx.fillStyle = '#ECFCCB';
+  ctx.beginPath();
+  ctx.arc(x, y, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Water over the pools: tinted body, a moving wave line and light rays. */
+function drawWaterVolume(ctx: CanvasRenderingContext2D, waterY: number, camX: number, viewW: number, stageH: number, time: number): void {
+  ctx.save();
+  const x0 = camX - 20;
+  const w = viewW + 40;
+  const g = ctx.createLinearGradient(0, waterY, 0, stageH);
+  g.addColorStop(0, 'rgba(56, 189, 248, 0.32)');
+  g.addColorStop(1, 'rgba(12, 74, 110, 0.55)');
+  ctx.fillStyle = g;
+  ctx.fillRect(x0, waterY, w, stageH - waterY);
+  // Light rays
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+  for (let k = 0; k < 6; k++) {
+    const rx = x0 + ((k * 173 + time * 14) % w);
+    ctx.beginPath();
+    ctx.moveTo(rx, waterY);
+    ctx.lineTo(rx + 30, waterY);
+    ctx.lineTo(rx - 40, stageH);
+    ctx.lineTo(rx - 90, stageH);
+    ctx.fill();
+  }
+  // Surface waves
+  ctx.strokeStyle = 'rgba(224, 242, 254, 0.85)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  for (let x = x0; x <= x0 + w; x += 12) {
+    const y = waterY + Math.sin(x * 0.04 + time * 2.4) * 2.5;
+    if (x === x0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Row of bubbles over the monkey: the air left under water. */
+function drawAirMeter(ctx: CanvasRenderingContext2D, x: number, y: number, air: number, time: number): void {
+  ctx.save();
+  const n = 5;
+  const full = air * n;
+  for (let i = 0; i < n; i++) {
+    const k = Math.max(0, Math.min(1, full - i));
+    const bx = x + (i - (n - 1) / 2) * 12;
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.9)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(bx, y, 4.5, 0, Math.PI * 2);
+    ctx.stroke();
+    if (k > 0) {
+      ctx.fillStyle = air < 0.3 && Math.sin(time * 14) > 0 ? '#F87171' : `rgba(125, 211, 252, ${0.4 + k * 0.6})`;
+      ctx.beginPath();
+      ctx.arc(bx, y, 4.5 * k, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function drawAirBubble(ctx: CanvasRenderingContext2D, b: RuntimeBubble): void {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(240, 249, 255, 0.95)';
+  ctx.fillStyle = 'rgba(186, 230, 253, 0.35)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.beginPath();
+  ctx.arc(b.x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.25, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawFish(ctx: CanvasRenderingContext2D, f: RuntimeFish, time: number): void {
+  ctx.save();
+  ctx.translate(f.x, f.y);
+  ctx.scale(f.dir, 1);
+  const wag = Math.sin(time * 10 + f.minX) * 0.35;
+  ctx.fillStyle = '#F97316';
+  ctx.save();
+  ctx.translate(-14, 0);
+  ctx.rotate(wag);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(-12, -9);
+  ctx.lineTo(-12, 9);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 16, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(-6, -8, 4, 16);
+  ctx.fillRect(4, -8, 3, 16);
+  // Spiky fin on its back: it stings
+  ctx.fillStyle = '#B91C1C';
+  ctx.beginPath();
+  ctx.moveTo(-8, -8);
+  ctx.lineTo(-2, -16);
+  ctx.lineTo(2, -8);
+  ctx.fill();
+  ctx.fillStyle = '#0F172A';
+  ctx.beginPath();
+  ctx.arc(9, -2, 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawJelly(ctx: CanvasRenderingContext2D, j: RuntimeJelly, time: number): void {
+  ctx.save();
+  ctx.translate(j.x, j.y);
+  const pulse = 1 + Math.sin(time * 4 + j.phase) * 0.08;
+  ctx.fillStyle = 'rgba(244, 114, 182, 0.75)';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 15 * pulse, 12 / pulse, 0, Math.PI, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(244, 114, 182, 0.7)';
+  ctx.lineWidth = 2;
+  for (let i = -2; i <= 2; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i * 5, 0);
+    ctx.quadraticCurveTo(i * 5 + Math.sin(time * 5 + i) * 4, 10, i * 5, 20);
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+  ctx.beginPath();
+  ctx.ellipse(-5, -5, 4, 2.5, -0.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Beach crab: walks sideways, stompable. */
+function drawCrab(ctx: CanvasRenderingContext2D, b: RuntimeBeetle, time: number): void {
+  ctx.save();
+  ctx.translate(b.x + b.w / 2, b.y + b.h);
+  if (!b.alive) ctx.scale(1.35, 0.38);
+  const step = Math.sin(b.animPhase) * 2;
+  ctx.strokeStyle = '#B91C1C';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 3; i++) {
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(s * (6 + i * 3), -6);
+      ctx.lineTo(s * (12 + i * 4), (i % 2 ? step : -step) * 0.6);
+      ctx.stroke();
+    }
+  }
+  ctx.fillStyle = '#EF4444';
+  ctx.beginPath();
+  ctx.ellipse(0, -9, 14, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Claws
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(s * 17, -15 + Math.sin(time * 6 + s) * 2, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#0F172A';
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(s * 4, -17, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Great bat (Darkness world): flies like the eagle. */
+function drawBigBatBody(ctx: CanvasRenderingContext2D, boss: RuntimeGorillaBoss, time: number): void {
+  const flash = boss.hitFlashTimer > 0;
+  const W = boss.w;
+  const H = boss.h;
+  const grounded = boss.state === 'grounded' || boss.state === 'hurt';
+  const fur = flash ? '#FFFFFF' : boss.phase2 ? '#4C1D95' : '#1E1B4B';
+  const wing = flash ? '#E7E5E4' : '#312E81';
+  const cy = -H * 0.5;
+  const flap = grounded ? 0.2 : Math.sin(time * 12) * 0.7;
+  for (const s of [-1, 1]) {
+    ctx.save();
+    ctx.translate(0, cy - 4);
+    ctx.scale(s, 1);
+    ctx.rotate(-flap * 0.5);
+    ctx.fillStyle = wing;
+    ctx.beginPath();
+    ctx.moveTo(8, -4);
+    ctx.quadraticCurveTo(W * 0.35, -H * 0.6, W * 0.62, -H * 0.2);
+    ctx.quadraticCurveTo(W * 0.5, -H * 0.1, W * 0.48, H * 0.12);
+    ctx.quadraticCurveTo(W * 0.36, 0, W * 0.3, H * 0.15);
+    ctx.quadraticCurveTo(W * 0.2, 0, 8, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = fur;
+  ctx.beginPath();
+  ctx.ellipse(0, cy, W * 0.18, H * 0.34, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Ears
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(s * 6, cy - H * 0.28);
+    ctx.lineTo(s * 14, cy - H * 0.58);
+    ctx.lineTo(s * 16, cy - H * 0.24);
+    ctx.fill();
+  }
+  // Glowing eyes and fangs
+  ctx.fillStyle = boss.phase2 ? '#EF4444' : '#FACC15';
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(s * 6, cy - H * 0.12, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#F8FAFC';
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(s * 3, cy + 2);
+    ctx.lineTo(s * 5, cy + 9);
+    ctx.lineTo(s * 7, cy + 2);
+    ctx.fill();
+  }
+  if (boss.mega) {
+    ctx.fillStyle = '#A78BFA';
+    for (const dx of [-8, 0, 8]) {
+      ctx.beginPath();
+      ctx.moveTo(dx - 3, cy - H * 0.36);
+      ctx.lineTo(dx, cy - H * 0.52);
+      ctx.lineTo(dx + 3, cy - H * 0.36);
+      ctx.fill();
+    }
+  }
+}
+
+/** Octopus (Diving world). */
+function drawOctopusBoss(ctx: CanvasRenderingContext2D, boss: RuntimeGorillaBoss, time: number): void {
+  const flash = boss.hitFlashTimer > 0;
+  const skin = flash ? '#FFFFFF' : boss.phase2 ? '#B91C1C' : boss.mega ? '#7E22CE' : '#A855F7';
+  const dark = flash ? '#E7E5E4' : '#581C87';
+  const floor = boss.floorY;
+  const pulse = 0.55 + Math.sin(time * 28) * 0.45;
+  const cx = boss.x + boss.w / 2;
+  const st = boss.state;
+  ctx.save();
+  if (boss.alive && st === 'slamWindup') {
+    ctx.fillStyle = `rgba(239, 68, 68, ${0.14 + pulse * 0.14})`;
+    ctx.fillRect(boss.targetX - 40, floor - 70, 80, 70);
+  }
+  // The slamming tentacle: raised over the target, or lying on the floor after a slam
+  if (boss.alive && (st === 'slamWindup' || st === 'slam' || st === 'stuck')) {
+    const up = st === 'slamWindup';
+    const tipY = up ? floor - 230 - Math.min(1, boss.timer / 0.3) * 30 : floor - 10;
+    ctx.strokeStyle = skin;
+    ctx.lineWidth = 18;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx, boss.y + boss.h * 0.6);
+    ctx.quadraticCurveTo((cx + boss.targetX) / 2, up ? floor - 280 : floor - 60, boss.targetX, tipY);
+    ctx.stroke();
+    ctx.fillStyle = '#F5D0FE';
+    for (let k = 1; k <= 4; k++) {
+      const t = k / 5;
+      const px = cx + (boss.targetX - cx) * t;
+      const py = (1 - t) * (1 - t) * (boss.y + boss.h * 0.6) + 2 * (1 - t) * t * (up ? floor - 280 : floor - 60) + t * t * tipY;
+      ctx.beginPath();
+      ctx.arc(px, py + 5, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.translate(cx, floor);
+  applyDefeatFade(ctx, boss);
+  ctx.scale(boss.scaleX, boss.scaleY);
+  const W = boss.w;
+  const H = boss.h;
+  const droop = st === 'stuck' ? 18 : 0;
+  // Tentacles curling on the floor
+  ctx.strokeStyle = skin;
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 12;
+  for (let i = 0; i < 6; i++) {
+    const bx = -W * 0.4 + (i * W * 0.8) / 5;
+    const sway = Math.sin(time * 3 + i) * 8;
+    ctx.beginPath();
+    ctx.moveTo(bx * 0.6, -H * 0.3);
+    ctx.quadraticCurveTo(bx, -6, bx + sway, -4);
+    ctx.stroke();
+  }
+  // Head (droops when stuck: the weak moment)
+  ctx.fillStyle = skin;
+  ctx.beginPath();
+  ctx.ellipse(0, -H * 0.62 + droop, W * 0.42, H * 0.42, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = dark;
+  for (const [x, y] of [[-W * 0.18, -H * 0.82], [W * 0.12, -H * 0.9], [W * 0.24, -H * 0.62]]) {
+    ctx.beginPath();
+    ctx.arc(x, y + droop, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Eyes
+  for (const s of [-1, 1]) {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.ellipse(s * W * 0.14, -H * 0.5 + droop, 10, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0F172A';
+    if (st === 'stuck') {
+      ctx.fillRect(s * W * 0.14 - 6, -H * 0.5 + droop, 12, 2.5);
+    } else {
+      ctx.beginPath();
+      ctx.arc(s * W * 0.14 + boss.facing * 3, -H * 0.5 + droop + 2, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  if (boss.mega) {
+    ctx.fillStyle = '#FACC15';
+    for (const dx of [-12, 0, 12]) {
+      ctx.beginPath();
+      ctx.moveTo(dx - 5, -H * 1.02 + droop);
+      ctx.lineTo(dx, -H * 1.2 + droop);
+      ctx.lineTo(dx + 5, -H * 1.02 + droop);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+  if (st === 'stuck' && boss.alive) {
+    ctx.save();
+    ctx.fillStyle = '#FDE047';
+    for (let i = 0; i < 3; i++) {
+      const a = time * 4 + (i / 3) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * 26, boss.y - 6 + Math.sin(a) * 6, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 }
 
 function drawMiniStar(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number): void {

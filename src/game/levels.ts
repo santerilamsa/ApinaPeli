@@ -1,6 +1,8 @@
 import { EXPERT_STAGES } from './levelsExpert';
 import { EXTRA_STAGES } from './levelsExtra';
 import { CLIMB_STAGES } from './levelsClimb';
+import { DARK_STAGES } from './levelsDark';
+import { WATER_STAGES } from './levelsWater';
 import { ICE_STAGES } from './levelsIce';
 import { MORE_STAGES } from './levelsMore';
 import { THEMES } from './themes';
@@ -711,9 +713,9 @@ const BASE_STAGES: StageDefinition[] = [
  * All stages. Saves, leaderboards and time trials refer to a stage by its index
  * here, so new stages are only ever appended: never reorder this list.
  */
-export const STAGES: StageDefinition[] = [...BASE_STAGES, ...EXTRA_STAGES, ...EXPERT_STAGES, ...MORE_STAGES, ...ICE_STAGES, ...CLIMB_STAGES];
+export const STAGES: StageDefinition[] = [...BASE_STAGES, ...EXTRA_STAGES, ...EXPERT_STAGES, ...MORE_STAGES, ...ICE_STAGES, ...CLIMB_STAGES, ...DARK_STAGES, ...WATER_STAGES];
 
-export type CategoryId = 'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic' | 'climb';
+export type CategoryId = 'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic' | 'climb' | 'dark' | 'water';
 
 /** Index used for the daily challenge stage (not part of STAGES). */
 export const DAILY_INDEX = 1000;
@@ -757,6 +759,10 @@ export const CATEGORIES: StageCategory[] = [
   { id: 'mythic', name: 'Mythic', stages: [40, 41, 42, 43, 44, 45, 46, 47] },
   // Sky garden: up-and-down stages (stairs up, cliffs down, caves)
   { id: 'climb', name: 'Climb', stages: [48, 49, 50, 51, 52, 53, 54, 55] },
+  // Dark caves: you only see near the monkey, the torches and the fireflies
+  { id: 'dark', name: 'Darkness', stages: [56, 57, 58, 59, 60, 61, 62, 63] },
+  // Coral reef: swim across pools and dive under rocks; watch your air
+  { id: 'water', name: 'Diving', stages: [64, 65, 66, 67, 68, 69, 70, 71] },
 ];
 
 /** Every stage in menu order (Easy 1-5, Medium 1-5, Hard 1-5). */

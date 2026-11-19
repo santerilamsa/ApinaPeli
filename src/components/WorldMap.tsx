@@ -64,6 +64,44 @@ function Scenery({ id, hill, dark }: { id: StageCategory['id']; hill: string; da
       </g>
     );
   }
+  if (id === 'dark') {
+    return (
+      <g>
+        <rect x="0" y="-50" width="360" height="200" fill="#000000" opacity="0.45" />
+        {[30, 90, 150, 210, 270, 330].map((x, i) => (
+          <polygon key={x} points={`${x - 12},-50 ${x},${-10 + (i % 3) * 14} ${x + 12},-50`} fill={dark} opacity="0.9" />
+        ))}
+        {[[60, 120], [180, 110], [300, 125]].map(([x, y]) => (
+          <g key={x}>
+            <circle cx={x} cy={y} r="22" fill="#FDBA74" opacity="0.25" />
+            <rect x={x - 2} y={y} width="4" height="28" fill="#44403C" />
+            <ellipse cx={x} cy={y - 3} rx="4" ry="7" fill="#F97316" />
+          </g>
+        ))}
+        {[[120, 60], [240, 50], [330, 80]].map(([x, y]) => (
+          <circle key={x} cx={x} cy={y} r="3" fill="#D9F99D" />
+        ))}
+      </g>
+    );
+  }
+  if (id === 'water') {
+    return (
+      <g>
+        <rect x="0" y="95" width="360" height="55" fill="#0EA5E9" opacity="0.55" />
+        <path d="M0 95 Q30 90 60 95 T120 95 T180 95 T240 95 T300 95 T360 95" stroke="#E0F2FE" strokeWidth="2" fill="none" />
+        {[[50, 140], [140, 145], [260, 138]].map(([x, y]) => (
+          <g key={x} fill="#F472B6" opacity="0.8">
+            <rect x={x - 3} y={y - 22} width="6" height="22" />
+            <rect x={x - 12} y={y - 14} width="5" height="14" />
+            <rect x={x + 8} y={y - 18} width="5" height="18" />
+          </g>
+        ))}
+        <ellipse cx="300" cy="95" rx="40" ry="10" fill="#E9D8A6" />
+        <path d="M300 90 Q310 60 304 40" stroke="#7C5A3A" strokeWidth="4" fill="none" />
+        <ellipse cx="304" cy="42" rx="18" ry="5" fill="#2E7D5B" />
+      </g>
+    );
+  }
   if (id === 'climb') {
     return (
       <g>

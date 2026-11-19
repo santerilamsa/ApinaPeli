@@ -18,12 +18,14 @@ export type OutfitId =
   | 'pharaoh'
   | 'magma'
   | 'frost'
-  | 'bee';
+  | 'bee'
+  | 'miner'
+  | 'diver';
 
-export type Accessory = 'leaf' | 'shades' | 'pirate' | 'crown' | 'sparkle' | 'safari' | 'frog' | 'beanie' | 'pharaoh' | 'flame' | 'earmuffs' | 'antennae';
+export type Accessory = 'leaf' | 'shades' | 'pirate' | 'crown' | 'sparkle' | 'safari' | 'frog' | 'beanie' | 'pharaoh' | 'flame' | 'earmuffs' | 'antennae' | 'lamp' | 'snorkel';
 
 /** World (category) whose five treasures unlock an outfit. */
-export type TreasureWorld = 'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic' | 'climb';
+export type TreasureWorld = 'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic' | 'climb' | 'dark' | 'water';
 
 export interface Outfit {
   id: OutfitId;
@@ -55,6 +57,8 @@ export const OUTFITS: Outfit[] = [
   { id: 'magma', stars: 0, world: 'legend', fur: '#3F1D14', furLight: '#F59E0B', band: '#F97316', bandShade: '#9A3412', accessory: 'flame' },
   { id: 'frost', stars: 0, world: 'mythic', fur: '#E7E5E4', furLight: '#F8FAFC', band: '#38BDF8', bandShade: '#0369A1', accessory: 'earmuffs' },
   { id: 'bee', stars: 0, world: 'climb', fur: '#7C4425', furLight: '#F3C99F', band: '#FACC15', bandShade: '#1C1917', accessory: 'antennae' },
+  { id: 'miner', stars: 0, world: 'dark', fur: '#6B4423', furLight: '#E9C79C', band: '#475569', bandShade: '#1E293B', accessory: 'lamp' },
+  { id: 'diver', stars: 0, world: 'water', fur: '#7C4425', furLight: '#F3C99F', band: '#0EA5E9', bandShade: '#0369A1', accessory: 'snorkel' },
 ];
 
 export function getOutfit(id: string | null | undefined): Outfit {

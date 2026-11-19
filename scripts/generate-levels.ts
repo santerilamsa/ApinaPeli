@@ -5,6 +5,8 @@
  *   src/game/levelsMore.ts    newer, busier stages and the volcano world
  *   src/game/levelsIce.ts     ice cave world
  *   src/game/levelsClimb.ts   climb world: up-and-down stages
+ *   src/game/levelsDark.ts    dark cave world
+ *   src/game/levelsWater.ts   coral reef world (swimming and diving)
  *
  * The generator itself lives in src/game/generator.ts (the daily challenge
  * uses it too). It checks every jump on the main route against the engine's
@@ -16,7 +18,7 @@
  * CATEGORIES in src/game/levels.ts. Stages are only ever appended.
  */
 import { writeFileSync } from 'node:fs';
-import { GenSpec, generateClimbStage, generateStage, worldHeightFor } from '../src/game/generator';
+import { GenSpec, generateClimbStage, generateStage, generateWaterStage, worldHeightFor } from '../src/game/generator';
 
 const EXTRA_SPECS: GenSpec[] = [
   { id: 8, seed: 8101, name: 'Banana Grove', subtitle: 'Hop between sunny groves and outrun the Grove Guardian', difficulty: 'Easy', theme: 'sunset', kind: 'earth', tier: 'easy', blocks: 9,
@@ -140,6 +142,46 @@ const CLIMB_SPECS: GenSpec[] = [
     boss: { name: 'Queen Bee', variant: 'jade', speedScale: 1.28, hp: 7 } },
 ];
 
+// Dark cave world (indices 56-63)
+const DARK_SPECS: GenSpec[] = [
+  { id: 57, seed: 57101, name: 'Lantern Tunnel', subtitle: 'Torches light the way into the dark', difficulty: 'Darkness', theme: 'darkBlue', kind: 'stone', tier: 'dark', blocks: 10,
+    boss: { name: 'Cave Bat', variant: 'jade', speedScale: 1.05, hp: 4 } },
+  { id: 58, seed: 58203, name: 'Firefly Grotto', subtitle: 'Follow the fireflies through the grotto', difficulty: 'Darkness', theme: 'darkMoss', kind: 'stone', tier: 'dark', blocks: 11,
+    boss: { name: 'Grotto Bat', variant: 'jade', speedScale: 1.1, hp: 5 } },
+  { id: 59, seed: 59307, name: 'Echo Chambers', subtitle: 'Bats screech in the echoing dark', difficulty: 'Darkness', theme: 'darkViolet', kind: 'stone', tier: 'dark', blocks: 11,
+    boss: { name: 'Echo Bat', variant: 'jade', speedScale: 1.14, hp: 5 } },
+  { id: 60, seed: 60411, name: 'Amber Mines', subtitle: 'Old mine tunnels lit by a few lamps', difficulty: 'Darkness', theme: 'darkAmber', kind: 'stone', tier: 'dark', blocks: 12,
+    boss: { name: 'Mine Bat', variant: 'jade', speedScale: 1.18, hp: 5 } },
+  { id: 61, seed: 61519, name: 'Glowworm Gallery', subtitle: 'Glowing worms and falling rocks in the gallery', difficulty: 'Darkness', theme: 'darkMoss', kind: 'stone', tier: 'dark', blocks: 12,
+    boss: { name: 'Gallery Bat', variant: 'jade', speedScale: 1.22, hp: 6 } },
+  { id: 62, seed: 62623, name: 'Shadow Depths', subtitle: 'Hardly any light down in the depths', difficulty: 'Darkness', theme: 'darkBlue', kind: 'stone', tier: 'dark', blocks: 13,
+    boss: { name: 'Shadow Bat', variant: 'jade', speedScale: 1.26, hp: 6 } },
+  { id: 63, seed: 63727, name: 'Crystal Dark', subtitle: 'Crystals glimmer where the torches cannot reach', difficulty: 'Darkness', theme: 'darkViolet', kind: 'stone', tier: 'dark', blocks: 13,
+    boss: { name: 'Crystal Bat', variant: 'jade', speedScale: 1.3, hp: 6 } },
+  { id: 64, seed: 64831, name: 'Heart of Darkness', subtitle: 'The great bat waits at the bottom of the dark', difficulty: 'Darkness', theme: 'darkAmber', kind: 'stone', tier: 'dark', blocks: 14,
+    boss: { name: 'Great Bat', variant: 'jade', speedScale: 1.34, hp: 7 } },
+];
+
+// Coral reef world (indices 64-71)
+const WATER_SPECS: GenSpec[] = [
+  { id: 65, seed: 65103, name: 'Sunny Shallows', subtitle: 'Swim across warm pools, mind your air', difficulty: 'Diving', theme: 'reefDay', kind: 'earth', tier: 'water', blocks: 9,
+    boss: { name: 'Little Octopus', variant: 'jade', speedScale: 1.0, hp: 4 } },
+  { id: 66, seed: 66207, name: 'Coral Gardens', subtitle: 'Dive under the rocks into the coral gardens', difficulty: 'Diving', theme: 'reefDay', kind: 'earth', tier: 'water', blocks: 10,
+    boss: { name: 'Coral Octopus', variant: 'jade', speedScale: 1.04, hp: 4 } },
+  { id: 67, seed: 67311, name: 'Jellyfish Bay', subtitle: 'Weave between drifting jellyfish', difficulty: 'Diving', theme: 'reefSunset', kind: 'earth', tier: 'water', blocks: 10,
+    boss: { name: 'Bay Octopus', variant: 'jade', speedScale: 1.08, hp: 5 } },
+  { id: 68, seed: 68417, name: 'Shipwreck Cove', subtitle: 'Long dives past an old wreck', difficulty: 'Diving', theme: 'reefDeep', kind: 'earth', tier: 'water', blocks: 11,
+    boss: { name: 'Wreck Octopus', variant: 'jade', speedScale: 1.12, hp: 5 } },
+  { id: 69, seed: 69521, name: 'Stormy Lagoon', subtitle: 'Rough water and seagulls in the storm', difficulty: 'Diving', theme: 'reefStorm', kind: 'earth', tier: 'water', blocks: 11,
+    boss: { name: 'Storm Octopus', variant: 'jade', speedScale: 1.16, hp: 5 } },
+  { id: 70, seed: 70627, name: 'Kelp Forest', subtitle: 'Swim through the tall kelp, follow the bubbles', difficulty: 'Diving', theme: 'reefDeep', kind: 'earth', tier: 'water', blocks: 12,
+    boss: { name: 'Kelp Octopus', variant: 'jade', speedScale: 1.2, hp: 6 } },
+  { id: 71, seed: 71733, name: 'Sunset Reef', subtitle: 'Deep dives at the end of the day', difficulty: 'Diving', theme: 'reefSunset', kind: 'earth', tier: 'water', blocks: 12,
+    boss: { name: 'Reef Octopus', variant: 'jade', speedScale: 1.24, hp: 6 } },
+  { id: 72, seed: 72839, name: 'Octopus Grotto', subtitle: 'The giant octopus guards the deepest grotto', difficulty: 'Diving', theme: 'reefStorm', kind: 'earth', tier: 'water', blocks: 13,
+    boss: { name: 'Giant Octopus', variant: 'jade', speedScale: 1.28, hp: 7 } },
+];
+
 // ---- Emit TypeScript ----
 function lit(v: unknown, indent: string): string {
   if (Array.isArray(v)) {
@@ -159,7 +201,12 @@ function lit(v: unknown, indent: string): string {
 function emit(specs: GenSpec[], exportName: string, file: string, what: string) {
   const out: string[] = [];
   for (const spec of specs) {
-    const { stage, log } = spec.tier === 'climb' ? generateClimbStage(spec) : generateStage(spec, worldHeightFor(spec.tier));
+    const { stage, log } =
+      spec.tier === 'climb'
+        ? generateClimbStage(spec)
+        : spec.tier === 'water'
+          ? generateWaterStage(spec)
+          : generateStage(spec, worldHeightFor(spec.tier));
     console.log(`${spec.name} (${spec.tier}): width ${stage.width}, ${stage.bananas.length} bananas`);
     console.log(log.join('\n'));
     const { theme, ...rest } = stage;
@@ -188,3 +235,5 @@ emit(EXPERT_SPECS, 'EXPERT_STAGES', `${repo}/src/game/levelsExpert.ts`, 'Expert 
 emit(MORE_SPECS, 'MORE_STAGES', `${repo}/src/game/levelsMore.ts`, 'Newer stages (busier ones per category, and the volcano world)');
 emit(ICE_SPECS, 'ICE_STAGES', `${repo}/src/game/levelsIce.ts`, 'Ice cave world');
 emit(CLIMB_SPECS, 'CLIMB_STAGES', `${repo}/src/game/levelsClimb.ts`, 'Climb world (up-and-down stages)');
+emit(DARK_SPECS, 'DARK_STAGES', `${repo}/src/game/levelsDark.ts`, 'Dark cave world');
+emit(WATER_SPECS, 'WATER_STAGES', `${repo}/src/game/levelsWater.ts`, 'Coral reef world (water stages)');
