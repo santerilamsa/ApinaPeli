@@ -30,7 +30,11 @@ export type ThemeKey =
   | 'templeMoon'
   | 'volcanoAsh'
   | 'volcanoMagma'
-  | 'volcanoNight';
+  | 'volcanoNight'
+  | 'iceCave'
+  | 'iceBlue'
+  | 'iceAurora'
+  | 'iceDeep';
 
 export const THEMES: Record<ThemeKey, StageTheme> = {
   meadow: {
@@ -565,5 +569,78 @@ export const THEMES: Record<ThemeKey, StageTheme> = {
     ambientDust: 'rgba(248, 113, 113, 0.7)',
     scenery: 'volcano',
     weather: 'embers',
+  },
+  // ---- Ice cave world (Mythic) ----
+  iceCave: {
+    id: 'iceCave',
+    skyTop: '#1E3A5F',
+    skyBottom: '#7DB8E0',
+    sunColor: '#E0F2FE',
+    farHillColor: '#3B6A92',
+    midHillColor: '#2A5478',
+    trunkColor: '#5B7A99',
+    canopyLeafDark: '#1E4E6E',
+    canopyLeafLight: '#BAE6FD',
+    earthFill: '#4A6A88',
+    earthTrim: '#2E4A66',
+    mossTop: '#E0F2FE',
+    mossHighlight: '#FFFFFF',
+    ambientDust: 'rgba(255, 255, 255, 0.85)',
+    scenery: 'ice',
+    weather: 'snow',
+  },
+  iceBlue: {
+    id: 'iceBlue',
+    skyTop: '#0C4A6E',
+    skyBottom: '#38BDF8',
+    sunColor: '#F0F9FF',
+    farHillColor: '#1E6A96',
+    midHillColor: '#165277',
+    trunkColor: '#4B6B85',
+    canopyLeafDark: '#0E4566',
+    canopyLeafLight: '#E0F2FE',
+    earthFill: '#3F6280',
+    earthTrim: '#28445C',
+    mossTop: '#BAE6FD',
+    mossHighlight: '#F0F9FF',
+    ambientDust: 'rgba(240, 249, 255, 0.85)',
+    scenery: 'ice',
+    weather: 'snow',
+  },
+  iceAurora: {
+    id: 'iceAurora',
+    skyTop: '#0B1026',
+    skyBottom: '#1E3A5F',
+    sunColor: '#A7F3D0',
+    farHillColor: '#1B2D4F',
+    midHillColor: '#12223D',
+    trunkColor: '#3A4A66',
+    canopyLeafDark: '#13223A',
+    canopyLeafLight: '#6EE7B7',
+    earthFill: '#384B66',
+    earthTrim: '#222F45',
+    mossTop: '#A5F3FC',
+    mossHighlight: '#ECFEFF',
+    ambientDust: 'rgba(167, 243, 208, 0.7)',
+    scenery: 'ice',
+    weather: 'snow',
+  },
+  iceDeep: {
+    id: 'iceDeep',
+    skyTop: '#0A1A2E',
+    skyBottom: '#244A6B',
+    sunColor: '#7DD3FC',
+    farHillColor: '#17324D',
+    midHillColor: '#10243A',
+    trunkColor: '#2F4A63',
+    canopyLeafDark: '#0E2238',
+    canopyLeafLight: '#38BDF8',
+    earthFill: '#2B4560',
+    earthTrim: '#1A2D42',
+    mossTop: '#7DD3FC',
+    mossHighlight: '#E0F2FE',
+    ambientDust: 'rgba(125, 211, 252, 0.7)',
+    scenery: 'ice',
+    weather: 'snow',
   },
 };

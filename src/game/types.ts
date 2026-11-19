@@ -52,10 +52,22 @@ export type StageThemeId =
   | 'templeMoon'
   | 'volcanoAsh'
   | 'volcanoMagma'
-  | 'volcanoNight';
+  | 'volcanoNight'
+  | 'iceCave'
+  | 'iceBlue'
+  | 'iceAurora'
+  | 'iceDeep';
 
 /** Background scenery drawn behind the stage. */
-export type Scenery = 'jungle' | 'desert' | 'snow' | 'volcano' | 'cave' | 'swamp' | 'mountains' | 'temple';
+export type Scenery = 'jungle' | 'desert' | 'snow' | 'volcano' | 'cave' | 'swamp' | 'mountains' | 'temple' | 'ice';
+
+/** The six worlds: each has its own look for every obstacle and animal. */
+export type WorldKey = 'jungle' | 'swamp' | 'mountains' | 'temple' | 'volcano' | 'ice';
+
+export function worldOfTheme(theme: { scenery?: Scenery }): WorldKey {
+  const s = theme.scenery;
+  return s === 'swamp' || s === 'mountains' || s === 'temple' || s === 'volcano' || s === 'ice' ? s : 'jungle';
+}
 /** Foreground weather particles. */
 export type Weather = 'motes' | 'sand' | 'snow' | 'embers' | 'leaves' | 'fireflies' | 'rain';
 
@@ -197,7 +209,7 @@ export interface RollingCoconutSpawn {
 export type BossStyle = 'thrower' | 'brawler' | 'storm';
 
 /** Which creature guards the stage: one per category. */
-export type BossSpecies = 'gorilla' | 'croc' | 'eagle' | 'golem' | 'serpent';
+export type BossSpecies = 'gorilla' | 'croc' | 'eagle' | 'golem' | 'serpent' | 'mammoth';
 
 export type BossVariant = 'forest' | 'moss' | 'ember' | 'jade' | 'silverback';
 

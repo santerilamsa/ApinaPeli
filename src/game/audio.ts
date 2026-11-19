@@ -3,7 +3,7 @@
  * a short loop per world, and a faster, harder version for boss fights.
  * Melodies are scale steps (null = rest), 32 sixteenth-notes = 2 bars.
  */
-export type MusicWorld = 'jungle' | 'swamp' | 'mountains' | 'temple' | 'volcano';
+export type MusicWorld = 'jungle' | 'swamp' | 'mountains' | 'temple' | 'volcano' | 'ice';
 
 interface Song {
   bpm: number;
@@ -15,7 +15,7 @@ interface Song {
   melody: (number | null)[];
   lead: OscillatorType;
   leadLen: number;
-  perc: 'bongo' | 'wood' | 'soft' | 'tom' | 'forge';
+  perc: 'bongo' | 'wood' | 'soft' | 'tom' | 'forge' | 'bells';
 }
 
 const SONGS: Record<MusicWorld, Song> = {
@@ -68,6 +68,16 @@ const SONGS: Record<MusicWorld, Song> = {
     lead: 'square',
     leadLen: 0.12,
     perc: 'forge',
+  },
+  ice: {
+    bpm: 98,
+    root: 72,
+    scale: [0, 2, 4, 7, 9],
+    bass: [0, -3, -5, -7],
+    melody: [4, null, null, 3, null, 2, null, null, 0, null, 2, null, 4, null, null, null, 5, null, null, 4, null, 2, null, 3, 2, null, 0, null, null, null, null, null],
+    lead: 'sine',
+    leadLen: 0.4,
+    perc: 'bells',
   },
 };
 
@@ -255,6 +265,11 @@ class SoundEngine {
     } else if (song.perc === 'soft') {
       if (s16 === 0 || s16 === 8) this.musicDrum(time, 110, 48, 0.14, 0.15);
       if (s16 === 4 || s16 === 12) this.musicDrum(time, 6000, 5500, 0.025, 0.018, 'square');
+    } else if (song.perc === 'bells') {
+      // Soft chimes like icicles
+      if (s16 === 0) this.musicDrum(time, 100, 48, 0.12, 0.12);
+      if (s16 === 6 || s16 === 14) this.musicDrum(time, 2637, 2600, 0.25, 0.03, 'sine');
+      if (s16 === 10) this.musicDrum(time, 3136, 3100, 0.2, 0.025, 'sine');
     } else if (song.perc === 'forge') {
       // Heavy anvil-like beat
       if (s16 % 4 === 0) this.musicDrum(time, 130, 42, 0.18, 0.26);
@@ -497,6 +512,13 @@ class SoundEngine {
   public playWingFlap(): void {
     this.tone(210, 110, 0.14, 'sine', 0.09);
     this.tone(190, 100, 0.14, 'sine', 0.08, 0.16);
+  }
+
+  /** Mammoth: a deep trumpet blast. */
+  public playMammothTrumpet(): void {
+    this.tone(220, 330, 0.18, 'sawtooth', 0.07);
+    this.tone(330, 180, 0.4, 'sawtooth', 0.08, 0.16);
+    this.tone(110, 90, 0.5, 'triangle', 0.1, 0.05);
   }
 
   /** Fire serpent: a hiss and a crackle of fire. */

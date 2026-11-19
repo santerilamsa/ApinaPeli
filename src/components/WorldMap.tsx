@@ -64,6 +64,20 @@ function Scenery({ id, hill, dark }: { id: StageCategory['id']; hill: string; da
       </g>
     );
   }
+  if (id === 'mythic') {
+    return (
+      <g>
+        {[20, 70, 120, 170, 220, 270, 320].map((x, i) => (
+          <polygon key={x} points={`${x - 10},0 ${x},${30 + (i % 3) * 14} ${x + 10},0`} fill="#E0F2FE" opacity="0.8" transform="translate(0 -50)" />
+        ))}
+        <rect x="140" y="20" width="50" height="130" fill="#F0F9FF" opacity="0.35" />
+        {[60, 250, 310].map((x, i) => (
+          <polygon key={x} points={`${x - 14},150 ${x},${95 - i * 10} ${x + 14},150`} fill={hill} opacity="0.85" />
+        ))}
+        <rect x="0" y="138" width="360" height="12" fill="#BAE6FD" opacity="0.5" />
+      </g>
+    );
+  }
   if (id === 'legend') {
     return (
       <g>

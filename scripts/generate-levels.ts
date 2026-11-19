@@ -3,6 +3,7 @@
  *   src/game/levelsExtra.ts   Easy/Medium/Hard additions
  *   src/game/levelsExpert.ts  Expert category
  *   src/game/levelsMore.ts    newer, busier stages and the volcano world
+ *   src/game/levelsIce.ts     ice cave world
  *
  * The generator itself lives in src/game/generator.ts (the daily challenge
  * uses it too). It checks every jump on the main route against the engine's
@@ -98,6 +99,26 @@ const MORE_SPECS: GenSpec[] = [
     boss: { name: 'Fire Serpent King', variant: 'ember', speedScale: 1.42, hp: 7 } },
 ];
 
+// Ice cave world (Mythic), indices 40-47
+const ICE_SPECS: GenSpec[] = [
+  { id: 41, seed: 41203, name: 'Frost Gate', subtitle: 'Mind your step: the floor is slippery ice', difficulty: 'Mythic', theme: 'iceCave', kind: 'stone', tier: 'mythic', blocks: 11,
+    boss: { name: 'Frost Mammoth', variant: 'jade', speedScale: 1.1, hp: 5 } },
+  { id: 42, seed: 42307, name: 'Icicle Hall', subtitle: 'Snowballs roll and owls dive in the icy hall', difficulty: 'Mythic', theme: 'iceBlue', kind: 'stone', tier: 'mythic', blocks: 12,
+    boss: { name: 'Icicle Mammoth', variant: 'jade', speedScale: 1.14, hp: 5 } },
+  { id: 43, seed: 43411, name: 'Slippery Slopes', subtitle: 'Slide down the slopes past sliding penguins', difficulty: 'Mythic', theme: 'iceAurora', kind: 'stone', tier: 'mythic', blocks: 12,
+    boss: { name: 'Slope Mammoth', variant: 'jade', speedScale: 1.18, hp: 5 } },
+  { id: 44, seed: 44519, name: 'Frozen Falls', subtitle: 'Ice floes drift beside a frozen waterfall', difficulty: 'Mythic', theme: 'iceDeep', kind: 'stone', tier: 'mythic', blocks: 13,
+    boss: { name: 'Falls Mammoth', variant: 'jade', speedScale: 1.22, hp: 6 } },
+  { id: 45, seed: 45623, name: 'Penguin Pass', subtitle: 'A long pass full of penguins and ice spikes', difficulty: 'Mythic', theme: 'iceBlue', kind: 'stone', tier: 'mythic', blocks: 13,
+    boss: { name: 'Pass Mammoth', variant: 'jade', speedScale: 1.26, hp: 6 } },
+  { id: 46, seed: 46727, name: 'Crystal Caverns', subtitle: 'Glittering caverns with crumbling ice blocks', difficulty: 'Mythic', theme: 'iceDeep', kind: 'stone', tier: 'mythic', blocks: 14,
+    boss: { name: 'Crystal Mammoth', variant: 'jade', speedScale: 1.3, hp: 6 } },
+  { id: 47, seed: 47831, name: 'Aurora Ridge', subtitle: 'Under the northern lights, along a slippery ridge', difficulty: 'Mythic', theme: 'iceAurora', kind: 'stone', tier: 'mythic', blocks: 14,
+    boss: { name: 'Aurora Mammoth', variant: 'jade', speedScale: 1.34, hp: 6 } },
+  { id: 48, seed: 48937, name: 'Heart of the Glacier', subtitle: 'The final cave: the Mammoth King rules the glacier', difficulty: 'Mythic', theme: 'iceCave', kind: 'stone', tier: 'mythic', blocks: 15,
+    boss: { name: 'Mammoth King', variant: 'jade', speedScale: 1.38, hp: 7 } },
+];
+
 // ---- Emit TypeScript ----
 function lit(v: unknown, indent: string): string {
   if (Array.isArray(v)) {
@@ -144,3 +165,4 @@ const repo = process.argv[2] ?? '.';
 emit(EXTRA_SPECS, 'EXTRA_STAGES', `${repo}/src/game/levelsExtra.ts`, 'Extra stages');
 emit(EXPERT_SPECS, 'EXPERT_STAGES', `${repo}/src/game/levelsExpert.ts`, 'Expert stages');
 emit(MORE_SPECS, 'MORE_STAGES', `${repo}/src/game/levelsMore.ts`, 'Newer stages (busier ones per category, and the volcano world)');
+emit(ICE_SPECS, 'ICE_STAGES', `${repo}/src/game/levelsIce.ts`, 'Ice cave world');

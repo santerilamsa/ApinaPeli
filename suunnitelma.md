@@ -10,15 +10,16 @@ aina, kun jotain valmistuu tai uusi idea tulee.
 ## Ideat (ei vielä aloitettu)
 
 ### Pelattavaa
+- **Lisää eläinten erilaisia liikkeitä:** esim. suon käärme sylkee, haukka nappaa
+  kiinni, pingviini liukuu kuiluun asti
 - **Kahden pelaajan peli samalla laitteella** (ohjaintuki on jo valmiina)
 - **Pomokisa:** kaikki pomot peräkkäin samoilla sydämillä, oma tulostaulu ja asu
 - **Päivän haasteen putki:** montako päivää peräkkäin, palkinto 7 päivän putkesta
 - **Kaverihaamut aika-ajossa:** kilpaile kaverin parasta ajoa vastaan
-- **Jääluola-maailma** (jäämammutti-pomo, liukas jää)
 - **Päivän haaste Legenda-tasolla** (nyt päivän haaste on Keskivaikea, Vaikea tai Mestari)
 
 ### Saavutukset
-- Kaikki 40 aarretta, mega-pomo kaadettu osumatta, pelattu ohjaimella
+- Kaikki 48 aarretta, mega-pomo kaadettu osumatta, pelattu ohjaimella
 
 ### Tuntuma ja viimeistely
 - Musiikille ja efekteille omat äänenvoimakkuussäätimet
@@ -30,10 +31,16 @@ aina, kun jotain valmistuu tai uusi idea tulee.
 ## Avoimet asiat
 - Päivitetyt `firestore.rules` pitää julkaista Firebase-konsolissa
 - Musiikki on kuunneltava korvin ja PS5-ohjain kokeiltava oikealla ohjaimella
-- Uudet pitkät kentät ja tulikäärme kannattaa pelata itse läpi: botti läpäisee ne,
-  mutta vaikeustaso on hyvä tarkistaa oikealla pelaajalla
+- Uudet pitkät kentät, tulikäärme, jääluolan liukas jää ja mammutti kannattaa
+  pelata itse läpi: botti läpäisee ne, mutta vaikeustaso ja liukkauden tuntuma on
+  hyvä tarkistaa oikealla pelaajalla
 
 ## Valmiit (viimeisimmät)
+- **Kuudes maailma: Jääluola** (Myyttinen): 8 kenttää, liukas jää, pingviinit,
+  jääpiikit, lumipöllöt, lumipallot, oma musiikki, huurre-asu ja Mammutti-pomo
+  (rynnäkkö ja törmäys, lumipallot, jääpuikkosade; mega-versio Mammuttikuningas)
+- **Jokaisella maailmalla omat esteet ja eläimet kaikissa kentissä** (linnut,
+  vierivät, maaesteet, pomput, piikikkäät, roikkujat, lentäjät, lautat ja murenevat)
 - **Viides maailma: Tulivuori** (Legenda): 8 kenttää, salamanterit, tulisuihkut,
   oma musiikki, magma-asu ja Tulikäärme-pomo (kaivautuu, hyppää kaarena,
   sylkee tulta, tulipatsaat, mega-versio Tulikäärmekuningas)

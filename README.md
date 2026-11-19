@@ -53,24 +53,40 @@ sovelluksena (PWA) puhelimella ja tietokoneella, myös ilman nettiyhteyttä.
 - **Kilpi** pomoareenan reunalla ottaa yhden osuman vastaan.
 
 ### Kentät ja vaikeustasot
-Kenttiä on 40, jaettuna viiteen kategoriaan, joissa kussakin on 8 kenttää.
+Kenttiä on 48, jaettuna kuuteen kategoriaan, joissa kussakin on 8 kenttää.
 Jokainen kategoria on oma maailmansa, jolla on oma maisemansa, pomonsa ja
 vihollisensa: suossa hyppivät sammakot, vuorilla puskevat vuohet, temppelissä
 skarabeukset ja lattiasta nousevat piikit, tulivuorella salamanterit ja
-tulisuihkut. Valikossa kentät näkyvät maailmakarttana, jonka viimeinen pysäkki
-on maailman mega-pomo:
+tulisuihkut, jääluolassa liukas jää, pingviinit ja jääpiikit. Valikossa kentät
+näkyvät maailmakarttana, jonka viimeinen pysäkki on maailman mega-pomo.
 
-| Helppo (Easy) | Keskivaikea (Medium) | Vaikea (Hard) | Mestari (Expert) | Legenda (Legend) |
-|---|---|---|---|---|
-| *Viidakko* | *Suo* | *Vuoret* | *Muinainen temppeli* | *Tulivuori* |
-| Breeze Meadow | Mossy Marsh | Emerald Pass | Temple Gate | Ash Fields |
-| Vine Lagoon | Sunset Bayou | Thorn Gorge | Hedgehog Halls | Ember Bridges |
-| Sunlit Canopy | Waterfall Steps | Storm Ridge | Bat Crypts | Magma Falls |
-| Banana Grove | Crumbling Causeway | Sky Ledges | Ember Sanctum | Obsidian Steps |
-| Coconut Cove | Lily Lagoon | Avalanche Ridge | Sunken Shrine | Smoke Chimneys |
-| Toucan Treetops | Mangrove Maze | Windy Crags | Golden Vault | Lava Lake |
-| Liana Labyrinth | Bog Bridges | Cloud Steps | Serpent Stairs | Fire Peak |
-| Firefly Hollow | Toucan Mire | Eagle Peak | Moonlit Gauntlet | Heart of the Volcano |
+Jokaisessa maailmassa on omat esteensä ja eläimensä (myös vanhoissa kentissä):
+
+| Rooli | Viidakko | Suo | Vuoret | Temppeli | Tulivuori | Jääluola |
+|---|---|---|---|---|---|---|
+| Syöksyvä lintu | tukaani | sudenkorento (siksak) | haukka (nopea) | korppikotka | tulilintu | lumipöllö (syvä syöksy) |
+| Vierivä | kookos | tukki (hidas) | lohkare | kivipallo | laavakivi | lumipallo (nopea) |
+| Maaeste | piikkipensas | myrkkylätäkkö | terävät kivet | metallipiikit | laavalampi | jääpiikit |
+| Pomppu | sieni | lootuskukka | tuhkelo | kultainen pomppualusta | höyryaukko | jääsieni |
+| Kävelijä | kuoriainen | sammakko | vuohi | skarabeus | salamanteri | pingviini |
+| Piikikäs | siili | kilpikonna | piikkisika | skorpioni | magmasiili | huurresiili |
+| Roikkuva | hämähäkki | käärme | hämähäkki | hämähäkki | tulihämähäkki | jäähämähäkki |
+| Lentävä | lepakko | hyttynen | lepakko | lepakko | hiillepakko | jäälepakko |
+| Lautta / mureneva | puu / sammalkivi | lumpeenlehti / laho tukki | kivilaatta | hiekkakivi | basaltti | jäälautta / jäälohko |
+
+Kentät maailmoittain:
+
+| Helppo | Keskivaikea | Vaikea | Mestari | Legenda | Myyttinen |
+|---|---|---|---|---|---|
+| *Viidakko* | *Suo* | *Vuoret* | *Muinainen temppeli* | *Tulivuori* | *Jääluola* |
+| Breeze Meadow | Mossy Marsh | Emerald Pass | Temple Gate | Ash Fields | Frost Gate |
+| Vine Lagoon | Sunset Bayou | Thorn Gorge | Hedgehog Halls | Ember Bridges | Icicle Hall |
+| Sunlit Canopy | Waterfall Steps | Storm Ridge | Bat Crypts | Magma Falls | Slippery Slopes |
+| Banana Grove | Crumbling Causeway | Sky Ledges | Ember Sanctum | Obsidian Steps | Frozen Falls |
+| Coconut Cove | Lily Lagoon | Avalanche Ridge | Sunken Shrine | Smoke Chimneys | Penguin Pass |
+| Toucan Treetops | Mangrove Maze | Windy Crags | Golden Vault | Lava Lake | Crystal Caverns |
+| Liana Labyrinth | Bog Bridges | Cloud Steps | Serpent Stairs | Fire Peak | Aurora Ridge |
+| Firefly Hollow | Toucan Mire | Eagle Peak | Moonlit Gauntlet | Heart of the Volcano | Heart of the Glacier |
 
 Kunkin maailman kolme uusinta kenttää (rivit 5–7) ovat pidempiä ja tiheämpiä:
 niissä on enemmän esteitä ja vihollisia. Mestari- ja Legenda-kentissä on seiniä,
@@ -95,6 +111,7 @@ kentän pomo on mega-versio: isompi, ja puolessa välissä elämiä se raivostuu
 | Viidakko | Gorilla | Banaaniheitot, loikat ja lyönnit; hyppää päähän |
 | Suo | Krokotiili | Ui piilossa ja nappaa kuplien kohdalta; hyppää selkään, kun se lepää pinnalla. Myöhemmin hännänisku, tuplanappaus ja vesisylky |
 | Vuoret | Jättiläiskotka | Lentää ulottumattomissa, syöksyy merkittyyn kohtaan ja jää hetkeksi maahan: silloin päälle. Myöhemmin kivisade ja siipituuli |
+| Jääluola | Mammutti | Rynnistää liukkaalla jäällä ja törmää seinään, jolloin se on hetken pyörällä päästään: hyppää päähän. Myöhemmin lumipallot, jääpuikkosade ja edestakainen rynnäkkö |
 | Tulivuori | Tulikäärme | Kaivautuu laavaan ja purkautuu hehkuvan merkin kohdalta kaarena areenan yli; jää sitten väsyneenä maahan: hyppää selkään. Myöhemmin tulipallot, tulipatsaat ja tuplahyppy |
 | Temppeli | Muinainen kivijättiläinen | Kävelee kohti ja iskee nyrkit maahan (shokkiaallot), jolloin nyrkit jäävät hetkeksi jumiin: hyppää päähän ja osu kristalliin. Myöhemmin kivenheitto, maasta nousevat pilarit ja kieriminen kivipallona |
 
@@ -123,7 +140,7 @@ Se ei vaikuta tähtiin eikä kenttien avautumiseen.
   (95–180 px). Ilman sopivaa kuilua patsas on korkealla. Aarre tallentuu,
   kun kenttä läpäistään. Kun maailman kaikki 8 aarretta on löydetty, aukeaa
   maailman oma asu: tutkimusmatkailija (viidakko), sammakkohattu (suo),
-  vuorikiipeilijä (vuoret), faarao (temppeli) ja magma (tulivuori).
+  vuorikiipeilijä (vuoret), faarao (temppeli), magma (tulivuori) ja huurre (jääluola).
 
 ### Kieli ja asetukset
 Asetuksista (ratas-ikoni) vaihdetaan kieli **suomi / englanti** ja äänet päälle

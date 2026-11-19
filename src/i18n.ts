@@ -67,11 +67,13 @@ const en = {
   world_hard: 'Mountains',
   world_expert: 'Temple',
   world_legend: 'Volcano',
+  world_mythic: 'Ice Cave',
   cat_easy: 'Easy',
   cat_medium: 'Medium',
   cat_hard: 'Hard',
   cat_expert: 'Expert',
   cat_legend: 'Legend',
+  cat_mythic: 'Mythic',
 
   // HUD
   hearts: 'Hearts: {n} of {max}',
@@ -226,6 +228,7 @@ const en = {
   outfit_climber: 'Climber',
   outfit_pharaoh: 'Pharaoh',
   outfit_magma: 'Magma',
+  outfit_frost: 'Frost',
   popAchievement: 'Achievement!',
 
   // Daily
@@ -271,6 +274,8 @@ const en = {
   ach_expertDone_d: 'Clear every Expert stage.',
   ach_legendDone: 'Legend',
   ach_legendDone_d: 'Clear every volcano stage and defeat the Fire Serpent King.',
+  ach_mythicDone: 'Mythic',
+  ach_mythicDone_d: 'Clear every ice cave stage and defeat the Mammoth King.',
   ach_treasure1: 'Treasure Hunter',
   ach_treasure1_d: 'Find a hidden treasure.',
   ach_treasuresWorld: 'Treasure Keeper',
@@ -354,11 +359,13 @@ const fi: Record<TKey, string> = {
   world_hard: 'Vuoret',
   world_expert: 'Temppeli',
   world_legend: 'Tulivuori',
+  world_mythic: 'Jääluola',
   cat_easy: 'Helppo',
   cat_medium: 'Keskivaikea',
   cat_hard: 'Vaikea',
   cat_expert: 'Mestari',
   cat_legend: 'Legenda',
+  cat_mythic: 'Myyttinen',
 
   hearts: 'Sydämet: {n}/{max}',
   bananasOf: 'Banaanit: {n}/{max}',
@@ -506,6 +513,7 @@ const fi: Record<TKey, string> = {
   outfit_climber: 'Vuorikiipeilijä',
   outfit_pharaoh: 'Faarao',
   outfit_magma: 'Magma',
+  outfit_frost: 'Huurre',
   popAchievement: 'Saavutus!',
 
   dailyTitle: 'Päivän haaste',
@@ -547,6 +555,8 @@ const fi: Record<TKey, string> = {
   ach_expertDone_d: 'Läpäise kaikki Mestari-kentät.',
   ach_legendDone: 'Legenda',
   ach_legendDone_d: 'Läpäise kaikki tulivuoren kentät ja kaada Tulikäärmekuningas.',
+  ach_mythicDone: 'Myyttinen',
+  ach_mythicDone_d: 'Läpäise kaikki jääluolan kentät ja kaada Mammuttikuningas.',
   ach_treasure1: 'Aarteenmetsästäjä',
   ach_treasure1_d: 'Löydä piilotettu aarre.',
   ach_treasuresWorld: 'Aarteenvartija',
@@ -619,6 +629,14 @@ const STAGE_SUBTITLES_FI: Record<number, string> = {
   38: 'Lautat ajelehtivat laavajärven yllä',
   39: 'Pitkä nousu tulivuoren reunalle',
   40: 'Viimeinen haaste: Tulikäärmekuningas odottaa tulivuoren ytimessä',
+  41: 'Varo askeliasi: lattia on liukasta jäätä',
+  42: 'Lumipallot vierivät ja pöllöt syöksyvät jäisessä salissa',
+  43: 'Liu’u rinteitä alas liukuvien pingviinien ohi',
+  44: 'Jäälautat ajelehtivat jäätyneen vesiputouksen vieressä',
+  45: 'Pitkä sola täynnä pingviinejä ja jääpiikkejä',
+  46: 'Kimaltelevat luolat ja murenevat jäälohkot',
+  47: 'Revontulten alla liukasta harjannetta pitkin',
+  48: 'Viimeinen luola: Mammuttikuningas hallitsee jäätikköä',
 };
 
 // ---- Language state ----

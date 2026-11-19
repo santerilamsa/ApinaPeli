@@ -1,5 +1,6 @@
 import { EXPERT_STAGES } from './levelsExpert';
 import { EXTRA_STAGES } from './levelsExtra';
+import { ICE_STAGES } from './levelsIce';
 import { MORE_STAGES } from './levelsMore';
 import { THEMES } from './themes';
 import { StageDefinition } from './types';
@@ -709,9 +710,9 @@ const BASE_STAGES: StageDefinition[] = [
  * All stages. Saves, leaderboards and time trials refer to a stage by its index
  * here, so new stages are only ever appended: never reorder this list.
  */
-export const STAGES: StageDefinition[] = [...BASE_STAGES, ...EXTRA_STAGES, ...EXPERT_STAGES, ...MORE_STAGES];
+export const STAGES: StageDefinition[] = [...BASE_STAGES, ...EXTRA_STAGES, ...EXPERT_STAGES, ...MORE_STAGES, ...ICE_STAGES];
 
-export type CategoryId = 'easy' | 'medium' | 'hard' | 'expert' | 'legend';
+export type CategoryId = 'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic';
 
 /** Index used for the daily challenge stage (not part of STAGES). */
 export const DAILY_INDEX = 1000;
@@ -751,6 +752,8 @@ export const CATEGORIES: StageCategory[] = [
   { id: 'expert', name: 'Expert', stages: [15, 16, 17, 18, 29, 30, 31, 19] },
   // Volcano: everything at once, fire geysers and the fire serpent
   { id: 'legend', name: 'Legend', stages: [32, 33, 34, 35, 36, 37, 38, 39] },
+  // Ice cave: slippery floors, penguins, icicles and the mammoth
+  { id: 'mythic', name: 'Mythic', stages: [40, 41, 42, 43, 44, 45, 46, 47] },
 ];
 
 /** Every stage in menu order (Easy 1-5, Medium 1-5, Hard 1-5). */

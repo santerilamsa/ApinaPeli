@@ -30,7 +30,7 @@ const MH = 44;
 const DT = 1 / 60;
 
 export type Kind = 'earth' | 'wood' | 'stone';
-export type Tier = 'easy' | 'medium' | 'hard' | 'expert' | 'legend';
+export type Tier = 'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic';
 interface Rect { x: number; y: number; w: number; h: number }
 interface Plat extends Rect { kind: Kind }
 
@@ -255,6 +255,12 @@ const TIER: Record<Tier, TierParams> = {
     gap: [180, 290], up: 130, down: 190, w: [210, 360], margin: 18, double: true,
     crumble: 0.3, mover: 0.2, beetle: 0.45, thorn: 0.4, coconut: 0.25, toucan: 0.3, mushroom: 0.1, ledge: 0.2,
     wallStep: 0.55, hedgehog: 0.35, spider: 0.15, bat: 0.45,
+  },
+  // Ice cave (6th world): slippery floors, so wider blocks and slightly shorter gaps
+  mythic: {
+    gap: [160, 260], up: 120, down: 150, w: [300, 480], margin: 24, double: true,
+    crumble: 0.25, mover: 0.18, beetle: 0.5, thorn: 0.4, coconut: 0.35, toucan: 0.35, mushroom: 0.2, ledge: 0.25,
+    hedgehog: 0.3, spider: 0.2, bat: 0.3,
   },
 };
 
@@ -524,5 +530,5 @@ export function generateStage(spec: GenSpec, worldH: number) {
 
 /** World height used for a tier. */
 export function worldHeightFor(tier: Tier): number {
-  return tier === 'hard' || tier === 'expert' || tier === 'legend' ? 900 : 860;
+  return tier === 'hard' || tier === 'expert' || tier === 'legend' || tier === 'mythic' ? 900 : 860;
 }
