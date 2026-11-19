@@ -9,33 +9,64 @@ aina, kun jotain valmistuu tai uusi idea tulee.
 
 ## Ideat (ei vielä aloitettu)
 
+Merkinnät: ⭐ = suositeltu seuraavaksi, (S) = pieni työ, (M) = keskikokoinen, (L) = iso.
+
 ### Pelattavaa
-- **Lisää pystysuuntaista menoa:** hissit (pystysuunnassa liikkuvat lautat),
+- ⭐ **Lisää pystysuuntaista menoa (M):** hissit (pystysuunnassa liikkuvat lautat),
   ilmavirrat ja pomppusienet ylös-alas-kenttiin sekä botti, joka osaa käyttää niitä
-- **Lisää eläinten erilaisia liikkeitä:** esim. suon käärme sylkee, haukka nappaa
-  kiinni, pingviini liukuu kuiluun asti
-- **Kahden pelaajan peli samalla laitteella** (ohjaintuki on jo valmiina)
-- **Pomokisa:** kaikki pomot peräkkäin samoilla sydämillä, oma tulostaulu ja asu
-- **Päivän haasteen putki:** montako päivää peräkkäin, palkinto 7 päivän putkesta
-- **Kaverihaamut aika-ajossa:** kilpaile kaverin parasta ajoa vastaan
-- **Päivän haaste Legenda-tasolla** (nyt päivän haaste on Keskivaikea, Vaikea tai Mestari)
+- ⭐ **Pomokisa (M):** kaikki 7 maailman pomoa peräkkäin samoilla sydämillä, oma
+  tulostaulu ja palkintoasu
+- **Kahden pelaajan peli samalla laitteella (L):** toinen apina ohjaimella, kamera
+  seuraa molempia, pomo kaatuu yhteistyöllä
+- **Lisää eläinten erilaisia liikkeitä (M):** suon käärme sylkee, haukka nappaa
+  apinan hetkeksi kiinni, pingviini liukuu kuiluun asti, etana jättää liukkaan vanan
+- **Uudet esteet (M):** heiluvat piikkipallot, katosta putoavat kivet, tuulettimet
+  jotka puhaltavat sivulle, katkeavat köysisillat, ovet ja painonapit
+- **Vesikentät (L):** sukellus ja uinti, ilmakuplat, kalat ja meduusat; oma
+  vedenalainen maailma ja mustekalapomo
+- **Pimeät luolakentät (M):** näkyvyys vain apinan ympärillä, tulikärpäset ja
+  soihdut valona
+- **Salaiset bonushuoneet (M):** piilo-ovi seinässä vie banaanihuoneeseen
+- **Kenttäeditori (L):** omien kenttien teko ja jakaminen koodilla kaverille
+- **Viikkohaaste (M):** pidempi generoitu kenttä kerran viikossa, oma tulostaulu
+- **Päivän haasteen putki (S):** montako päivää peräkkäin, palkinto 7 päivän putkesta
+- **Päivän haaste uusilla maailmoilla (S):** päivän haaste myös Legenda-, Myyttinen-
+  ja Kiipeily-tasolla (nyt vain Keskivaikea, Vaikea ja Mestari)
+- **Kaverihaamut aika-ajossa (M):** kilpaile kaverin parasta ajoa vastaan
+- **Tähtikauppa (M):** banaaneilla ostettavia asuja ja hattuja
 
 ### Saavutukset
-- Kaikki 56 aarretta, mega-pomo kaadettu osumatta, pelattu ohjaimella
+- (S) Kaikki 56 aarretta, mega-pomo kaadettu osumatta, pelattu ohjaimella
+- (S) Kenttä läpi ilman tuplahyppyä, 10 tarkistuspisteen lisäelämää, kaikki
+  7 maailmaa läpäisty
 
 ### Tuntuma ja viimeistely
-- Musiikille ja efekteille omat äänenvoimakkuussäätimet
-- Värinä Android-puhelimilla osumista
-- Lyhyt opastus ensimmäisen kentän alkuun (hyppy, tuplahyppy, liaanit)
-- Pomojen nimet suomeksi suomenkielisessä pelissä
-- Tilastosivu (banaanit, viholliset, aarteet, peliaika)
+- ⭐ **Pomojen nimet suomeksi (S)** suomenkielisessä pelissä (esim. "Marsh Croc"
+  → "Rämeen krokotiili")
+- **Äänenvoimakkuus erikseen (S):** musiikille ja efekteille omat liukusäätimet
+- **Värinä (S):** Android-puhelimilla lyhyt värähdys osumista ja pomon kaatumisesta
+- **Lyhyt opastus (S):** ensimmäisen kentän alkuun vinkit hypystä, tuplahypystä ja
+  liaaneista
+- **Tilastosivu (S):** banaanit, viholliset, aarteet, peliaika ja lempimaailma
+- **Pystysuuntainen parallaksi (S):** taustan maisema liikkuu myös ylös-alas
+  kiipeilykentissä
+- **Kenttien esikatselukuva (M):** pieni kuva kentästä valikon maailmakartassa
+- **Saavutettavuus (S):** värisokeille sopivat varoitusvärit ja isommat napit
+
+### Tekniikka
+- **Suorituskyky vanhoilla puhelimilla (M):** piirron keventäminen (esim.
+  maisemien välimuisti), FPS-mittari asetuksiin
+- **Automaattiset testit (M):** bottiajot (kentät, pomot, aarteet) skriptiksi, jotta
+  jokaisen muutoksen jälkeen voi tarkistaa kaikki 56 kenttää yhdellä komennolla
+- **Koodin jako (M):** `engine.ts` ja `renderer.ts` ovat isoja; pomot ja maailmat
+  omiin tiedostoihinsa
 
 ## Avoimet asiat
 - Päivitetyt `firestore.rules` pitää julkaista Firebase-konsolissa
 - Musiikki on kuunneltava korvin ja PS5-ohjain kokeiltava oikealla ohjaimella
-- Uudet pitkät kentät, tulikäärme, jääluolan liukas jää ja mammutti kannattaa
-  pelata itse läpi: botti läpäisee ne, mutta vaikeustaso ja liukkauden tuntuma on
-  hyvä tarkistaa oikealla pelaajalla
+- Uudet pitkät kentät, tulikäärme, jääluolan liukas jää, mammutti ja
+  ylös-alas-kentät kannattaa pelata itse läpi: botti läpäisee ne, mutta vaikeustaso
+  ja tuntuma on hyvä tarkistaa oikealla pelaajalla
 
 ## Valmiit (viimeisimmät)
 - **Lisäelämä jokaisesta tarkistuspisteestä** (enintään kaksi kultaista bonussydäntä)
