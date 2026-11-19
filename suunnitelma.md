@@ -10,6 +10,8 @@ aina, kun jotain valmistuu tai uusi idea tulee.
 ## Ideat (ei vielä aloitettu)
 
 ### Pelattavaa
+- **Lisää pystysuuntaista menoa:** hissit (pystysuunnassa liikkuvat lautat),
+  ilmavirrat ja pomppusienet ylös-alas-kenttiin sekä botti, joka osaa käyttää niitä
 - **Lisää eläinten erilaisia liikkeitä:** esim. suon käärme sylkee, haukka nappaa
   kiinni, pingviini liukuu kuiluun asti
 - **Kahden pelaajan peli samalla laitteella** (ohjaintuki on jo valmiina)
@@ -19,7 +21,7 @@ aina, kun jotain valmistuu tai uusi idea tulee.
 - **Päivän haaste Legenda-tasolla** (nyt päivän haaste on Keskivaikea, Vaikea tai Mestari)
 
 ### Saavutukset
-- Kaikki 48 aarretta, mega-pomo kaadettu osumatta, pelattu ohjaimella
+- Kaikki 56 aarretta, mega-pomo kaadettu osumatta, pelattu ohjaimella
 
 ### Tuntuma ja viimeistely
 - Musiikille ja efekteille omat äänenvoimakkuussäätimet
@@ -36,6 +38,10 @@ aina, kun jotain valmistuu tai uusi idea tulee.
   hyvä tarkistaa oikealla pelaajalla
 
 ## Valmiit (viimeisimmät)
+- **Lisäelämä jokaisesta tarkistuspisteestä** (enintään kaksi kultaista bonussydäntä)
+- **Seitsemäs maailma: Taivaspuutarha** (Kiipeily): 8 ylös-alas-kenttää omalla
+  generaattorilla (portaat ylös, jyrkänteet alas, luolat), etanat, leppäkertut,
+  ampiaiset, pilvilautat, oma musiikki, mehiläisasu ja Kuningatarmehiläinen-pomo
 - **Kuudes maailma: Jääluola** (Myyttinen): 8 kenttää, liukas jää, pingviinit,
   jääpiikit, lumipöllöt, lumipallot, oma musiikki, huurre-asu ja Mammutti-pomo
   (rynnäkkö ja törmäys, lumipallot, jääpuikkosade; mega-versio Mammuttikuningas)

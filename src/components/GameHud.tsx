@@ -163,14 +163,15 @@ export function GameHud({
         <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[#3C7A47]/50 bg-[#0B1D13]/88 px-4 py-2.5 text-sm shadow-md">
           {/* Hearts */}
           <div className="flex items-center gap-1.5" aria-label={t('hearts', { n: hud.hearts, max: hud.maxHearts })}>
-            {Array.from({ length: hud.maxHearts }).map((_, i) => {
+            {Array.from({ length: Math.max(hud.maxHearts, hud.hearts) }).map((_, i) => {
               const filled = i < hud.hearts;
+              const bonus = i >= hud.maxHearts;
               return (
                 <svg
                   key={i}
                   viewBox="0 0 24 24"
                   className={`h-5 w-5 transition-transform duration-150 ${
-                    filled ? 'text-[#FB7185] scale-100' : 'text-[#475569]/55 scale-90'
+                    bonus ? 'text-[#FACC15] scale-100' : filled ? 'text-[#FB7185] scale-100' : 'text-[#475569]/55 scale-90'
                   }`}
                   fill="currentColor"
                   aria-hidden="true"
@@ -254,7 +255,7 @@ export function GameHud({
             </div>
             {hud.checkpointReached && (
               <span className="text-xs font-medium text-[#6EE7B7]">
-                Checkpoint Reached
+                {t('checkpointReached')}
               </span>
             )}
           </div>

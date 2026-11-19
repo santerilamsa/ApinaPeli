@@ -34,7 +34,11 @@ export type ThemeKey =
   | 'iceCave'
   | 'iceBlue'
   | 'iceAurora'
-  | 'iceDeep';
+  | 'iceDeep'
+  | 'gardenMorning'
+  | 'gardenSky'
+  | 'gardenSunset'
+  | 'gardenRain';
 
 export const THEMES: Record<ThemeKey, StageTheme> = {
   meadow: {
@@ -642,5 +646,78 @@ export const THEMES: Record<ThemeKey, StageTheme> = {
     ambientDust: 'rgba(125, 211, 252, 0.7)',
     scenery: 'ice',
     weather: 'snow',
+  },
+  // ---- Sky garden world (Climb) ----
+  gardenMorning: {
+    id: 'gardenMorning',
+    skyTop: '#4FA8E8',
+    skyBottom: '#D9F2FF',
+    sunColor: '#FFF7C2',
+    farHillColor: '#7CC27A',
+    midHillColor: '#4E9E52',
+    trunkColor: '#5B3A1E',
+    canopyLeafDark: '#2F7D32',
+    canopyLeafLight: '#7DDC5A',
+    earthFill: '#5C3B22',
+    earthTrim: '#3E2614',
+    mossTop: '#58C23C',
+    mossHighlight: '#9BE26A',
+    ambientDust: 'rgba(255, 255, 255, 0.6)',
+    weather: 'motes',
+    scenery: 'garden',
+  },
+  gardenSky: {
+    id: 'gardenSky',
+    skyTop: '#2F8FE0',
+    skyBottom: '#BFE6FF',
+    sunColor: '#FFFFFF',
+    farHillColor: '#6FBF6A',
+    midHillColor: '#3F9446',
+    trunkColor: '#5B3A1E',
+    canopyLeafDark: '#2E7A30',
+    canopyLeafLight: '#8FE36A',
+    earthFill: '#5A3A20',
+    earthTrim: '#3B2513',
+    mossTop: '#4CB834',
+    mossHighlight: '#8EDB5C',
+    ambientDust: 'rgba(255, 255, 255, 0.7)',
+    weather: 'motes',
+    scenery: 'garden',
+  },
+  gardenSunset: {
+    id: 'gardenSunset',
+    skyTop: '#E8875A',
+    skyBottom: '#FFE1B8',
+    sunColor: '#FFE08A',
+    farHillColor: '#8AB86A',
+    midHillColor: '#5F9450',
+    trunkColor: '#5B3A1E',
+    canopyLeafDark: '#3A7A32',
+    canopyLeafLight: '#C6E26A',
+    earthFill: '#5E3C22',
+    earthTrim: '#3F2716',
+    mossTop: '#6CBF3C',
+    mossHighlight: '#B4E36A',
+    ambientDust: 'rgba(255, 220, 170, 0.6)',
+    weather: 'leaves',
+    scenery: 'garden',
+  },
+  gardenRain: {
+    id: 'gardenRain',
+    skyTop: '#5C7A8C',
+    skyBottom: '#C9DCE6',
+    sunColor: '#E8F1F5',
+    farHillColor: '#5E9466',
+    midHillColor: '#437A4E',
+    trunkColor: '#4E3520',
+    canopyLeafDark: '#285C34',
+    canopyLeafLight: '#7CC46A',
+    earthFill: '#4D3420',
+    earthTrim: '#33210F',
+    mossTop: '#4A9E3A',
+    mossHighlight: '#7FCB5E',
+    ambientDust: 'rgba(220, 235, 245, 0.6)',
+    weather: 'rain',
+    scenery: 'garden',
   },
 };

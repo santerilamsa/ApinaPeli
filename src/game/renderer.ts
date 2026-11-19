@@ -50,7 +50,7 @@ export interface RuntimeBeetle {
    * The ground patroller takes a world's look and habits: a beetle in the jungle,
    * a hopping frog in the swamp, a charging goat in the mountains, a scarab in the temple.
    */
-  kind: 'beetle' | 'frog' | 'goat' | 'scarab' | 'salamander' | 'penguin';
+  kind: 'beetle' | 'frog' | 'goat' | 'scarab' | 'salamander' | 'penguin' | 'snail';
   /** Ground level (top y when standing), for the frog's hops. */
   baseY: number;
   vy: number;
@@ -287,6 +287,8 @@ export interface RuntimeRainCoconut {
   rock?: boolean;
   /** A falling icicle (ice cave). */
   ice?: boolean;
+  /** A falling drop of honey (queen bee). */
+  honey?: boolean;
 }
 
 export interface RuntimeSpider {
@@ -562,6 +564,7 @@ export function renderGameWorld(
       else if (beetle.kind === 'goat') drawGoat(ctx, beetle, worldTime);
       else if (beetle.kind === 'salamander') drawSalamander(ctx, beetle, worldTime);
       else if (beetle.kind === 'penguin') drawPenguin(ctx, beetle, worldTime);
+      else if (beetle.kind === 'snail') drawSnail(ctx, beetle, worldTime);
       else drawBeetle(ctx, beetle);
     }
   }
@@ -586,7 +589,7 @@ export function renderGameWorld(
   if (world.boss && (world.boss.alive || world.boss.defeatAnimTimer > 0)) {
     const sp = world.boss.species;
     if (sp === 'croc') drawCrocBoss(ctx, world.boss, worldTime);
-    else if (sp === 'eagle') drawEagleBoss(ctx, world.boss, worldTime);
+    else if (sp === 'eagle' || sp === 'bee') drawEagleBoss(ctx, world.boss, worldTime);
     else if (sp === 'golem') drawGolemBoss(ctx, world.boss, worldTime);
     else if (sp === 'serpent') drawSerpentBoss(ctx, world.boss, worldTime);
     else if (sp === 'mammoth') drawMammothBoss(ctx, world.boss, worldTime);
@@ -1320,6 +1323,7 @@ function drawSpider(ctx: CanvasRenderingContext2D, sp: RuntimeSpider, time: numb
     volcano: ['#0C0A09', '#1C1917', '#F97316', '#FDE047'],
     ice: ['#334155', '#E0F2FE', '#38BDF8', '#1D4ED8'],
     swamp: ['#1E1B2E', '#4C1D95', '#A78BFA', '#FDE047'],
+    garden: ['#14532D', '#16A34A', '#BBF7D0', '#FDE047'],
   }[wk];
   ctx.save();
   // Silk thread from the anchor
@@ -1419,6 +1423,10 @@ function drawBat(ctx: CanvasRenderingContext2D, bat: RuntimeBat, wk: WorldKey, t
     drawMosquito(ctx, bat, time);
     return;
   }
+  if (wk === 'garden') {
+    drawWasp(ctx, bat, time);
+    return;
+  }
   const pal = {
     jungle: ['#312E81', '#1E1B4B', '#F87171'],
     temple: ['#312E81', '#1E1B4B', '#F87171'],
@@ -1426,6 +1434,7 @@ function drawBat(ctx: CanvasRenderingContext2D, bat: RuntimeBat, wk: WorldKey, t
     volcano: ['#9A3412', '#1C1917', '#FDE047'],
     ice: ['#7DD3FC', '#E0F2FE', '#1D4ED8'],
     swamp: ['#312E81', '#1E1B4B', '#F87171'],
+    garden: ['#312E81', '#1E1B4B', '#F87171'],
   }[wk];
   ctx.save();
   ctx.translate(bat.x, bat.y);
@@ -1523,6 +1532,24 @@ function drawRainCoconut(ctx: CanvasRenderingContext2D, rc: RuntimeRainCoconut, 
   if (rc.warn > 0) return;
   if (rc.rock) {
     drawRock(ctx, rc.x, rc.y, 16, rc.rotation);
+    return;
+  }
+  if (rc.honey) {
+    ctx.save();
+    ctx.fillStyle = '#F59E0B';
+    ctx.strokeStyle = '#B45309';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(rc.x, rc.y - 18);
+    ctx.quadraticCurveTo(rc.x + 13, rc.y + 4, rc.x, rc.y + 12);
+    ctx.quadraticCurveTo(rc.x - 13, rc.y + 4, rc.x, rc.y - 18);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+    ctx.beginPath();
+    ctx.arc(rc.x - 4, rc.y + 1, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
     return;
   }
   if (rc.ice) {
@@ -2346,6 +2373,95 @@ function drawCrocBoss(ctx: CanvasRenderingContext2D, boss: RuntimeGorillaBoss, t
 }
 
 // ---------------- Giant eagle ----------------
+/** Queen bee (Climb world): flies like the eagle, rests on the ground after a sting dive. */
+function drawBeeBody(ctx: CanvasRenderingContext2D, boss: RuntimeGorillaBoss, time: number): void {
+  const flash = boss.hitFlashTimer > 0;
+  const W = boss.w;
+  const H = boss.h;
+  const grounded = boss.state === 'grounded' || boss.state === 'hurt';
+  const yellow = flash ? '#FFFFFF' : boss.phase2 ? '#FB923C' : '#FACC15';
+  const black = flash ? '#E7E5E4' : '#1C1917';
+  const cy = -H * 0.5;
+  // Wings: a blur in flight, folded on the ground
+  const buzz = grounded ? 0 : Math.sin(time * 70);
+  ctx.fillStyle = 'rgba(224, 242, 254, 0.75)';
+  for (const [dx, a] of [[-W * 0.05, -0.5], [W * 0.08, -0.25]]) {
+    ctx.save();
+    ctx.translate(dx, cy - H * 0.25);
+    ctx.rotate(a + (grounded ? 0.9 : buzz * 0.35));
+    ctx.beginPath();
+    ctx.ellipse(0, -H * 0.28, W * 0.14, H * 0.34, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  // Striped abdomen with a stinger
+  ctx.fillStyle = yellow;
+  ctx.beginPath();
+  ctx.ellipse(-W * 0.16, cy, W * 0.3, H * 0.3, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(-W * 0.16, cy, W * 0.3, H * 0.3, 0, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = black;
+  for (const sx of [-0.32, -0.16, 0]) ctx.fillRect(W * sx - 5, cy - H * 0.32, 9, H * 0.64);
+  ctx.restore();
+  ctx.fillStyle = black;
+  ctx.beginPath();
+  ctx.moveTo(-W * 0.44, cy - 4);
+  ctx.lineTo(-W * 0.58, cy + (boss.state === 'dive' ? 8 : 2));
+  ctx.lineTo(-W * 0.44, cy + 5);
+  ctx.fill();
+  // Thorax and head
+  ctx.fillStyle = flash ? '#FFFFFF' : '#78350F';
+  ctx.beginPath();
+  ctx.arc(W * 0.15, cy - 2, H * 0.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = black;
+  ctx.beginPath();
+  ctx.arc(W * 0.32, cy - 4, H * 0.17, 0, Math.PI * 2);
+  ctx.fill();
+  // Antennae
+  ctx.strokeStyle = black;
+  ctx.lineWidth = 2;
+  for (const s of [0, 6]) {
+    ctx.beginPath();
+    ctx.moveTo(W * 0.32 + s, cy - H * 0.18);
+    ctx.quadraticCurveTo(W * 0.4 + s, cy - H * 0.5, W * 0.46 + s, cy - H * 0.45);
+    ctx.stroke();
+  }
+  // Big eye
+  ctx.fillStyle = boss.phase2 ? '#DC2626' : '#F8FAFC';
+  ctx.beginPath();
+  ctx.arc(W * 0.37, cy - 6, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+  // Legs
+  ctx.strokeStyle = black;
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.moveTo(W * (0.05 + i * 0.1), cy + H * 0.12);
+    ctx.lineTo(W * (0.02 + i * 0.1), grounded ? 0 : cy + H * 0.36);
+    ctx.stroke();
+  }
+  if (boss.mega) {
+    // Queen's crown
+    ctx.fillStyle = '#FACC15';
+    ctx.strokeStyle = '#A16207';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.24, cy - H * 0.3);
+    ctx.lineTo(W * 0.24, cy - H * 0.48);
+    ctx.lineTo(W * 0.3, cy - H * 0.38);
+    ctx.lineTo(W * 0.34, cy - H * 0.52);
+    ctx.lineTo(W * 0.38, cy - H * 0.38);
+    ctx.lineTo(W * 0.44, cy - H * 0.48);
+    ctx.lineTo(W * 0.44, cy - H * 0.3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+}
+
 function drawEagleBoss(ctx: CanvasRenderingContext2D, boss: RuntimeGorillaBoss, time: number): void {
   const flash = boss.hitFlashTimer > 0;
   const feather = flash ? '#FFFFFF' : boss.phase2 ? '#7C2D12' : boss.mega ? '#292524' : '#57361F';
@@ -2394,6 +2510,11 @@ function drawEagleBoss(ctx: CanvasRenderingContext2D, boss: RuntimeGorillaBoss, 
   ctx.translate(cx, boss.y + boss.h);
   applyDefeatFade(ctx, boss);
   ctx.scale(boss.facing * boss.scaleX, boss.scaleY);
+  if (boss.species === 'bee') {
+    drawBeeBody(ctx, boss, time);
+    ctx.restore();
+    return;
+  }
   const W = boss.w;
   const H = boss.h;
   const grounded = boss.state === 'grounded' || boss.state === 'hurt';
@@ -3543,6 +3664,20 @@ function drawAccessory(ctx: CanvasRenderingContext2D, acc: Accessory, time: numb
     ctx.beginPath();
     ctx.arc(2, -51.5, 1.8, 0, Math.PI * 2);
     ctx.fill();
+  } else if (acc === 'antennae') {
+    // Bee antennae with little bobbles
+    ctx.strokeStyle = '#1C1917';
+    ctx.lineWidth = 2;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(2 + s * 4, -44);
+      ctx.quadraticCurveTo(2 + s * 8, -54, 2 + s * 12, -56 + Math.sin(time * 6 + s) * 1.5);
+      ctx.stroke();
+      ctx.fillStyle = '#FACC15';
+      ctx.beginPath();
+      ctx.arc(2 + s * 12, -56 + Math.sin(time * 6 + s) * 1.5, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else if (acc === 'earmuffs') {
     // Fluffy earmuffs and a scarf-blue band
     ctx.strokeStyle = '#1D4ED8';
@@ -4173,6 +4308,56 @@ function drawScenery(
         ctx.ellipse(fx, fy - 3, 2.5, 5, 0, 0, Math.PI * 2);
         ctx.fill();
       }
+    } else if (scenery === 'garden') {
+      // Round hedge hills, floating grass islands, clouds and now and then a rainbow
+      const base = viewH * 0.98;
+      ctx.fillStyle = theme.midHillColor + 'CC';
+      ctx.beginPath();
+      ctx.ellipse(x + 150, base, 190, 80 + v * 50, 0, Math.PI, 0);
+      ctx.fill();
+      ctx.fillStyle = theme.canopyLeafDark + 'AA';
+      for (let k = 0; k < 3; k++) {
+        ctx.beginPath();
+        ctx.arc(x + 60 + k * 70 + v * 20, base - 70 - v * 40 - (k % 2) * 16, 26 + (k % 2) * 8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (i % 2 === 0) {
+        // Floating island with a little waterfall
+        const iy = viewH * (0.3 + v * 0.15);
+        const ix = x + 210 - v * 60;
+        ctx.fillStyle = theme.earthFill + 'CC';
+        ctx.beginPath();
+        ctx.moveTo(ix - 40, iy);
+        ctx.lineTo(ix + 40, iy);
+        ctx.lineTo(ix + 10, iy + 40);
+        ctx.lineTo(ix - 14, iy + 34);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = theme.mossTop;
+        ctx.fillRect(ix - 42, iy - 6, 84, 8);
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.6)';
+        ctx.fillRect(ix + 16, iy + 4, 5, 60);
+      }
+      // Clouds drifting
+      const cy = viewH * (0.12 + v * 0.18);
+      const cx2 = x + 40 + ((time * 6 + v * 220) % 300);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+      for (const [dx, dy, r] of [[0, 0, 18], [22, -8, 24], [48, 0, 18]]) {
+        ctx.beginPath();
+        ctx.arc(cx2 + dx, cy + dy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (i % 5 === 0 && theme.id !== 'gardenRain') {
+        // Rainbow
+        const colors = ['#EF4444', '#F97316', '#FACC15', '#22C55E', '#3B82F6', '#8B5CF6'];
+        ctx.lineWidth = 6;
+        colors.forEach((c, k) => {
+          ctx.strokeStyle = c + '66';
+          ctx.beginPath();
+          ctx.arc(x + 150, base, viewH * 0.55 - k * 6, Math.PI, 0);
+          ctx.stroke();
+        });
+      }
     } else if (scenery === 'ice') {
       // Icicles from the cave roof, ice crystals, and now and then a frozen waterfall
       ctx.fillStyle = 'rgba(224, 242, 254, 0.75)';
@@ -4376,6 +4561,41 @@ function drawAmbientMotes(
 function drawWorldFlyer(ctx: CanvasRenderingContext2D, t: RuntimeToucan, wk: WorldKey, time: number): void {
   const flap = Math.sin(t.wingPhase);
   const angry = t.state === 'windup';
+  if (wk === 'garden') {
+    // Ladybird: red shell lifted, wings buzzing underneath
+    ctx.fillStyle = 'rgba(241, 245, 249, 0.6)';
+    for (const s of [-1, 1]) {
+      ctx.save();
+      ctx.rotate(-0.4 + s * 0.15 + flap * 0.3);
+      ctx.beginPath();
+      ctx.ellipse(-6, -12, 6, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.fillStyle = angry ? '#B91C1C' : '#DC2626';
+    ctx.beginPath();
+    ctx.arc(-2, 0, 14, Math.PI * 1.1, Math.PI * 2.05);
+    ctx.lineTo(-2, 0);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(-2, 2, 14, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0F172A';
+    for (const [x, y] of [[-8, -1], [2, -4], [-3, 6], [6, 4]]) {
+      ctx.beginPath();
+      ctx.arc(x, y, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillRect(-3, -8, 1.6, 18);
+    ctx.beginPath();
+    ctx.arc(13, 1, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#F8FAFC';
+    ctx.beginPath();
+    ctx.arc(15, -1, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
   if (wk === 'swamp') {
     // Dragonfly: long body, two pairs of glassy wings
     ctx.fillStyle = 'rgba(204, 251, 241, 0.55)';
@@ -4481,6 +4701,25 @@ function drawWorldFlyer(ctx: CanvasRenderingContext2D, t: RuntimeToucan, wk: Wor
 
 /** Rolling hazard role (coconut in the jungle). Drawn rotated, radius r. */
 function drawWorldRoller(ctx: CanvasRenderingContext2D, r: number, wk: WorldKey): void {
+  if (wk === 'garden') {
+    // Watermelon
+    ctx.fillStyle = '#15803D';
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#166534';
+    ctx.lineWidth = 3;
+    for (const a of [-0.9, -0.3, 0.3, 0.9]) {
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * Math.abs(Math.sin(a + 1.2)) * 0.9 + 2, r - 1, 0, -Math.PI / 2, Math.PI / 2, a < 0);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(187, 247, 208, 0.45)';
+    ctx.beginPath();
+    ctx.arc(-r * 0.35, -r * 0.35, r * 0.25, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
   if (wk === 'swamp') {
     // Log end: bark rim and growth rings
     ctx.fillStyle = '#3F2A14';
@@ -4564,6 +4803,38 @@ function drawWorldRoller(ctx: CanvasRenderingContext2D, r: number, wk: WorldKey)
 function drawWorldHazard(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, wk: WorldKey, time: number): void {
   ctx.save();
   const base = y + h;
+  if (wk === 'garden') {
+    // Thistle patch: spiky leaves and purple flower heads
+    const n = Math.max(3, Math.floor(w / 16));
+    for (let i = 0; i < n; i++) {
+      const sx = x + (i + 0.5) * (w / n);
+      const sway = Math.sin(time * 2 + i) * 1.5;
+      ctx.strokeStyle = '#3F6212';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(sx, base);
+      ctx.lineTo(sx + sway, base - h + 4);
+      ctx.stroke();
+      ctx.fillStyle = '#4D7C0F';
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(sx, base - 6);
+        ctx.lineTo(sx + s * 8, base - 11);
+        ctx.lineTo(sx + s * 3, base - 4);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#A21CAF';
+      ctx.beginPath();
+      ctx.arc(sx + sway, base - h + 2, 4, Math.PI, 0);
+      ctx.fill();
+      ctx.fillStyle = '#65A30D';
+      ctx.beginPath();
+      ctx.arc(sx + sway, base - h + 4, 3.5, 0, Math.PI);
+      ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
   if (wk === 'swamp' || wk === 'volcano') {
     // Poison puddle / lava pool, bubbling
     const swamp = wk === 'swamp';
@@ -4631,7 +4902,27 @@ function drawWorldBouncer(
   time: number
 ): void {
   ctx.save();
-  if (wk === 'swamp') {
+  if (wk === 'garden') {
+    // Sunflower springboard
+    ctx.strokeStyle = '#15803D';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(cx, baseY);
+    ctx.lineTo(cx, baseY - 14 + squash * 6);
+    ctx.stroke();
+    const fy = baseY - 18 + squash * 6;
+    ctx.fillStyle = '#FACC15';
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.ellipse(cx + Math.cos(a) * capW * 0.32, fy + Math.sin(a) * 6, capW * 0.14, 3.5, a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#78350F';
+    ctx.beginPath();
+    ctx.ellipse(cx, fy, capW * 0.22, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (wk === 'swamp') {
     // Lotus flower on a lily pad
     ctx.fillStyle = '#15803D';
     ctx.beginPath();
@@ -4708,7 +4999,31 @@ function drawWorldSpiky(ctx: CanvasRenderingContext2D, hh: RuntimeHedgehog, wk: 
   ctx.translate(hh.x + hh.w / 2, hh.y + hh.h);
   ctx.scale(hh.dir, 1);
   const step = Math.sin(hh.animPhase) * 2.5;
-  if (wk === 'swamp') {
+  if (wk === 'garden') {
+    // Spiky caterpillar: green segments with orange spines
+    for (let i = 0; i < 5; i++) {
+      const sx = -16 + i * 8;
+      const bob = Math.sin(hh.animPhase + i * 0.9) * 2;
+      ctx.fillStyle = i % 2 === 0 ? '#16A34A' : '#22C55E';
+      ctx.beginPath();
+      ctx.arc(sx, -8 + bob, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#F97316';
+      ctx.beginPath();
+      ctx.moveTo(sx - 2, -14 + bob);
+      ctx.lineTo(sx, -22 + bob);
+      ctx.lineTo(sx + 2, -14 + bob);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#15803D';
+    ctx.beginPath();
+    ctx.arc(22, -9, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.arc(25, -11, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (wk === 'swamp') {
     // Snapping turtle with a spiked shell
     ctx.fillStyle = '#365314';
     ctx.fillRect(-12, -5 + step * 0.3, 6, 5);
@@ -4904,6 +5219,107 @@ function drawMosquito(ctx: CanvasRenderingContext2D, bat: RuntimeBat, time: numb
   ctx.restore();
 }
 
+/** Cloud platform for the sky garden. */
+function drawCloudBlock(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, alpha: number): void {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = '#CBD5E1';
+  ctx.beginPath();
+  ctx.ellipse(x + w / 2, y + h * 0.7, w / 2, h * 0.45, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  const n = Math.max(3, Math.round(w / 32));
+  for (let i = 0; i < n; i++) {
+    const cx = x + ((i + 0.5) * w) / n;
+    ctx.beginPath();
+    ctx.arc(cx, y + h * 0.4, Math.min(h * 0.75, w / n / 1.4), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillRect(x + 4, y + h * 0.35, w - 8, h * 0.4);
+  ctx.restore();
+}
+
+/** Garden snail: slow, stompable. */
+function drawSnail(ctx: CanvasRenderingContext2D, b: RuntimeBeetle, time: number): void {
+  ctx.save();
+  ctx.translate(b.x + b.w / 2, b.y + b.h);
+  if (!b.alive) ctx.scale(1.35, 0.38);
+  else ctx.scale(b.dir, 1);
+  const stretch = Math.sin(b.animPhase * 0.4) * 2;
+  // Foot
+  ctx.fillStyle = '#A3E635';
+  ctx.beginPath();
+  ctx.ellipse(2 + stretch * 0.5, -4, 18 + stretch, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Eye stalks
+  ctx.strokeStyle = '#A3E635';
+  ctx.lineWidth = 2.5;
+  for (const s of [0, 5]) {
+    ctx.beginPath();
+    ctx.moveTo(14 + stretch, -6);
+    ctx.lineTo(18 + s + stretch, -20 + Math.sin(time * 3 + s) * 1.5);
+    ctx.stroke();
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.arc(18 + s + stretch, -21 + Math.sin(time * 3 + s) * 1.5, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Spiral shell
+  ctx.fillStyle = '#C2410C';
+  ctx.beginPath();
+  ctx.arc(-4, -14, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#FDBA74';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let k = 0; k < 16; k++) {
+    const a = k * 0.7;
+    const rr = 1.5 + k * 0.55;
+    if (k === 0) ctx.moveTo(-4 + Math.cos(a) * rr, -14 + Math.sin(a) * rr);
+    else ctx.lineTo(-4 + Math.cos(a) * rr, -14 + Math.sin(a) * rr);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Garden wasp (the flying pest that dives at you). */
+function drawWasp(ctx: CanvasRenderingContext2D, bat: RuntimeBat, time: number): void {
+  ctx.save();
+  ctx.translate(bat.x, bat.y);
+  if (!bat.alive) ctx.scale(1.3, 0.4);
+  const buzz = Math.sin(time * 60) * 0.5;
+  ctx.fillStyle = 'rgba(226, 232, 240, 0.65)';
+  for (const s of [-1, 1]) {
+    ctx.save();
+    ctx.rotate(s * (0.6 + buzz * 0.4));
+    ctx.beginPath();
+    ctx.ellipse(s * 3, -11, 5, 11, s * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = '#FACC15';
+  ctx.beginPath();
+  ctx.ellipse(0, 4, 7, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#1C1917';
+  ctx.fillRect(-7, 2, 14, 3);
+  ctx.fillRect(-6, 8, 12, 3);
+  ctx.beginPath();
+  ctx.moveTo(-2, 13);
+  ctx.lineTo(0, 19);
+  ctx.lineTo(2, 13);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, -7, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#F87171';
+  ctx.beginPath();
+  ctx.arc(-2, -8, 1.4, 0, Math.PI * 2);
+  ctx.arc(2, -8, 1.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 /** Penguin: the ice world's ground patroller, sliding on its belly. */
 function drawPenguin(ctx: CanvasRenderingContext2D, b: RuntimeBeetle, time: number): void {
   ctx.save();
@@ -4950,6 +5366,11 @@ function drawPenguin(ctx: CanvasRenderingContext2D, b: RuntimeBeetle, time: numb
 /** Moving raft by world: lily pad, stone or gold slab, basalt, ice floe. */
 function drawWorldRaft(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, wk: WorldKey): void {
   ctx.save();
+  if (wk === 'garden') {
+    drawCloudBlock(ctx, x, y, w, h, 1);
+    ctx.restore();
+    return;
+  }
   if (wk === 'swamp') {
     ctx.fillStyle = '#166534';
     ctx.beginPath();
@@ -4997,6 +5418,11 @@ function drawWorldCrumble(
   shaking: boolean,
   time: number
 ): void {
+  if (wk === 'garden') {
+    // A puff of cloud that wobbles and fades when it is about to go
+    drawCloudBlock(ctx, x, y, w, h, shaking ? 0.6 + Math.sin(time * 30) * 0.2 : 1);
+    return;
+  }
   const look = {
     swamp: ['#3F2A14', '#6B4423', '#4D7C0F'],
     mountains: ['#44403C', '#78716C', '#F1F5F9'],

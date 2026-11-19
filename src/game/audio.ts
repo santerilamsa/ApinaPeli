@@ -3,7 +3,7 @@
  * a short loop per world, and a faster, harder version for boss fights.
  * Melodies are scale steps (null = rest), 32 sixteenth-notes = 2 bars.
  */
-export type MusicWorld = 'jungle' | 'swamp' | 'mountains' | 'temple' | 'volcano' | 'ice';
+export type MusicWorld = 'jungle' | 'swamp' | 'mountains' | 'temple' | 'volcano' | 'ice' | 'garden';
 
 interface Song {
   bpm: number;
@@ -78,6 +78,16 @@ const SONGS: Record<MusicWorld, Song> = {
     lead: 'sine',
     leadLen: 0.4,
     perc: 'bells',
+  },
+  garden: {
+    bpm: 132,
+    root: 67,
+    scale: [0, 2, 4, 5, 7, 9, 11],
+    bass: [0, 5, -3, 7],
+    melody: [4, null, 5, 6, null, 7, null, 6, 4, null, 2, null, 4, null, null, null, 5, null, 4, 2, null, 0, null, 2, 4, null, 7, null, 6, null, null, null],
+    lead: 'triangle',
+    leadLen: 0.14,
+    perc: 'bongo',
   },
 };
 
@@ -512,6 +522,12 @@ class SoundEngine {
   public playWingFlap(): void {
     this.tone(210, 110, 0.14, 'sine', 0.09);
     this.tone(190, 100, 0.14, 'sine', 0.08, 0.16);
+  }
+
+  /** Queen bee: an angry buzz. */
+  public playBuzz(): void {
+    this.tone(180, 220, 0.35, 'sawtooth', 0.06);
+    this.tone(360, 300, 0.3, 'square', 0.03, 0.04);
   }
 
   /** Mammoth: a deep trumpet blast. */

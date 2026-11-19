@@ -64,6 +64,27 @@ function Scenery({ id, hill, dark }: { id: StageCategory['id']; hill: string; da
       </g>
     );
   }
+  if (id === 'climb') {
+    return (
+      <g>
+        {['#EF4444', '#F97316', '#FACC15', '#22C55E', '#3B82F6', '#8B5CF6'].map((c, k) => (
+          <path key={c} d={`M ${70 + k * 6} 150 A ${110 - k * 6} ${110 - k * 6} 0 0 1 ${290 - k * 6} 150`} stroke={c} strokeWidth="5" fill="none" opacity="0.45" />
+        ))}
+        <path d="M0 150 L0 100 Q50 70 100 100 L100 150 Z" fill={hill} opacity="0.9" />
+        <path d="M240 150 L240 60 Q300 30 360 60 L360 150 Z" fill={hill} opacity="0.9" />
+        {[[40, 92], [80, 96], [270, 50], [320, 46]].map(([x, y]) => (
+          <circle key={x} cx={x} cy={y} r="16" fill={dark} opacity="0.35" />
+        ))}
+        {[[150, 30], [200, 50]].map(([x, y]) => (
+          <g key={x} fill="#FFFFFF" opacity="0.85">
+            <circle cx={x} cy={y} r="12" />
+            <circle cx={x + 14} cy={y - 6} r="15" />
+            <circle cx={x + 30} cy={y} r="12" />
+          </g>
+        ))}
+      </g>
+    );
+  }
   if (id === 'mythic') {
     return (
       <g>

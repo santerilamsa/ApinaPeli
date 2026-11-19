@@ -1,5 +1,6 @@
 import { EXPERT_STAGES } from './levelsExpert';
 import { EXTRA_STAGES } from './levelsExtra';
+import { CLIMB_STAGES } from './levelsClimb';
 import { ICE_STAGES } from './levelsIce';
 import { MORE_STAGES } from './levelsMore';
 import { THEMES } from './themes';
@@ -710,9 +711,9 @@ const BASE_STAGES: StageDefinition[] = [
  * All stages. Saves, leaderboards and time trials refer to a stage by its index
  * here, so new stages are only ever appended: never reorder this list.
  */
-export const STAGES: StageDefinition[] = [...BASE_STAGES, ...EXTRA_STAGES, ...EXPERT_STAGES, ...MORE_STAGES, ...ICE_STAGES];
+export const STAGES: StageDefinition[] = [...BASE_STAGES, ...EXTRA_STAGES, ...EXPERT_STAGES, ...MORE_STAGES, ...ICE_STAGES, ...CLIMB_STAGES];
 
-export type CategoryId = 'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic';
+export type CategoryId = 'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic' | 'climb';
 
 /** Index used for the daily challenge stage (not part of STAGES). */
 export const DAILY_INDEX = 1000;
@@ -754,6 +755,8 @@ export const CATEGORIES: StageCategory[] = [
   { id: 'legend', name: 'Legend', stages: [32, 33, 34, 35, 36, 37, 38, 39] },
   // Ice cave: slippery floors, penguins, icicles and the mammoth
   { id: 'mythic', name: 'Mythic', stages: [40, 41, 42, 43, 44, 45, 46, 47] },
+  // Sky garden: up-and-down stages (stairs up, cliffs down, caves)
+  { id: 'climb', name: 'Climb', stages: [48, 49, 50, 51, 52, 53, 54, 55] },
 ];
 
 /** Every stage in menu order (Easy 1-5, Medium 1-5, Hard 1-5). */

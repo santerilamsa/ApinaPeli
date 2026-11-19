@@ -4,6 +4,7 @@
  *   src/game/levelsExpert.ts  Expert category
  *   src/game/levelsMore.ts    newer, busier stages and the volcano world
  *   src/game/levelsIce.ts     ice cave world
+ *   src/game/levelsClimb.ts   climb world: up-and-down stages
  *
  * The generator itself lives in src/game/generator.ts (the daily challenge
  * uses it too). It checks every jump on the main route against the engine's
@@ -15,7 +16,7 @@
  * CATEGORIES in src/game/levels.ts. Stages are only ever appended.
  */
 import { writeFileSync } from 'node:fs';
-import { GenSpec, generateStage, worldHeightFor } from '../src/game/generator';
+import { GenSpec, generateClimbStage, generateStage, worldHeightFor } from '../src/game/generator';
 
 const EXTRA_SPECS: GenSpec[] = [
   { id: 8, seed: 8101, name: 'Banana Grove', subtitle: 'Hop between sunny groves and outrun the Grove Guardian', difficulty: 'Easy', theme: 'sunset', kind: 'earth', tier: 'easy', blocks: 9,
@@ -119,6 +120,26 @@ const ICE_SPECS: GenSpec[] = [
     boss: { name: 'Mammoth King', variant: 'jade', speedScale: 1.38, hp: 7 } },
 ];
 
+// Climb world (up-and-down stages), indices 48-55
+const CLIMB_SPECS: GenSpec[] = [
+  { id: 49, seed: 49103, name: 'Hedge Hill', subtitle: 'Climb the hedge stairs and drop into the hollows', difficulty: 'Climb', theme: 'gardenMorning', kind: 'earth', tier: 'climb', blocks: 9,
+    boss: { name: 'Bee Guard', variant: 'jade', speedScale: 1.0, hp: 4 } },
+  { id: 50, seed: 50209, name: 'Rainbow Stairs', subtitle: 'Up the floating steps to the rainbow plateaus', difficulty: 'Climb', theme: 'gardenSky', kind: 'earth', tier: 'climb', blocks: 10,
+    boss: { name: 'Rainbow Bee', variant: 'jade', speedScale: 1.04, hp: 4 } },
+  { id: 51, seed: 51311, name: 'Beehive Bluffs', subtitle: 'High bluffs, deep hollows and buzzing wasps', difficulty: 'Climb', theme: 'gardenSunset', kind: 'earth', tier: 'climb', blocks: 10,
+    boss: { name: 'Bluff Bee', variant: 'jade', speedScale: 1.08, hp: 5 } },
+  { id: 52, seed: 52417, name: 'Snail Valley', subtitle: 'Down into the valley and back up again, past slow snails', difficulty: 'Climb', theme: 'gardenRain', kind: 'earth', tier: 'climb', blocks: 11,
+    boss: { name: 'Valley Bee', variant: 'jade', speedScale: 1.12, hp: 5 } },
+  { id: 53, seed: 53521, name: 'Windmill Heights', subtitle: 'Climb to the windmills on the highest hills', difficulty: 'Climb', theme: 'gardenMorning', kind: 'earth', tier: 'climb', blocks: 11,
+    boss: { name: 'Windmill Bee', variant: 'jade', speedScale: 1.16, hp: 5 } },
+  { id: 54, seed: 54629, name: 'Hollow Gardens', subtitle: 'Caves under the gardens, caterpillars on every ceiling', difficulty: 'Climb', theme: 'gardenRain', kind: 'earth', tier: 'climb', blocks: 12,
+    boss: { name: 'Hollow Bee', variant: 'jade', speedScale: 1.2, hp: 6 } },
+  { id: 55, seed: 55733, name: 'Petal Peaks', subtitle: 'Crumbling petal steps up the tallest peaks', difficulty: 'Climb', theme: 'gardenSky', kind: 'earth', tier: 'climb', blocks: 12,
+    boss: { name: 'Petal Bee', variant: 'jade', speedScale: 1.24, hp: 6 } },
+  { id: 56, seed: 56839, name: "Queen's Garden", subtitle: 'Up and down through the whole garden to the Queen Bee', difficulty: 'Climb', theme: 'gardenSunset', kind: 'earth', tier: 'climb', blocks: 13,
+    boss: { name: 'Queen Bee', variant: 'jade', speedScale: 1.28, hp: 7 } },
+];
+
 // ---- Emit TypeScript ----
 function lit(v: unknown, indent: string): string {
   if (Array.isArray(v)) {
@@ -138,7 +159,7 @@ function lit(v: unknown, indent: string): string {
 function emit(specs: GenSpec[], exportName: string, file: string, what: string) {
   const out: string[] = [];
   for (const spec of specs) {
-    const { stage, log } = generateStage(spec, worldHeightFor(spec.tier));
+    const { stage, log } = spec.tier === 'climb' ? generateClimbStage(spec) : generateStage(spec, worldHeightFor(spec.tier));
     console.log(`${spec.name} (${spec.tier}): width ${stage.width}, ${stage.bananas.length} bananas`);
     console.log(log.join('\n'));
     const { theme, ...rest } = stage;
@@ -166,3 +187,4 @@ emit(EXTRA_SPECS, 'EXTRA_STAGES', `${repo}/src/game/levelsExtra.ts`, 'Extra stag
 emit(EXPERT_SPECS, 'EXPERT_STAGES', `${repo}/src/game/levelsExpert.ts`, 'Expert stages');
 emit(MORE_SPECS, 'MORE_STAGES', `${repo}/src/game/levelsMore.ts`, 'Newer stages (busier ones per category, and the volcano world)');
 emit(ICE_SPECS, 'ICE_STAGES', `${repo}/src/game/levelsIce.ts`, 'Ice cave world');
+emit(CLIMB_SPECS, 'CLIMB_STAGES', `${repo}/src/game/levelsClimb.ts`, 'Climb world (up-and-down stages)');

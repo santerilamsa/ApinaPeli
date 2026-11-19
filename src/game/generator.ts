@@ -30,7 +30,7 @@ const MH = 44;
 const DT = 1 / 60;
 
 export type Kind = 'earth' | 'wood' | 'stone';
-export type Tier = 'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic';
+export type Tier = 'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic' | 'climb';
 interface Rect { x: number; y: number; w: number; h: number }
 interface Plat extends Rect { kind: Kind }
 
@@ -255,6 +255,12 @@ const TIER: Record<Tier, TierParams> = {
     gap: [180, 290], up: 130, down: 190, w: [210, 360], margin: 18, double: true,
     crumble: 0.3, mover: 0.2, beetle: 0.45, thorn: 0.4, coconut: 0.25, toucan: 0.3, mushroom: 0.1, ledge: 0.2,
     wallStep: 0.55, hedgehog: 0.35, spider: 0.15, bat: 0.45,
+  },
+  // Climb world (up-and-down stages): enemy mix for the blocks; the layout has its own generator
+  climb: {
+    gap: [130, 220], up: 100, down: 120, w: [260, 420], margin: 28, double: true,
+    crumble: 0.3, mover: 0, beetle: 0.45, thorn: 0.3, coconut: 0.2, toucan: 0.35, mushroom: 0, ledge: 0,
+    hedgehog: 0.2, spider: 0.35, bat: 0.25,
   },
   // Ice cave (6th world): slippery floors, so wider blocks and slightly shorter gaps
   mythic: {
@@ -530,5 +536,223 @@ export function generateStage(spec: GenSpec, worldH: number) {
 
 /** World height used for a tier. */
 export function worldHeightFor(tier: Tier): number {
+  if (tier === 'climb') return CLIMB_WORLD_H;
   return tier === 'hard' || tier === 'expert' || tier === 'legend' || tier === 'mythic' ? 900 : 860;
+}
+
+// =====================================================================
+// Up-and-down stages (Climb world)
+// =====================================================================
+
+/** Climb stages are tall: the route climbs to high plateaus and drops into valleys. */
+export const CLIMB_WORLD_H = 1800;
+const CLIMB_Y_MIN = 420;
+const CLIMB_Y_MAX = 1500;
+
+/**
+ * Builds a stage out of "rooms" that go up and down instead of only right:
+ *  - stairs: a staircase of small floating steps (some crumble) up to a plateau
+ *  - drop:   the ground ends in a cliff; walk off and fall to a valley far below
+ *  - cave:   a low stretch with a rock ceiling over it (spiders hang from it)
+ *  - gap:    an ordinary jump to the next block
+ * Every hop on the route is checked with the same jump physics as other stages.
+ */
+export function generateClimbStage(spec: GenSpec) {
+  const worldH = CLIMB_WORLD_H;
+  const r = rng(spec.seed);
+  const t = TIER[spec.tier];
+  const groundH = (y: number) => worldH - y;
+
+  const route: Plat[] = [];
+  const platforms: Plat[] = [];
+  const crumbles: Rect[] = [];
+  const thorns: Rect[] = [];
+  const beetles: { x: number; y: number; minX: number; maxX: number; speed: number }[] = [];
+  const toucans: { x: number; y: number; swoopDistance: number; direction: -1; cycleOffset: number }[] = [];
+  const coconuts: { x: number; y: number; minX: number; maxX: number; speed: number }[] = [];
+  const hedgehogs: { x: number; y: number; minX: number; maxX: number; speed: number }[] = [];
+  const spiders: { x: number; y: number; drop: number; speed: number; phase: number }[] = [];
+  const bats: { x: number; y: number }[] = [];
+  const bananas: { x: number; y: number; bunch?: boolean }[] = [];
+  const caves = new Set<Plat>();
+  const log: string[] = [];
+  const allSolids = () => [...platforms, ...crumbles];
+
+  const startY = 1200;
+  let cur: Plat = { x: 0, y: startY, w: 520, h: groundH(startY), kind: spec.kind };
+  route.push(cur);
+  platforms.push(cur);
+  let lastType = '';
+
+  for (let i = 1; i < spec.blocks; i++) {
+    // Keep the route moving up and down: high up -> prefer a drop, low down -> prefer stairs
+    let type: 'stairs' | 'drop' | 'cave' | 'gap';
+    if (cur.y > CLIMB_Y_MAX - 250) type = 'stairs';
+    else if (cur.y < CLIMB_Y_MIN + 300) type = r.chance(0.7) ? 'drop' : 'gap';
+    else {
+      const roll = r.next();
+      type = roll < 0.4 ? 'stairs' : roll < 0.65 ? 'drop' : roll < 0.85 ? 'cave' : 'gap';
+    }
+    if (type === lastType && type !== 'stairs') type = 'stairs';
+    let placed = false;
+
+    for (let attempt = 0; attempt < 40 && !placed; attempt++) {
+      const curEnd = cur.x + cur.w;
+      const w = r.range(t.w[0], t.w[1]);
+
+      if (type === 'stairs') {
+        // Floating steps rising to the right, each one clear of the one above
+        const rise = Math.min(r.range(300, 470), cur.y - CLIMB_Y_MIN);
+        if (rise < 200) { type = 'gap'; continue; }
+        const n = Math.ceil(rise / 100);
+        const stepH = rise / n;
+        const steps: Rect[] = [];
+        let from: Rect = cur;
+        let ok = true;
+        const solidsNow = allSolids();
+        for (let k = 1; k < n; k++) {
+          const sw = r.range(120, 145);
+          // A running jump that climbs ~100 px lands about 100-230 px past the take-off edge
+          const sx = (k === 1 ? curEnd : from.x + from.w) + r.range(85, 115);
+          const step: Rect = { x: Math.round(sx), y: Math.round(cur.y - k * stepH), w: sw, h: 22 };
+          if (reachable(from, step, [...solidsNow, ...steps, step], Math.min(t.margin, 22), t.double) === null) { ok = false; break; }
+          steps.push(step);
+          from = step;
+        }
+        if (!ok) continue;
+        const ny = cur.y - rise;
+        const next: Plat = { x: from.x + from.w + r.range(85, 115), y: Math.round(ny), w, h: groundH(Math.round(ny)), kind: spec.kind };
+        if (reachable(from, next, [...solidsNow, ...steps, next], Math.min(t.margin, 22), t.double) === null) continue;
+        steps.forEach((st, k) => {
+          // Every third step (not the first) may crumble under you
+          const crumble = k > 0 && k % 3 === 1 && r.chance(t.crumble * 2);
+          if (crumble) crumbles.push({ ...st, h: 26 });
+          else platforms.push({ ...st, kind: 'wood' });
+          bananas.push({ x: Math.round(st.x + st.w / 2), y: st.y - 40 });
+        });
+        platforms.push(next);
+        route.push(next);
+        log.push(`  ${i}: stairs up ${Math.round(rise)} in ${n} hops`);
+        cur = next;
+        placed = true;
+      } else if (type === 'drop') {
+        // A cliff: the next block starts right at the edge, far below
+        const drop = Math.min(r.range(280, 460), CLIMB_Y_MAX - cur.y);
+        if (drop < 200) { type = 'stairs'; continue; }
+        const ny = cur.y + drop;
+        const next: Plat = { x: curEnd, y: Math.round(ny), w: w + 120, h: groundH(Math.round(ny)), kind: spec.kind };
+        platforms.push(next);
+        route.push(next);
+        // A trail of bananas down the drop shows the way
+        for (let k = 1; k <= 3; k++) bananas.push({ x: curEnd + 30 + k * 18, y: Math.round(cur.y + (drop * k) / 4) });
+        log.push(`  ${i}: drop ${Math.round(drop)}`);
+        cur = next;
+        placed = true;
+      } else {
+        // gap or cave: an ordinary jump to the next block
+        const dyUp = r.chance(0.5);
+        const dy = dyUp ? -r.range(10, t.up) : r.range(10, t.down);
+        const ny = Math.max(CLIMB_Y_MIN, Math.min(CLIMB_Y_MAX, cur.y + dy));
+        const gap = r.range(t.gap[0], t.gap[1]);
+        const next: Plat = { x: curEnd + gap, y: ny, w: type === 'cave' ? Math.max(w, 380) : w, h: groundH(ny), kind: spec.kind };
+        const d = reachable(cur, next, [...allSolids(), next], t.margin, t.double);
+        if (d === null) continue;
+        platforms.push(next);
+        route.push(next);
+        bananas.push({ x: Math.round(curEnd + gap / 2), y: Math.min(cur.y, ny) - (d === -1 ? 70 : 110) });
+        if (type === 'cave') {
+          // Rock ceiling over the block (high enough for a full single jump)
+          const ceil: Plat = { x: next.x + 60, y: next.y - 300, w: next.w - 120, h: 60, kind: spec.kind };
+          platforms.push(ceil);
+          caves.add(next);
+          spiders.push({ x: Math.round(next.x + next.w / 2), y: ceil.y + ceil.h + 10, drop: 150, speed: r.range(14, 20) / 10, phase: r.range(0, 60) / 10 });
+        }
+        log.push(`  ${i}: ${type} ${gap} dy ${ny - cur.y}`);
+        cur = next;
+        placed = true;
+      }
+    }
+    if (!placed) throw new Error(`${spec.name}: could not place room ${i}`);
+    lastType = type;
+  }
+
+  // Enemies and bananas on the blocks
+  const cpIdx = [Math.round(route.length / 3), Math.round((route.length * 2) / 3)];
+  const safe = new Set<number>([0, ...cpIdx]);
+  const checkpoints = cpIdx.map((i) => ({ x: route[i].x + Math.min(110, route[i].w / 2), y: route[i].y }));
+  route.forEach((b, i) => {
+    const n = b.w >= 360 ? 3 : 2;
+    for (let k = 0; k < n; k++) bananas.push({ x: Math.round(b.x + b.w * ((k + 1) / (n + 1))), y: b.y - 45 });
+    if (safe.has(i) || b.w < 240) return;
+    const mid = b.x + b.w / 2;
+    const roll = r.next();
+    if ((t.hedgehog ?? 0) > 0 && b.w >= 300 && r.chance(t.hedgehog!)) {
+      hedgehogs.push({ x: Math.round(mid), y: b.y, minX: b.x + 40, maxX: b.x + b.w - 60, speed: r.range(70, 100) });
+    } else if (roll < t.beetle) {
+      beetles.push({ x: Math.round(mid), y: b.y, minX: b.x + 40, maxX: b.x + b.w - 70, speed: r.range(70, 100) });
+    } else if (roll < t.beetle + t.thorn && b.w >= 300) {
+      const tw = r.range(50, 64);
+      thorns.push({ x: Math.round(mid - tw / 2), y: b.y - 20, w: tw, h: 20 });
+    } else if (roll < t.beetle + t.thorn + t.coconut && b.w >= 320) {
+      coconuts.push({ x: Math.round(mid), y: b.y, minX: b.x + 50, maxX: b.x + b.w - 80, speed: r.range(90, 110) });
+    }
+    if (!caves.has(b) && r.chance(t.toucan) && i > 1) {
+      toucans.push({ x: Math.round(b.x + b.w - 30), y: b.y - 190, swoopDistance: r.range(320, 400), direction: -1, cycleOffset: r.range(0, 15) / 10 });
+    }
+    if (!caves.has(b) && (t.bat ?? 0) > 0 && r.chance(t.bat!)) bats.push({ x: Math.round(b.x + b.w * 0.35), y: b.y - 220 });
+  });
+
+  // Boss arena at the end
+  const last = route[route.length - 1];
+  const arenaY = Math.max(CLIMB_Y_MIN, Math.min(1300, last.y - r.range(0, 40)));
+  const arena: Plat = { x: last.x + last.w + 140, y: arenaY, w: 900, h: groundH(arenaY), kind: spec.kind };
+  if (reachable(last, arena, [...allSolids(), arena], t.margin, t.double) === null) {
+    arena.x = last.x + last.w + 100;
+    arena.y = last.y;
+    arena.h = groundH(arena.y);
+    if (reachable(last, arena, [...allSolids(), arena], t.margin, t.double) === null) throw new Error(`${spec.name}: arena unreachable`);
+  }
+  platforms.push(arena);
+  const boss = {
+    name: spec.boss.name,
+    variant: spec.boss.variant,
+    speedScale: spec.boss.speedScale,
+    x: arena.x + 470,
+    y: arena.y,
+    arenaMinX: arena.x + 45,
+    arenaMaxX: arena.x + 640,
+    triggerX: arena.x - 20,
+    hp: spec.boss.hp,
+  };
+
+  return {
+    stage: {
+      id: spec.id,
+      name: spec.name,
+      subtitle: spec.subtitle,
+      difficulty: spec.difficulty,
+      theme: spec.theme,
+      width: arena.x + arena.w,
+      height: worldH,
+      spawn: { x: 110, y: startY - 60 },
+      checkpoint: checkpoints[0],
+      checkpoints,
+      goal: { x: arena.x + 790, y: arena.y },
+      platforms,
+      movingPlatforms: [] as { x: number; y: number; w: number; h: number; dx: number; dy: number; speed: number; phase: number }[],
+      crumblePlatforms: crumbles,
+      mushrooms: [] as { x: number; y: number; w: number; h: number; power: number }[],
+      thorns,
+      beetles,
+      toucans,
+      bananas,
+      coconuts,
+      powerUps: [{ x: arena.x + 70, y: arena.y - 42, kind: 'shield' as const }],
+      ...(hedgehogs.length ? { hedgehogs } : {}),
+      ...(spiders.length ? { spiders } : {}),
+      ...(bats.length ? { bats } : {}),
+      boss,
+    },
+    log,
+  };
 }

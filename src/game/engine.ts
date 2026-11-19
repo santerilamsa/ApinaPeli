@@ -69,6 +69,8 @@ const WALL_JUMP_LOCK = 0.16;
 /** Only solids at least this tall count as walls (not thin floating ledges). */
 const MIN_WALL_HEIGHT = 60;
 const MAX_HEARTS = 3;
+/** Checkpoints can lift the hearts this far over the normal maximum. */
+const BONUS_HEARTS = 2;
 /** Assist mode: more hearts and a slower game, for younger players. */
 const ASSIST_HEARTS = 5;
 const ASSIST_SPEED = 0.8;
@@ -107,13 +109,14 @@ const BOSS_PATTERNS: Record<BossStyle, { normal: BossAttack[]; phase2?: BossAtta
 };
 
 /** One creature per category; the daily challenge follows its difficulty. */
-const SPECIES_BY_CATEGORY: Record<'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic', BossSpecies> = {
+const SPECIES_BY_CATEGORY: Record<'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic' | 'climb', BossSpecies> = {
   easy: 'gorilla',
   medium: 'croc',
   hard: 'eagle',
   expert: 'golem',
   legend: 'serpent',
   mythic: 'mammoth',
+  climb: 'bee',
 };
 
 const SPIKE_CYCLE = 2.6;
@@ -152,13 +155,14 @@ const SECRET_LEDGES: Record<number, { x: number; y: number }> = {
 };
 
 /** How far below the ground the treasure ledge sits, per world: deeper = harder to get back out. */
-const TREASURE_DEPTH: Record<'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic', number> = {
+const TREASURE_DEPTH: Record<'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic' | 'climb', number> = {
   easy: 95,
   medium: 130,
   hard: 160,
   expert: 180,
   legend: 185,
   mythic: 170,
+  climb: 150,
 };
 
 /**
@@ -170,7 +174,7 @@ const TREASURE_DEPTH: Record<'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 
  */
 function placeTreasure(
   stage: StageDefinition,
-  world: 'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic'
+  world: 'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic' | 'climb'
 ): { treasure: RuntimeTreasure; ledge: StageDefinition['platforms'][number] | null } {
   const secret = SECRET_LEDGES[stage.id];
   if (secret) {
@@ -259,18 +263,20 @@ const BOSS_SIZE: Record<BossSpecies, { w: number; h: number }> = {
   golem: { w: 96, h: 140 },
   serpent: { w: 160, h: 46 },
   mammoth: { w: 150, h: 112 },
+  bee: { w: 92, h: 64 },
 };
 
 /** Eagle cruising height above the floor: out of reach of a double jump from the floor. */
 const EAGLE_CRUISE = 330;
 
-const STYLE_BY_CATEGORY: Record<'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic', BossStyle> = {
+const STYLE_BY_CATEGORY: Record<'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic' | 'climb', BossStyle> = {
   easy: 'thrower',
   medium: 'brawler',
   hard: 'storm',
   expert: 'storm',
   legend: 'storm',
   mythic: 'storm',
+  climb: 'storm',
 };
 
 // Power-ups
@@ -731,7 +737,9 @@ export class PlatformerEngine {
               ? 'salamander'
               : scenery === 'ice'
                 ? 'penguin'
-                : 'beetle';
+                : scenery === 'garden'
+                  ? 'snail'
+                  : 'beetle';
     this.beetles = this.stage.beetles.map((b, i) => {
       const w = critterKind === 'goat' ? 38 : critterKind === 'frog' ? 30 : critterKind === 'penguin' ? 34 : 32;
       const h = critterKind === 'goat' ? 30 : critterKind === 'frog' ? 24 : critterKind === 'penguin' ? 20 : 22;
@@ -902,7 +910,8 @@ export class PlatformerEngine {
           : species === 'croc'
             ? b.arenaMinX + arenaW * 0.5 - bw / 2
             : b.x;
-      const startY = species === 'eagle' ? b.y - EAGLE_CRUISE - bh : b.y - bh;
+      const flier = species === 'eagle' || species === 'bee';
+      const startY = flier ? b.y - EAGLE_CRUISE - bh : b.y - bh;
       this.boss = {
         name: b.name,
         variant: b.variant ?? 'silverback',
@@ -945,7 +954,7 @@ export class PlatformerEngine {
       };
       if (species === 'croc') this.boss.state = 'submerged';
       if (species === 'serpent') this.boss.state = 'burrow';
-      if (species === 'eagle') this.boss.state = 'fly';
+      if (species === 'eagle' || species === 'bee') this.boss.state = 'fly';
     } else {
       this.boss = null;
     }
@@ -993,7 +1002,12 @@ export class PlatformerEngine {
     if (this.gameState !== 'PLAYING') return null;
     const scenery = this.stage.theme.scenery;
     const world =
-      scenery === 'swamp' || scenery === 'mountains' || scenery === 'temple' || scenery === 'volcano' || scenery === 'ice'
+      scenery === 'swamp' ||
+      scenery === 'mountains' ||
+      scenery === 'temple' ||
+      scenery === 'volcano' ||
+      scenery === 'ice' ||
+      scenery === 'garden'
         ? scenery
         : 'jungle';
     const boss = this.boss && this.boss.engaged && this.boss.alive;
@@ -1092,7 +1106,11 @@ export class PlatformerEngine {
     // Tall bosses (the eagle up in the air, the stone giant) need more room above the monkey.
     const tallBoss =
       this.boss && this.boss.engaged && this.boss.alive &&
-      (this.boss.species === 'eagle' || this.boss.species === 'golem' || this.boss.species === 'serpent' || this.boss.species === 'mammoth');
+      (this.boss.species === 'eagle' ||
+        this.boss.species === 'bee' ||
+        this.boss.species === 'golem' ||
+        this.boss.species === 'serpent' ||
+        this.boss.species === 'mammoth');
     const targetCamY = Math.max(
       0,
       Math.min(this.stage.height - viewH, this.monkey.y + this.monkey.h / 2 - viewH * (tallBoss ? 0.7 : 0.54))
@@ -1495,7 +1513,7 @@ export class PlatformerEngine {
     }
 
     // Penguins slide on their bellies, faster than beetles walk
-    b.x += b.dir * b.speed * (b.kind === 'penguin' ? 1.5 : 1) * dt;
+    b.x += b.dir * b.speed * (b.kind === 'penguin' ? 1.5 : b.kind === 'snail' ? 0.6 : 1) * dt;
     turnAtEnds();
   }
 
@@ -2058,6 +2076,7 @@ export class PlatformerEngine {
         this.shakeIntensity = Math.max(this.shakeIntensity, 6);
         if (boss.species === 'croc') soundFX.playCrocHiss();
         else if (boss.species === 'eagle') soundFX.playEagleScreech();
+        else if (boss.species === 'bee') soundFX.playBuzz();
         else if (boss.species === 'serpent') soundFX.playSerpentHiss();
         else if (boss.species === 'mammoth') soundFX.playMammothTrumpet();
         else soundFX.playGolemRumble();
@@ -2067,7 +2086,7 @@ export class PlatformerEngine {
     }
     boss.timer += dt;
     if (boss.species === 'croc') this.updateCroc(boss, dt);
-    else if (boss.species === 'eagle') this.updateEagle(boss, dt);
+    else if (boss.species === 'eagle' || boss.species === 'bee') this.updateEagle(boss, dt);
     else if (boss.species === 'serpent') this.updateSerpent(boss, dt);
     else if (boss.species === 'mammoth') this.updateMammoth(boss, dt);
     else this.updateGolem(boss, dt);
@@ -2296,7 +2315,9 @@ export class PlatformerEngine {
           const count = 3 + Math.min(3, boss.level) + (boss.phase2 ? 1 : 0);
           for (let i = 0; i < count; i++) {
             const x = i === 0 ? mcx : boss.arenaMinX + 40 + Math.random() * (boss.arenaMaxX - boss.arenaMinX - 80);
-            this.rainCoconuts.push({ x: Math.round(x), y: floor - RAIN_FALL_HEIGHT, vy: 0, floorY: floor, warn: 0.8 + i * 0.2, rotation: Math.random() * Math.PI, rock: true });
+            // The queen bee drops honey instead of rocks
+            const honey = boss.species === 'bee';
+            this.rainCoconuts.push({ x: Math.round(x), y: floor - RAIN_FALL_HEIGHT, vy: 0, floorY: floor, warn: 0.8 + i * 0.2, rotation: Math.random() * Math.PI, rock: !honey, honey });
           }
           soundFX.playBossSlam();
         } else {
@@ -3047,6 +3068,12 @@ export class PlatformerEngine {
         this.checkpointReached = true;
         if (cp.x >= this.activeRespawn.x) {
           this.activeRespawn = { x: cp.x, y: cp.y };
+        }
+        // Every checkpoint gives an extra life (up to two bonus hearts over the normal maximum)
+        if (this.hearts < this.maxHearts() + BONUS_HEARTS) {
+          this.hearts += 1;
+          this.floatingTexts.push({ x: cp.x, y: cp.y - 100, vy: -36, text: t('popExtraLife'), color: '#FB7185', life: 1.4, maxLife: 1.4 });
+          this.emitHud(true);
         }
         this.addScore(150, cp.x, cp.y - 76, '#6EE7B7');
         this.spawnBurst(cp.x, cp.y - 54, 18, '#34D399', 'leaf', 220);
