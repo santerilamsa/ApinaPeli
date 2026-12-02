@@ -63,13 +63,16 @@ Merkinnät: ⭐ = suositeltu seuraavaksi, (S) = pieni työ, (M) = keskikokoinen,
   omiin tiedostoihinsa
 
 ## Avoimet asiat
-- Päivitetyt `firestore.rules` pitää julkaista Firebase-konsolissa
+- Päivitetyt `firestore.rules` pitää julkaista Firebase-konsolissa (mm.
+  pilvitallennuksen kenttäraja nostettu 60 → 100)
 - Musiikki on kuunneltava korvin ja PS5-ohjain kokeiltava oikealla ohjaimella
 - Uudet pitkät kentät, tulikäärme, jääluolan liukas jää, mammutti ja
   ylös-alas-, pimeät ja vesikentät kannattaa pelata itse läpi: botti läpäisee ne, mutta vaikeustaso
   ja tuntuma on hyvä tarkistaa oikealla pelaajalla
 
 ## Valmiit (viimeisimmät)
+- **Pilvitallennuksen kenttäraja korjattu:** säännöt sallivat vain 60 kenttää,
+  vaikka kenttiä on 72
 - **Testit Vitestillä** (`npm test`): tallennus ja edistyminen, kenttägeneraattori,
   päivän haaste ja kaikkien 72 kentän datan tarkistus
 - **Sukelluskenttien banaanikorjaus:** banaaneja oli kiviseinien sisällä, joten
