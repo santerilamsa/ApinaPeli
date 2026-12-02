@@ -642,7 +642,7 @@ export default function App() {
   }, [handleNextStage, handlePlayAgain, handleRestartStage, handleStart, handleStartTrial, handleToggleMute]);
 
   return (
-    <main className="relative h-dvh w-full overflow-hidden bg-[#0B1D13] select-none">
+    <main className="relative h-dvh w-full overflow-hidden bg-[#24170F] select-none">
       {/* Isolated Canvas Container (never re-renders on frame updates) */}
       <div
         className={`absolute inset-0 ${gameState === 'TITLE_MENU' ? 'pointer-events-none opacity-0' : 'opacity-100'}`}

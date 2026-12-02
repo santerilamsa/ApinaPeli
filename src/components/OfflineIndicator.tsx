@@ -11,7 +11,7 @@ export function OfflineIndicator() {
   }
 
   return (
-    <div className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-xl border border-[#FACC15]/30 bg-[#0B1D13]/90 px-3 py-1.5 text-xs font-semibold text-[#FACC15] shadow-lg backdrop-blur-sm">
+    <div className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-xl border border-[#FFD23F]/30 bg-[#24170F]/90 px-3 py-1.5 text-xs font-semibold text-[#FFD23F] shadow-lg backdrop-blur-sm">
       <WifiOff className="h-3.5 w-3.5" />
       <span>{t('offline')}</span>
     </div>

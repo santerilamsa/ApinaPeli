@@ -105,7 +105,7 @@ function Scenery({ id, hill, dark }: { id: StageCategory['id']; hill: string; da
   if (id === 'climb') {
     return (
       <g>
-        {['#EF4444', '#F97316', '#FACC15', '#22C55E', '#3B82F6', '#8B5CF6'].map((c, k) => (
+        {['#EF4444', '#F97316', '#FFD23F', '#22C55E', '#3B82F6', '#8B5CF6'].map((c, k) => (
           <path key={c} d={`M ${70 + k * 6} 150 A ${110 - k * 6} ${110 - k * 6} 0 0 1 ${290 - k * 6} 150`} stroke={c} strokeWidth="5" fill="none" opacity="0.45" />
         ))}
         <path d="M0 150 L0 100 Q50 70 100 100 L100 150 Z" fill={hill} opacity="0.9" />
@@ -143,7 +143,7 @@ function Scenery({ id, hill, dark }: { id: StageCategory['id']; hill: string; da
         <polygon points="70,150 180,34 290,150" fill={hill} opacity="0.85" />
         <polygon points="160,40 200,40 190,60 170,60" fill="#F97316" opacity="0.9" />
         <path d="M180 40 Q175 80 160 150" stroke="#F97316" strokeWidth="4" fill="none" opacity="0.8" />
-        <path d="M184 44 Q200 90 220 150" stroke="#FACC15" strokeWidth="3" fill="none" opacity="0.6" />
+        <path d="M184 44 Q200 90 220 150" stroke="#FFD23F" strokeWidth="3" fill="none" opacity="0.6" />
         {[150, 175, 200].map((x, i) => (
           <circle key={x} cx={x + i * 4} cy={22 - i * 6} r={8 + i * 3} fill="#57534E" opacity={0.5 - i * 0.1} />
         ))}
@@ -207,11 +207,11 @@ export function WorldMap({ category, progress, selectedStage, trial, trialBests,
   const gradId = `wm-sky-${category.id}`;
   return (
     <div
-      className="relative w-full max-w-xl overflow-hidden rounded-2xl border border-[#F7F9F2]/15"
+      className="relative w-full overflow-hidden"
       role="group"
       aria-label={t('categoryStages', { category: categoryName(category.id) })}
     >
-      <svg viewBox={`0 0 ${MAP_W} ${MAP_H}`} className="block h-auto w-full" aria-hidden="true" preserveAspectRatio="none">
+      <svg viewBox={`0 0 ${MAP_W} ${MAP_H}`} className="block h-auto w-full [@media(max-height:500px)]:h-36" aria-hidden="true" preserveAspectRatio="none">
         <defs>
           <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor={theme.skyTop} />
@@ -223,13 +223,13 @@ export function WorldMap({ category, progress, selectedStage, trial, trialBests,
         <g transform={`translate(0 ${MAP_H - 150})`}>
           <Scenery id={category.id} hill={theme.midHillColor} dark={theme.trunkColor} />
         </g>
-        <path d={path} fill="none" stroke="#0B1D13" strokeOpacity="0.45" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+        <path d={path} fill="none" stroke="#24170F" strokeOpacity="0.45" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
         <path d={path} fill="none" stroke="#FDE68A" strokeWidth="3" strokeDasharray="7 7" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-      <div className="absolute left-2 top-1.5 rounded-md bg-[#0B1D13]/75 px-2 py-0.5 text-xs font-bold text-[#F7F9F2]">
+      <div className="absolute left-2 top-1.5 rounded-md bg-[#24170F]/75 px-2 py-0.5 text-xs font-bold text-[#FFF6D8]">
         {t(`world_${category.id}` as TKey)}
       </div>
-      <div className="absolute right-2 top-1.5 flex items-center gap-1 rounded-md bg-[#0B1D13]/75 px-2 py-0.5 text-xs font-bold text-[#FACC15]">
+      <div className="absolute right-2 top-1.5 flex items-center gap-1 rounded-md bg-[#24170F]/75 px-2 py-0.5 text-xs font-bold text-[#FFD23F]">
         <Gem className="h-3 w-3" aria-hidden="true" />
         {t('treasureCount', { n: categoryTreasures(progress, category.id), max: category.stages.length })}
       </div>
@@ -264,14 +264,14 @@ export function WorldMap({ category, progress, selectedStage, trial, trialBests,
               aria-pressed={unlocked ? active : undefined}
               aria-label={label}
               title={st.name}
-              className={`flex h-11 w-11 items-center justify-center rounded-full border-2 text-base font-extrabold shadow-lg transition-transform duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15] disabled:cursor-not-allowed ${
+              className={`flex h-11 w-11 items-center justify-center rounded-full border-2 text-base font-extrabold shadow-lg transition-transform duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFD23F] disabled:cursor-not-allowed ${
                 !unlocked
-                  ? 'border-[#F7F9F2]/30 bg-[#0B1D13]/80 text-[#D8E6D9]/50'
+                  ? 'border-[#FFF6D8]/30 bg-[#24170F]/80 text-[#E9D9B8]/50'
                   : active
-                    ? 'scale-110 border-[#FFFFFF] bg-[#FACC15] text-[#0B1D13]'
+                    ? 'scale-110 border-[#FFFFFF] bg-[#FFD23F] text-[#24170F]'
                     : rec.cleared
-                      ? 'border-[#FACC15] bg-[#14532D] text-[#F7F9F2] hover:scale-105'
-                      : 'border-[#F7F9F2] bg-[#193B27] text-[#F7F9F2] hover:scale-105'
+                      ? 'border-[#FFD23F] bg-[#14532D] text-[#FFF6D8] hover:scale-105'
+                      : 'border-[#FFF6D8] bg-[#4A2F1F] text-[#FFF6D8] hover:scale-105'
               }`}
             >
               {!unlocked ? (
@@ -283,9 +283,9 @@ export function WorldMap({ category, progress, selectedStage, trial, trialBests,
               )}
             </button>
             {unlocked && (
-              <div className="mt-0.5 rounded-md bg-[#0B1D13]/75 px-1 py-px">
+              <div className="mt-0.5 rounded-md bg-[#24170F]/75 px-1 py-px">
                 {trial ? (
-                  <span className="font-mono-tabular text-[10px] font-semibold text-[#F7F9F2]">
+                  <span className="font-mono-tabular text-[10px] font-semibold text-[#FFF6D8]">
                     {best ? formatTrialTime(best.timeMs) : '–:––'}
                   </span>
                 ) : (
@@ -293,10 +293,10 @@ export function WorldMap({ category, progress, selectedStage, trial, trialBests,
                     {[rec.cleared, rec.allBananas, rec.noHit].map((on, i) => (
                       <Star
                         key={i}
-                        className={`h-2.5 w-2.5 ${on ? 'fill-[#FACC15] text-[#FACC15]' : 'text-[#F7F9F2]/40'}`}
+                        className={`h-2.5 w-2.5 ${on ? 'fill-[#FFD23F] text-[#FFD23F]' : 'text-[#FFF6D8]/40'}`}
                       />
                     ))}
-                    {rec.treasure && <Gem className="ml-0.5 h-2.5 w-2.5 text-[#FDE047]" />}
+                    {rec.treasure && <Gem className="ml-0.5 h-2.5 w-2.5 text-[#FFE07A]" />}
                   </span>
                 )}
               </div>

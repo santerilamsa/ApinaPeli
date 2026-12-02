@@ -70,10 +70,10 @@ function TouchButton({
         } ${pressed ? 'scale-[1.04]' : ''} ${
           isJump
             ? pressed
-              ? 'border-[#FEF08A] bg-[#FACC15]/70 text-[#0B1D13]'
-              : 'border-[#FACC15]/80 bg-[#FACC15]/25 text-[#FEF9C3]'
+              ? 'border-[#FEF08A] bg-[#FFD23F]/70 text-[#24170F]'
+              : 'border-[#FFD23F]/80 bg-[#FFD23F]/25 text-[#FEF9C3]'
             : pressed
-              ? 'border-white bg-white/45 text-[#0B1D13]'
+              ? 'border-white bg-white/45 text-[#24170F]'
               : 'border-white/55 bg-white/12 text-white'
         }`}
       >
@@ -126,7 +126,7 @@ function PowerUpBadges({ hud }: { hud: HudSnapshot }) {
         <span
           key={key}
           aria-label={aria}
-          className={`flex items-center gap-1.5 rounded-lg border bg-[#0B1D13]/88 px-2.5 py-1 text-xs font-bold shadow-md ${tone} ${
+          className={`flex items-center gap-1.5 rounded-lg border bg-[#24170F]/88 px-2.5 py-1 text-xs font-bold shadow-md ${tone} ${
             warn ? 'animate-pulse' : ''
           }`}
         >
@@ -160,7 +160,7 @@ export function GameHud({
       <div className="flex items-start justify-between gap-4">
         {/* Top-Left: Hearts, Bananas, Score, then active power-ups */}
         <div className="flex flex-col items-start gap-2">
-        <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[#3C7A47]/50 bg-[#0B1D13]/88 px-4 py-2.5 text-sm shadow-md">
+        <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[#8A5A33]/50 bg-[#24170F]/88 px-4 py-2.5 text-sm shadow-md">
           {/* Hearts */}
           <div className="flex items-center gap-1.5" aria-label={t('hearts', { n: hud.hearts, max: hud.maxHearts })}>
             {Array.from({ length: Math.max(hud.maxHearts, hud.hearts) }).map((_, i) => {
@@ -171,7 +171,7 @@ export function GameHud({
                   key={i}
                   viewBox="0 0 24 24"
                   className={`h-5 w-5 transition-transform duration-150 ${
-                    bonus ? 'text-[#FACC15] scale-100' : filled ? 'text-[#FB7185] scale-100' : 'text-[#475569]/55 scale-90'
+                    bonus ? 'text-[#FFD23F] scale-100' : filled ? 'text-[#FB7185] scale-100' : 'text-[#475569]/55 scale-90'
                   }`}
                   fill="currentColor"
                   aria-hidden="true"
@@ -185,14 +185,14 @@ export function GameHud({
             </span>
           </div>
 
-          <span className="h-4 w-px bg-[#F7F9F2]/15" aria-hidden="true" />
+          <span className="h-4 w-px bg-[#FFF6D8]/15" aria-hidden="true" />
 
           {/* Bananas */}
           <div className="flex items-center gap-1.5" aria-label={t('bananasOf', { n: hud.bananasCollected, max: hud.bananasTotal })}>
             <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
               <path
                 d="M4 6 C14 3, 20 10, 19 19 C13 13, 8 10, 4 6 Z"
-                fill="#FACC15"
+                fill="#FFD23F"
                 stroke="#92400E"
                 strokeWidth="1.6"
               />
@@ -202,12 +202,12 @@ export function GameHud({
             </span>
           </div>
 
-          <span className="h-4 w-px bg-[#F7F9F2]/15" aria-hidden="true" />
+          <span className="h-4 w-px bg-[#FFF6D8]/15" aria-hidden="true" />
 
           {/* Score */}
           <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-[#B7CEBC]">{t('score')}</span>
-            <span className="font-mono-tabular font-bold text-[#F7F9F2]">
+            <span className="text-xs font-medium text-[#E9D9B8]">{t('score')}</span>
+            <span className="font-mono-tabular font-bold text-[#FFF6D8]">
               {hud.score.toLocaleString()}
             </span>
           </div>
@@ -220,12 +220,12 @@ export function GameHud({
         <div className={`${hud.timeTrial ? 'flex' : 'hidden md:flex'} flex-col items-center gap-2`}>
           {hud.timeTrial && (
             <div
-              className="flex flex-col items-center rounded-xl border border-[#F7F9F2]/30 bg-[#0B1D13]/90 px-4 py-1.5 text-center shadow-md"
+              className="flex flex-col items-center rounded-xl border border-[#FFF6D8]/30 bg-[#24170F]/90 px-4 py-1.5 text-center shadow-md"
               role="timer"
               aria-label={t('timeIs', { time: formatTrialTime(hud.trialMs) })}
             >
-              <span className="flex items-center gap-1.5 font-mono-tabular text-xl font-bold text-[#F7F9F2]">
-                <Timer className="h-4 w-4 text-[#FACC15]" aria-hidden="true" />
+              <span className="flex items-center gap-1.5 font-mono-tabular text-xl font-bold text-[#FFF6D8]">
+                <Timer className="h-4 w-4 text-[#FFD23F]" aria-hidden="true" />
                 {formatTrialTime(hud.trialMs).slice(0, -1)}
               </span>
               {hud.trialBestMs !== null && (
@@ -239,8 +239,8 @@ export function GameHud({
               )}
             </div>
           )}
-          <div className={`${hud.timeTrial ? 'hidden' : 'flex'} flex-col items-center rounded-xl border border-[#3C7A47]/40 bg-[#0B1D13]/82 px-4 py-2 text-center shadow-md`}>
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#F7F9F2]">
+          <div className={`${hud.timeTrial ? 'hidden' : 'flex'} flex-col items-center rounded-xl border border-[#8A5A33]/40 bg-[#24170F]/82 px-4 py-2 text-center shadow-md`}>
+            <div className="flex items-center gap-2 text-sm font-semibold text-[#FFF6D8]">
               <span>
                 {hud.stageIndex === DAILY_INDEX
                   ? t('dailyChallenge')
@@ -249,7 +249,7 @@ export function GameHud({
                     }`}
               </span>
               <span aria-hidden="true">·</span>
-              <span className="text-[#FACC15]">
+              <span className="text-[#FFD23F]">
                 {hud.stageIndex === DAILY_INDEX ? categoryName(dailyTier()) : hud.stageName}
               </span>
             </div>
@@ -262,10 +262,10 @@ export function GameHud({
 
           {hud.bossName && (
             <div
-              className={`${hud.timeTrial ? 'hidden md:flex' : 'flex'} flex-col items-center gap-1.5 rounded-xl border border-[#FB7185]/45 bg-[#0B1D13]/90 px-4 py-2 shadow-lg`}
+              className={`${hud.timeTrial ? 'hidden md:flex' : 'flex'} flex-col items-center gap-1.5 rounded-xl border border-[#FB7185]/45 bg-[#24170F]/90 px-4 py-2 shadow-lg`}
               aria-label={t('bossHp', { name: hud.bossName, hp: hud.bossHp, max: hud.bossMaxHp })}
             >
-              <div className="flex items-center gap-3 text-xs font-bold tracking-wide text-[#F7F9F2]">
+              <div className="flex items-center gap-3 text-xs font-bold tracking-wide text-[#FFF6D8]">
                 <span>{hud.bossName}</span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono-tabular text-[#FB7185]">
@@ -293,7 +293,7 @@ export function GameHud({
             onClick={onToggleMute}
             aria-label={muted ? t('unmuteAudio') : t('muteAudio')}
             title={muted ? t('unmuteHint') : t('muteHint')}
-            className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#3C7A47]/50 bg-[#0B1D13]/88 text-[#F7F9F2] shadow-md transition-colors duration-150 hover:bg-[#193B27] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]"
+            className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#8A5A33]/50 bg-[#24170F]/88 text-[#FFF6D8] shadow-md transition-colors duration-150 hover:bg-[#4A2F1F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFD23F]"
           >
             {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
           </button>
@@ -302,7 +302,7 @@ export function GameHud({
             onClick={onPause}
             aria-label={t('pauseGame')}
             title={t('pauseHint')}
-            className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#3C7A47]/50 bg-[#0B1D13]/88 text-[#F7F9F2] shadow-md transition-colors duration-150 hover:bg-[#193B27] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]"
+            className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#8A5A33]/50 bg-[#24170F]/88 text-[#FFF6D8] shadow-md transition-colors duration-150 hover:bg-[#4A2F1F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFD23F]"
           >
             <Pause className="h-5 w-5" />
           </button>

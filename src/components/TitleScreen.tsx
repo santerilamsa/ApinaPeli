@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Award, CalendarDays, Settings, Star, Timer, Trophy, UserRound, Volume2, VolumeX } from 'lucide-react';
+import { Award, CalendarDays, Play, Settings, Star, Timer, Trophy, UserRound, Volume2, VolumeX } from 'lucide-react';
 import { getDaily, msUntilNextDaily } from '../game/daily';
 import type { PlayMode } from '../App';
 import type { AccountState } from '../lib/account';
@@ -46,6 +46,12 @@ interface TitleScreenProps {
   /** Today's daily best on this device, or null if not cleared today. */
   dailyBest: number | null;
 }
+
+const dockButton =
+  'flex min-h-[60px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-bold text-[#FFF6D8] hover:bg-[#4A2F1F] sm:text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFD23F]';
+
+const roundButton =
+  'flex h-11 w-11 items-center justify-center rounded-full border-2 border-[#8A5A33] bg-[#2E1D14]/90 text-[#FFF6D8] hover:bg-[#4A2F1F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFD23F]';
 
 export function TitleScreen({
   bestScore,
@@ -107,7 +113,7 @@ export function TitleScreen({
   };
 
   return (
-    <div className="relative h-dvh w-full overflow-hidden bg-[#0B1D13] text-[#F7F9F2]">
+    <div className="relative h-dvh w-full overflow-hidden bg-[#24170F] text-[#FFF6D8]">
       {/* Illustrated Key Art Backdrop with CSS Fallback */}
       {!imgFailed ? (
         <img
@@ -122,7 +128,7 @@ export function TitleScreen({
           className="absolute inset-0"
           style={{
             background:
-              'radial-gradient(circle at 74% 38%, rgba(250, 204, 21, 0.28), transparent 46%), linear-gradient(135deg, #0B1D13 0%, #1B4332 58%, #2D6A4F 100%)',
+              'radial-gradient(circle at 74% 38%, rgba(250, 204, 21, 0.28), transparent 46%), linear-gradient(135deg, #24170F 0%, #1B4332 58%, #2D6A4F 100%)',
           }}
         />
       )}
@@ -132,87 +138,59 @@ export function TitleScreen({
         className="absolute inset-0 pointer-events-none"
         style={{
           background:
-            'linear-gradient(90deg, rgba(8, 22, 14, 0.92) 0%, rgba(11, 29, 19, 0.78) 38%, rgba(11, 29, 19, 0.22) 68%, rgba(11, 29, 19, 0.08) 100%)',
+            'linear-gradient(90deg, rgba(20, 12, 7, 0.92) 0%, rgba(36, 23, 15, 0.78) 38%, rgba(36, 23, 15, 0.22) 68%, rgba(36, 23, 15, 0.08) 100%)',
         }}
       />
       <div
         className="absolute inset-x-0 bottom-0 h-32 pointer-events-none"
         style={{
-          background: 'linear-gradient(to top, rgba(8, 22, 14, 0.88), transparent)',
+          background: 'linear-gradient(to top, rgba(20, 12, 7, 0.88), transparent)',
         }}
       />
 
-      {/* Top-Right Install & Sound Controls */}
-      <div className="absolute top-5 right-6 z-20 flex items-center gap-3">
-        <PWAInstallButton />
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          aria-label={t('settings')}
-          title={t('settings')}
-          className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#F7F9F2]/20 bg-[#0B1D13]/80 text-[#F7F9F2] transition-colors duration-150 hover:bg-[#193B27] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]"
-        >
-          <Settings className="h-5 w-5" />
-        </button>
-        <button
-          type="button"
-          onClick={onToggleMute}
-          aria-label={muted ? t('unmuteAudio') : t('muteAudio')}
-          className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#F7F9F2]/20 bg-[#0B1D13]/80 text-[#F7F9F2] transition-colors duration-150 hover:bg-[#193B27] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]"
-        >
-          {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
-        </button>
-      </div>
-
-      {/* Left-Aligned Hero Lockup Over Calm Negative Space */}
-      {/* Scrolls vertically when the menu is taller than the screen (phone in landscape). */}
-      <div className="relative z-10 flex h-full flex-col justify-between overflow-y-auto overscroll-contain [touch-action:pan-y] px-6 py-8 sm:px-12 sm:py-12 lg:px-16">
-        <div className="my-auto max-w-lg">
-          {/* Bespoke Inline SVG Title Lockup */}
-          <div className="mb-4">
-            <svg
-              viewBox="0 0 420 104"
-              className="w-full max-w-[390px] h-auto overflow-visible"
-              role="img"
-              aria-label="Apinarata"
+      {/* One column over the calm left side of the art. It scrolls, and the start key stays in view. */}
+      <div className="relative z-10 h-full overflow-y-auto overscroll-contain [touch-action:pan-y] px-3.5 pt-18 pb-6 sm:px-10 [@media(max-height:500px)]:pt-16 lg:px-16">
+        {/* Top-right install, settings and sound */}
+        <div className="absolute top-4 right-4 z-20 flex items-center gap-2">
+          <PWAInstallButton />
+          <button type="button" onClick={onOpenSettings} aria-label={t('settings')} title={t('settings')} className={roundButton}>
+            <Settings className="h-5 w-5" />
+          </button>
+          <button type="button" onClick={onToggleMute} aria-label={muted ? t('unmuteAudio') : t('muteAudio')} className={roundButton}>
+            {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+          </button>
+        </div>
+        {/* One column on phones; on wide screens the stage map and start key sit beside the worlds. */}
+        <div className="mx-auto flex w-full max-w-md flex-col gap-3 sm:mx-0 [@media(min-width:700px)_and_(orientation:landscape)]:grid [@media(min-width:700px)_and_(orientation:landscape)]:max-w-4xl [@media(min-width:700px)_and_(orientation:landscape)]:grid-cols-2 [@media(min-width:700px)_and_(orientation:landscape)]:items-start [@media(min-width:700px)_and_(orientation:landscape)]:gap-x-5">
+          <div className="contents [@media(min-width:700px)_and_(orientation:landscape)]:col-start-1 [@media(min-width:700px)_and_(orientation:landscape)]:row-start-1 [@media(min-width:700px)_and_(orientation:landscape)]:flex [@media(min-width:700px)_and_(orientation:landscape)]:flex-col [@media(min-width:700px)_and_(orientation:landscape)]:gap-3">
+          <header>
+            <h1
+              className="font-display text-6xl leading-none text-[#FFD23F] sm:text-7xl [@media(max-height:500px)]:text-5xl"
+              style={{ textShadow: '0 4px 0 #6B3F14, 0 8px 20px rgba(0,0,0,0.45)' }}
             >
-              {/* Stylized Monkey Tail & Golden Banana Leaf Crest */}
-              <path
-                d="M16 32 C 8 10, 42 4, 46 22 C 49 36, 28 38, 32 24"
-                fill="none"
-                stroke="#FACC15"
-                strokeWidth="5"
-                strokeLinecap="round"
-              />
-              <path
-                d="M54 26 C 68 10, 92 12, 102 22 C 86 30, 68 32, 54 26 Z"
-                fill="#4ADE80"
-              />
-              {/* One word on one line: "Apina" white, "rata" yellow */}
-              <text
-                x="12"
-                y="88"
-                fontFamily="'Bricolage Grotesque', system-ui, sans-serif"
-                fontWeight="800"
-                fontSize="58"
-                letterSpacing="-1.5"
-              >
-                <tspan fill="#F7F9F2">Apina</tspan>
-                <tspan fill="#FACC15">rata</tspan>
-              </text>
-            </svg>
-          </div>
-
-          <p className="mb-5 max-w-md text-base leading-relaxed text-[#D8E6D9]">
-            {t('tagline')}
-          </p>
+              Apinarata
+            </h1>
+            <p className="mt-3 text-sm leading-relaxed font-semibold text-[#FFF6D8] [text-shadow:0_1px_4px_rgba(0,0,0,0.9)] [@media(max-height:700px)]:hidden">
+              {t('tagline')}
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-bold text-[#FFF6D8] [text-shadow:0_1px_4px_rgba(0,0,0,0.9)]">
+              <span className="flex items-center gap-1.5" aria-label={t('starsCollected', { n: starsEarned, max: MAX_STARS })}>
+                <Star className="h-4 w-4 fill-[#FFD23F] text-[#FFD23F]" aria-hidden="true" />
+                <span className="font-mono-tabular">
+                  {starsEarned}/{MAX_STARS}
+                </span>
+                {t('stars')}
+              </span>
+              {bestScore > 0 && (
+                <span>
+                  {t('bestScore')} <span className="font-mono-tabular text-[#FFD23F]">{bestScore.toLocaleString()}</span>
+                </span>
+              )}
+            </div>
+          </header>
 
           {/* Mode switch: Adventure (stars, unlocks) or Time Trial (race the clock and your ghost) */}
-          <div
-            className="mb-3 inline-grid grid-cols-2 gap-1 rounded-xl border border-[#F7F9F2]/15 bg-[#0B1D13]/75 p-1"
-            role="tablist"
-            aria-label={t('gameMode')}
-          >
+          <div className="grid grid-cols-2 gap-1 rounded-2xl border-2 border-[#8A5A33] bg-[#24170F]/90 p-1" role="tablist" aria-label={t('gameMode')}>
             {(
               [
                 ['adventure', t('adventure'), Star],
@@ -229,8 +207,8 @@ export function TitleScreen({
                   disabled={disabled}
                   title={disabled ? t('trialLockedHint') : undefined}
                   onClick={() => switchMode(m)}
-                  className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-4 text-sm font-semibold whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40 ${
-                    mode === m ? 'bg-[#F7F9F2] text-[#0B1D13]' : 'text-[#D8E6D9] hover:bg-[#193B27]'
+                  className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-extrabold whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40 ${
+                    mode === m ? 'bg-[#FFF6D8] text-[#24170F]' : 'text-[#E9D9B8] hover:bg-[#4A2F1F]'
                   }`}
                 >
                   <Icon className="h-4 w-4" aria-hidden="true" />
@@ -240,12 +218,13 @@ export function TitleScreen({
             })}
           </div>
 
-          {/* Difficulty categories: each has its own chain of 5 stages */}
-          <div className="mb-2 flex flex-wrap gap-2" role="tablist" aria-label={t('difficulty')}>
+          {/* Worlds, each tile painted with that world's own sky and ground */}
+          <div className="grid grid-cols-3 gap-1.5" role="tablist" aria-label={t('difficulty')}>
             {CATEGORIES.map((c) => {
               const active = c.id === category.id;
               const disabled = trial && clearedIn(c.stages).length === 0;
               const stars = categoryStars(progress, c.id);
+              const theme = STAGES[c.stages[0]].theme;
               return (
                 <button
                   key={c.id}
@@ -253,29 +232,37 @@ export function TitleScreen({
                   role="tab"
                   aria-selected={active}
                   disabled={disabled}
-                  title={disabled ? t('trialLockedCategoryHint', { category: categoryName(c.id) }) : undefined}
+                  title={disabled ? t('trialLockedCategoryHint', { category: categoryName(c.id) }) : categoryName(c.id)}
                   onClick={() => selectCategory(c.stages, c.id)}
-                  className={`flex min-h-[40px] items-center gap-2 rounded-xl border px-3.5 text-sm font-bold whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40 ${
-                    active
-                      ? 'border-[#FACC15] bg-[#FACC15]/15 text-[#FACC15]'
-                      : 'border-[#F7F9F2]/15 bg-[#0B1D13]/75 text-[#D8E6D9] hover:bg-[#193B27]'
+                  className={`flex min-w-0 flex-col overflow-hidden rounded-xl border-2 bg-[#2E1D14]/95 text-left disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFD23F] ${
+                    active ? 'border-[#FFD23F] ring-2 ring-[#FFD23F]/50' : 'border-[#8A5A33]/70 hover:border-[#C4AD8B]'
                   }`}
                 >
-                  <span className="flex flex-col items-start leading-tight">
-                    <span>{t(`world_${c.id}` as TKey)}</span>
-                    <span className="text-[10px] font-semibold opacity-75">{categoryName(c.id)}</span>
+                  <span
+                    className="flex h-5 w-full items-center justify-end px-1"
+                    style={{ background: `linear-gradient(90deg, ${theme.skyTop}, ${theme.skyBottom} 55%, ${theme.mossTop})` }}
+                  >
+                    <span className="font-mono-tabular flex items-center gap-0.5 rounded-full bg-[#24170F]/85 px-1.5 text-[10px] leading-4 font-extrabold text-[#FFD23F]">
+                      <Star className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
+                      {stars}/{c.stages.length * 3}
+                    </span>
                   </span>
-                  <span className="flex items-center gap-0.5 font-mono-tabular text-xs font-semibold opacity-80">
-                    <Star className="h-3 w-3 fill-current" aria-hidden="true" />
-                    {stars}/{c.stages.length * 3}
+                  <span className="flex w-full flex-col px-1.5 py-1 leading-tight sm:px-2">
+                    <span className={`truncate text-xs font-extrabold sm:text-[13px] ${active ? 'text-[#FFD23F]' : 'text-[#FFF6D8]'}`}>
+                      {t(`world_${c.id}` as TKey)}
+                    </span>
+                    <span className="truncate text-[10px] font-bold text-[#C4AD8B]">{categoryName(c.id)}</span>
                   </span>
                 </button>
               );
             })}
           </div>
 
-          {/* Stages of the chosen category */}
-          <div className="mb-5">
+          </div>
+
+          <div className="contents [@media(min-width:700px)_and_(orientation:landscape)]:col-start-2 [@media(min-width:700px)_and_(orientation:landscape)]:row-span-2 [@media(min-width:700px)_and_(orientation:landscape)]:row-start-1 [@media(min-width:700px)_and_(orientation:landscape)]:flex [@media(min-width:700px)_and_(orientation:landscape)]:flex-col [@media(min-width:700px)_and_(orientation:landscape)]:gap-1">
+          {/* Stages of the chosen world */}
+          <div className="shrink-0 overflow-hidden rounded-2xl border-2 border-[#8A5A33] bg-[#2E1D14]/95">
             <WorldMap
               category={category}
               progress={progress}
@@ -287,54 +274,47 @@ export function TitleScreen({
             />
 
             {STAGES[selectedStage] && (
-              <div className="mt-2.5 flex flex-col gap-1.5 text-xs font-medium text-[#C7DACB]">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold text-[#FACC15]">
-                    {category.stages.indexOf(selectedStage) + 1}. {STAGES[selectedStage].name}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span>{stageSubtitle(STAGES[selectedStage].id, STAGES[selectedStage].subtitle)}</span>
-                </div>
+              <div className="flex flex-col gap-1.5 px-3 py-2.5 text-xs [@media(max-height:500px)]:gap-0.5 [@media(max-height:500px)]:py-1.5 font-semibold text-[#E9D9B8]">
+                <h2 className="font-display text-xl leading-tight text-[#FFF6D8]">
+                  {category.stages.indexOf(selectedStage) + 1}. {STAGES[selectedStage].name}
+                </h2>
+                <p>{stageSubtitle(STAGES[selectedStage].id, STAGES[selectedStage].subtitle)}</p>
                 {trial && selectedPlayable && (
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <p>
                     {selectedTrialBest ? (
-                      <span>
+                      <>
                         {t('bestTime')}{' '}
-                        <span className="font-mono-tabular font-bold text-[#F7F9F2]">
+                        <span className="font-mono-tabular font-extrabold text-[#FFF6D8]">
                           {formatTrialTime(selectedTrialBest.timeMs)}
                         </span>
-                        {` · ${t('raceGhost')}`}
-                      </span>
+                        . {t('raceGhost')}
+                      </>
                     ) : (
-                      <span>{t('noTimeYet')}</span>
+                      t('noTimeYet')
                     )}
-                  </div>
+                  </p>
                 )}
                 {!trial && selectedUnlocked && (
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <span className={selectedRecord.cleared ? 'text-[#FACC15]' : ''}>
-                      {selectedRecord.cleared ? '★' : '☆'} {t('clearStar')}
-                    </span>
-                    <span className={selectedRecord.allBananas ? 'text-[#FACC15]' : ''}>
-                      {selectedRecord.allBananas ? '★' : '☆'} {t('allBananasStar')}
-                    </span>
-                    <span className={selectedRecord.noHit ? 'text-[#FACC15]' : ''}>
-                      {selectedRecord.noHit ? '★' : '☆'} {t('noHitsStar')}
-                    </span>
+                    {(
+                      [
+                        [selectedRecord.cleared, t('clearStar')],
+                        [selectedRecord.allBananas, t('allBananasStar')],
+                        [selectedRecord.noHit, t('noHitsStar')],
+                      ] as const
+                    ).map(([on, label]) => (
+                      <span key={label} className={`flex items-center gap-1 ${on ? 'text-[#FFD23F]' : ''}`}>
+                        <Star className={`h-3.5 w-3.5 ${on ? 'fill-current' : ''}`} aria-hidden="true" />
+                        {label}
+                      </span>
+                    ))}
                     {selectedRecord.bestScore > 0 && (
                       <span>
                         {t('best')}{' '}
-                        <span className="font-mono-tabular font-bold text-[#F7F9F2]">
+                        <span className="font-mono-tabular font-extrabold text-[#FFF6D8]">
                           {selectedRecord.bestScore.toLocaleString()}
+                          {selectedRecord.bestTime !== null && `, ${selectedRecord.bestTime}s`}
                         </span>
-                        {selectedRecord.bestTime !== null && (
-                          <>
-                            {' · '}
-                            <span className="font-mono-tabular font-bold text-[#F7F9F2]">
-                              {selectedRecord.bestTime}s
-                            </span>
-                          </>
-                        )}
                       </span>
                     )}
                   </div>
@@ -343,90 +323,58 @@ export function TitleScreen({
             )}
           </div>
 
-          {/* Primary Start CTA */}
-          <div className="flex flex-wrap items-center gap-5">
+          {/* Start: sticks to the bottom edge whenever the menu is taller than the screen */}
+          <div className="sticky bottom-0 z-10 py-2">
             <button
               type="button"
               onClick={() => (trial ? onStartTrial(selectedStage) : onStart(selectedStage))}
               disabled={!selectedPlayable}
-              className="flex min-h-[48px] items-center gap-2 rounded-xl bg-[#FACC15] px-8 py-3 font-display text-lg font-bold text-[#0B1D13] shadow-lg transition-transform duration-150 hover:-translate-y-0.5 hover:bg-[#FDE047] active:translate-y-0 disabled:opacity-50 disabled:hover:translate-y-0 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F7F9F2]"
+              className="btn-play font-display flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl px-6 text-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFF6D8]"
             >
-              {trial && <Timer className="h-5 w-5" aria-hidden="true" />}
+              {trial ? <Timer className="h-6 w-6" aria-hidden="true" /> : <Play className="h-6 w-6 fill-current" aria-hidden="true" />}
               {trial ? t('startTimeTrial') : t('startGame')}
             </button>
-
-            {onOpenLeaderboard && (
-              <button
-                type="button"
-                onClick={onOpenLeaderboard}
-                className="flex min-h-[48px] items-center gap-2 rounded-xl border border-[#F7F9F2]/25 bg-[#0B1D13]/75 px-4 text-sm font-semibold text-[#F7F9F2] hover:bg-[#193B27] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]"
-              >
-                <Trophy className="h-4 w-4 text-[#FACC15]" aria-hidden="true" />
-                {t('leaderboard')}
-              </button>
-            )}
-
-            {onOpenAccount && account && (
-              <button
-                type="button"
-                onClick={onOpenAccount}
-                className="flex min-h-[48px] items-center gap-2 rounded-xl border border-[#F7F9F2]/25 bg-[#0B1D13]/75 px-4 text-sm font-semibold text-[#F7F9F2] hover:bg-[#193B27] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]"
-              >
-                <UserRound
-                  className={`h-4 w-4 ${account.kind === 'member' ? 'text-[#6EE7B7]' : 'text-[#FACC15]'}`}
-                  aria-hidden="true"
-                />
-                {account.kind === 'member' ? t('account') : t('signIn')}
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={onOpenAchievements}
-              className="flex min-h-[48px] items-center gap-2 rounded-xl border border-[#F7F9F2]/25 bg-[#0B1D13]/75 px-4 text-sm font-semibold text-[#F7F9F2] hover:bg-[#193B27] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]"
-            >
-              <Award className="h-4 w-4 text-[#FACC15]" aria-hidden="true" />
-              {t('achievements')}
-              <span className="font-mono-tabular text-xs text-[#9CB8A3]">{achievementCount}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenWardrobe}
-              className="flex min-h-[48px] items-center gap-1.5 rounded-xl border border-[#F7F9F2]/25 bg-[#0B1D13]/75 pl-2 pr-4 text-sm font-semibold text-[#F7F9F2] hover:bg-[#193B27] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]"
-            >
-              <MonkeyPreview outfit={outfit} size={34} />
-              {t('wardrobe')}
-            </button>
-
-            <div className="flex flex-col gap-1 text-sm font-medium text-[#D8E6D9]">
-              <div className="flex items-center gap-2" aria-label={t('starsCollected', { n: starsEarned, max: MAX_STARS })}>
-                <Star className="h-4 w-4 fill-[#FACC15] text-[#FACC15]" aria-hidden="true" />
-                <span className="font-mono-tabular font-bold text-[#FACC15]">
-                  {starsEarned}/{MAX_STARS}
-                </span>
-                <span>{t('stars')}</span>
-              </div>
-              {bestScore > 0 && (
-                <div className="flex items-center gap-2.5">
-                  <span>{t('bestScore')}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono-tabular font-bold text-[#FACC15]">
-                    {bestScore.toLocaleString()}
-                  </span>
-                </div>
-              )}
-            </div>
           </div>
+
+          </div>
+
+          <div className="contents [@media(min-width:700px)_and_(orientation:landscape)]:col-start-1 [@media(min-width:700px)_and_(orientation:landscape)]:row-start-2 [@media(min-width:700px)_and_(orientation:landscape)]:flex [@media(min-width:700px)_and_(orientation:landscape)]:flex-col [@media(min-width:700px)_and_(orientation:landscape)]:gap-3">
+          <nav className="flex gap-1 rounded-2xl border-2 border-[#8A5A33]/70 bg-[#2E1D14]/95 p-1">
+            {onOpenLeaderboard && (
+              <button type="button" onClick={onOpenLeaderboard} className={dockButton}>
+                <Trophy className="h-6 w-6 text-[#FFD23F]" aria-hidden="true" />
+                <span className="max-w-full truncate">{t('leaderboard')}</span>
+              </button>
+            )}
+            {onOpenAccount && account && (
+              <button type="button" onClick={onOpenAccount} className={dockButton}>
+                <UserRound className={`h-6 w-6 ${account.kind === 'member' ? 'text-[#6EE7B7]' : 'text-[#FFD23F]'}`} aria-hidden="true" />
+                <span className="max-w-full truncate">{account.kind === 'member' ? t('account') : t('signIn')}</span>
+              </button>
+            )}
+            <button type="button" onClick={onOpenAchievements} className={dockButton}>
+              <span className="relative">
+                <Award className="h-6 w-6 text-[#FFD23F]" aria-hidden="true" />
+                <span className="font-mono-tabular absolute -top-1 left-5 rounded-full bg-[#5E3D28] px-1.5 text-[10px] leading-4">
+                  {achievementCount}
+                </span>
+              </span>
+              <span className="max-w-full truncate">{t('achievements')}</span>
+            </button>
+            <button type="button" onClick={onOpenWardrobe} className={dockButton}>
+              <span className="flex h-6 items-center">
+                <MonkeyPreview outfit={outfit} size={30} />
+              </span>
+              <span className="max-w-full truncate">{t('wardrobe')}</span>
+            </button>
+          </nav>
 
           {/* Daily challenge: a new generated stage every day */}
           <DailyCard onStart={onStartDaily} best={dailyBest} />
-        </div>
 
-        {/* Single Flat Control-Hint Line */}
-        <p className="text-sm font-medium tracking-wide text-[#B7CEBC]">
-          {t('controlsHint')}
-        </p>
+          <p className="hidden text-xs font-semibold text-[#E9D9B8] desktop:block">{t('controlsHint')}</p>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -441,25 +389,17 @@ function DailyCard({ onStart, best }: { onStart: () => void; best: number | null
     <button
       type="button"
       onClick={onStart}
-      className="mt-4 flex w-full max-w-md items-center gap-3 rounded-xl border border-[#38BDF8]/40 bg-[#0B1D13]/80 px-4 py-3 text-left hover:bg-[#12304A]/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
+      className="flex w-full shrink-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border-2 border-[#38BDF8]/60 bg-[#12304A]/95 px-4 py-3 text-left hover:bg-[#184064] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
     >
-      <CalendarDays className="h-6 w-6 shrink-0 text-[#38BDF8]" aria-hidden="true" />
+      <CalendarDays className="h-7 w-7 shrink-0 text-[#7DD3FC]" aria-hidden="true" />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="font-display text-base font-bold text-[#F7F9F2]">
-          {t('dailyChallenge')}
-          <span className="ml-2 text-xs font-semibold text-[#7DD3FC]">{categoryName(daily.tier)}</span>
+        <span className="font-display text-lg leading-tight text-[#FFF6D8]">{t('dailyChallenge')}</span>
+        <span className="text-xs font-semibold text-[#BAE6FD]">
+          {categoryName(daily.tier)}. {best !== null ? t('dailyClearedToday', { score: best.toLocaleString() }) : t('dailyPitch')}
         </span>
-        <span className="truncate text-xs text-[#9CB8A3]">
-          {best !== null
-            ? t('dailyClearedToday', { score: best.toLocaleString() })
-            : t('dailyPitch')}
-          {' · '}
-          {t('dailyNewIn', { h, m })}
-        </span>
+        <span className="text-xs font-semibold text-[#7DD3FC]">{t('dailyNewIn', { h, m })}</span>
       </span>
-      <span className="shrink-0 rounded-lg bg-[#38BDF8] px-3 py-1.5 text-sm font-bold text-[#0B1D13]">
-        {t('dailyStart')}
-      </span>
+      <span className="font-display w-full rounded-xl bg-[#7DD3FC] px-3 py-1.5 text-center text-base text-[#0C2436]">{t('dailyStart')}</span>
     </button>
   );
 }

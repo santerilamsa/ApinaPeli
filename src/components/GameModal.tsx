@@ -93,31 +93,31 @@ export function GameModal({
 
   return (
     <div
-      className="fixed inset-0 z-30 flex overflow-y-auto overscroll-contain [touch-action:pan-y] bg-[#06110B]/76 p-5"
+      className="fixed inset-0 z-30 flex overflow-y-auto overscroll-contain [touch-action:pan-y] bg-[#140C07]/76 p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="game-modal-title"
     >
       {/* m-auto centres the card but lets it scroll from the top when taller than a landscape phone screen. */}
-      <div className="m-auto w-full max-w-md rounded-2xl border border-[#3C7A47]/60 bg-[#10261A] p-7 text-[#F7F9F2] shadow-2xl">
+      <div className="m-auto w-full max-w-md rounded-2xl border border-[#8A5A33]/60 bg-[#2E1D14] p-7 text-[#FFF6D8] shadow-2xl">
         <h2
           id="game-modal-title"
           className={`font-display text-3xl font-extrabold tracking-tight ${
             isVictory || isStageClear || isTrialClear || isDailyClear
-              ? 'text-[#FACC15]'
+              ? 'text-[#FFD23F]'
               : isGameOver
                 ? 'text-[#FB7185]'
-                : 'text-[#F7F9F2]'
+                : 'text-[#FFF6D8]'
           }`}
         >
           {heading}
         </h2>
-        <p className="mt-2 text-sm leading-relaxed text-[#C7DACB]">{subtitle}</p>
+        <p className="mt-2 text-sm leading-relaxed text-[#E9D9B8]">{subtitle}</p>
 
         {isTrialClear && summary && (
           <div className="mt-5 flex flex-col items-center gap-1 text-center">
-            <div className="flex items-center gap-2 font-mono-tabular text-4xl font-bold text-[#F7F9F2]">
-              <Timer className="h-7 w-7 text-[#FACC15]" aria-hidden="true" />
+            <div className="flex items-center gap-2 font-mono-tabular text-4xl font-bold text-[#FFF6D8]">
+              <Timer className="h-7 w-7 text-[#FFD23F]" aria-hidden="true" />
               {formatTrialTime(summary.timeMs)}
             </div>
             {trialPrevBestMs !== null && (
@@ -140,7 +140,7 @@ export function GameModal({
         )}
 
         {summary?.assist && (isTrialClear || isDailyClear || isStageClear || isVictory) && (
-          <p className="mt-3 text-center text-xs text-[#9CB8A3]">{t('assistNoBoard')}</p>
+          <p className="mt-3 text-center text-xs text-[#C4AD8B]">{t('assistNoBoard')}</p>
         )}
         {leaderboardEnabled && summary && !summary.assist && isTrialClear && <TrialSubmit summary={summary} />}
         {leaderboardEnabled && summary && !summary.assist && isDailyClear && (
@@ -165,17 +165,17 @@ export function GameModal({
             [t('noHitsStar'), run.noHit],
           ];
           return (
-            <div className="mt-5 flex flex-col items-center gap-2 text-[#F7F9F2]">
+            <div className="mt-5 flex flex-col items-center gap-2 text-[#FFF6D8]">
               <StarRow earned={earned} fresh={fresh} size="lg" />
-              <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs font-medium text-[#9CB8A3]">
+              <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs font-medium text-[#C4AD8B]">
                 {criteria.map(([label, ok]) => (
-                  <span key={label} className={ok ? 'text-[#FACC15]' : ''}>
+                  <span key={label} className={ok ? 'text-[#FFD23F]' : ''}>
                     {ok ? '★' : '☆'} {label}
                   </span>
                 ))}
               </div>
               {summary.treasureFound && (
-                <div className="text-xs font-semibold text-[#FDE047]">{t('treasureFound')}</div>
+                <div className="text-xs font-semibold text-[#FFE07A]">{t('treasureFound')}</div>
               )}
               {(newCount > 0 || newBest) && (
                 <div className="text-xs font-semibold text-[#6EE7B7]">
@@ -194,22 +194,22 @@ export function GameModal({
 
         {/* Summary Metrics for Clear / Victory / Game Over */}
         {summary && !isPaused && !inTrial && (
-          <div className="mt-6 grid grid-cols-3 gap-3 border-y border-[#F7F9F2]/12 py-4">
+          <div className="mt-6 grid grid-cols-3 gap-3 border-y border-[#FFF6D8]/12 py-4">
             <div>
-              <div className="text-xs font-medium text-[#9CB8A3]">{t('score')}</div>
-              <div className="mt-1 font-mono-tabular text-lg font-bold text-[#FACC15]">
+              <div className="text-xs font-medium text-[#C4AD8B]">{t('score')}</div>
+              <div className="mt-1 font-mono-tabular text-lg font-bold text-[#FFD23F]">
                 {summary.score.toLocaleString()}
               </div>
             </div>
             <div>
-              <div className="text-xs font-medium text-[#9CB8A3]">{t('bananas')}</div>
-              <div className="mt-1 font-mono-tabular text-lg font-bold text-[#F7F9F2]">
+              <div className="text-xs font-medium text-[#C4AD8B]">{t('bananas')}</div>
+              <div className="mt-1 font-mono-tabular text-lg font-bold text-[#FFF6D8]">
                 {summary.bananasCollected}/{summary.bananasTotal}
               </div>
             </div>
             <div>
-              <div className="text-xs font-medium text-[#9CB8A3]">{t('time')}</div>
-              <div className="mt-1 font-mono-tabular text-lg font-bold text-[#F7F9F2]">
+              <div className="text-xs font-medium text-[#C4AD8B]">{t('time')}</div>
+              <div className="mt-1 font-mono-tabular text-lg font-bold text-[#FFF6D8]">
                 {summary.elapsedSeconds}s
               </div>
             </div>
@@ -218,9 +218,9 @@ export function GameModal({
 
         {/* The all-time best belongs to adventure runs, not the daily challenge */}
         {!isPaused && !inTrial && !isDailyClear && bestScore > 0 && (
-          <div className="mt-4 flex items-center justify-between text-xs font-medium text-[#B7CEBC]">
+          <div className="mt-4 flex items-center justify-between text-xs font-medium text-[#E9D9B8]">
             <span>{t('bestScore')}</span>
-            <span className="font-mono-tabular font-bold text-[#FACC15]">
+            <span className="font-mono-tabular font-bold text-[#FFD23F]">
               {bestScore.toLocaleString()}
             </span>
           </div>
@@ -232,7 +232,7 @@ export function GameModal({
             <button
               type="button"
               onClick={onResume}
-              className="min-h-[46px] w-full rounded-xl bg-[#FACC15] px-5 py-2.5 font-display text-base font-bold text-[#0B1D13] transition-colors duration-150 hover:bg-[#FDE047] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F7F9F2]"
+              className="min-h-[46px] w-full rounded-xl bg-[#FFD23F] px-5 py-2.5 font-display text-base font-bold text-[#24170F] transition-colors duration-150 hover:bg-[#FFE07A] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFF6D8]"
             >
               {t('resume')}
             </button>
@@ -242,7 +242,7 @@ export function GameModal({
             <button
               type="button"
               onClick={onRestartStage}
-              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#FACC15] px-5 py-2.5 font-display text-base font-bold text-[#0B1D13] transition-colors duration-150 hover:bg-[#FDE047] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F7F9F2]"
+              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#FFD23F] px-5 py-2.5 font-display text-base font-bold text-[#24170F] transition-colors duration-150 hover:bg-[#FFE07A] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFF6D8]"
             >
               <CalendarDays className="h-4 w-4" aria-hidden="true" />
               {t('dailyAgain')}
@@ -253,7 +253,7 @@ export function GameModal({
             <button
               type="button"
               onClick={onRestartStage}
-              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#FACC15] px-5 py-2.5 font-display text-base font-bold text-[#0B1D13] transition-colors duration-150 hover:bg-[#FDE047] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F7F9F2]"
+              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#FFD23F] px-5 py-2.5 font-display text-base font-bold text-[#24170F] transition-colors duration-150 hover:bg-[#FFE07A] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFF6D8]"
             >
               <Timer className="h-4 w-4" aria-hidden="true" />
               {t('raceAgain')}
@@ -264,7 +264,7 @@ export function GameModal({
             <button
               type="button"
               onClick={onNextStage}
-              className="min-h-[46px] w-full rounded-xl bg-[#FACC15] px-5 py-2.5 font-display text-base font-bold text-[#0B1D13] transition-colors duration-150 hover:bg-[#FDE047] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F7F9F2]"
+              className="min-h-[46px] w-full rounded-xl bg-[#FFD23F] px-5 py-2.5 font-display text-base font-bold text-[#24170F] transition-colors duration-150 hover:bg-[#FFE07A] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFF6D8]"
             >
               {t('nextStage')}
             </button>
@@ -274,7 +274,7 @@ export function GameModal({
             <button
               type="button"
               onClick={onPlayAgain}
-              className="min-h-[46px] w-full rounded-xl bg-[#FACC15] px-5 py-2.5 font-display text-base font-bold text-[#0B1D13] transition-colors duration-150 hover:bg-[#FDE047] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F7F9F2]"
+              className="min-h-[46px] w-full rounded-xl bg-[#FFD23F] px-5 py-2.5 font-display text-base font-bold text-[#24170F] transition-colors duration-150 hover:bg-[#FFE07A] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFF6D8]"
             >
               {t('playAgain')}
             </button>
@@ -284,10 +284,10 @@ export function GameModal({
             <button
               type="button"
               onClick={onRestartStage}
-              className={`min-h-[44px] w-full rounded-xl px-5 py-2.5 font-display text-base font-bold transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15] ${
+              className={`min-h-[44px] w-full rounded-xl px-5 py-2.5 font-display text-base font-bold transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFD23F] ${
                 isGameOver
-                  ? 'bg-[#FACC15] text-[#0B1D13] hover:bg-[#FDE047]'
-                  : 'border border-[#F7F9F2]/20 bg-[#193B27] text-[#F7F9F2] hover:bg-[#224E35]'
+                  ? 'bg-[#FFD23F] text-[#24170F] hover:bg-[#FFE07A]'
+                  : 'border border-[#FFF6D8]/20 bg-[#4A2F1F] text-[#FFF6D8] hover:bg-[#5E3D28]'
               }`}
             >
               {inTrial ? t('retryTrial') : t('restartStage')}
@@ -298,9 +298,9 @@ export function GameModal({
             <button
               type="button"
               onClick={onOpenLeaderboard}
-              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#F7F9F2]/20 bg-[#193B27] px-5 py-2.5 font-display text-base font-bold text-[#F7F9F2] transition-colors duration-150 hover:bg-[#224E35] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]"
+              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#FFF6D8]/20 bg-[#4A2F1F] px-5 py-2.5 font-display text-base font-bold text-[#FFF6D8] transition-colors duration-150 hover:bg-[#5E3D28] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFD23F]"
             >
-              <Trophy className="h-4 w-4 text-[#FACC15]" aria-hidden="true" />
+              <Trophy className="h-4 w-4 text-[#FFD23F]" aria-hidden="true" />
               {t('leaderboard')}
             </button>
           )}
@@ -308,7 +308,7 @@ export function GameModal({
           <button
             type="button"
             onClick={onBackToTitle}
-            className="min-h-[44px] w-full rounded-xl border border-[#F7F9F2]/18 bg-transparent px-5 py-2.5 text-sm font-semibold text-[#D8E6D9] transition-colors duration-150 hover:bg-[#193B27]/60 hover:text-[#F7F9F2] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]"
+            className="min-h-[44px] w-full rounded-xl border border-[#FFF6D8]/18 bg-transparent px-5 py-2.5 text-sm font-semibold text-[#E9D9B8] transition-colors duration-150 hover:bg-[#4A2F1F]/60 hover:text-[#FFF6D8] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFD23F]"
           >
             {t('backToTitle')}
           </button>
