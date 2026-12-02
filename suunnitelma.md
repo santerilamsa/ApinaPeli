@@ -54,8 +54,11 @@ Merkinnät: ⭐ = suositeltu seuraavaksi, (S) = pieni työ, (M) = keskikokoinen,
   kentän data on mukana; maailmojen kentät voisi ladata vasta, kun niitä pelataan
 - **Suorituskyky vanhoilla puhelimilla (M):** piirron keventäminen (esim.
   maisemien välimuisti), FPS-mittari asetuksiin
-- **Automaattiset testit (M):** bottiajot (kentät, pomot, aarteet) skriptiksi, jotta
-  jokaisen muutoksen jälkeen voi tarkistaa kaikki 56 kenttää yhdellä komennolla
+- **Bottiajot testeiksi (M):** kentät, pomot ja aarteet skriptiksi, jotta jokaisen
+  muutoksen jälkeen voi tarkistaa kaikki 72 kenttää yhdellä komennolla
+- **GitHub Actions (S):** `npm test` ja `npm run lint` jokaisesta pushista
+- **Firestoren sääntöjen testit (S):** `@firebase/rules-unit-testing` emulaattorilla
+- **Fysiikkatestit (M):** hypyn korkeus, tuplahyppy ja coyote time
 - **Koodin jako (M):** `engine.ts` ja `renderer.ts` ovat isoja; pomot ja maailmat
   omiin tiedostoihinsa
 
@@ -67,6 +70,10 @@ Merkinnät: ⭐ = suositeltu seuraavaksi, (S) = pieni työ, (M) = keskikokoinen,
   ja tuntuma on hyvä tarkistaa oikealla pelaajalla
 
 ## Valmiit (viimeisimmät)
+- **Testit Vitestillä** (`npm test`): tallennus ja edistyminen, kenttägeneraattori,
+  päivän haaste ja kaikkien 72 kentän datan tarkistus
+- **Sukelluskenttien banaanikorjaus:** banaaneja oli kiviseinien sisällä, joten
+  "kaikki banaanit" -tähteä ei voinut saada
 - **Uudet esteet kaikkiin kenttiin** (myös vanhoihin): heiluvat piikkipallot,
   putoavat kivet, tuulettimet, katkeavat köysisillat, ovet ja painonapit
 - **Salaiset huoneet:** halkeillut kohta murtuu kolmannella laskeutumisella

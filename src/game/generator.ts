@@ -835,7 +835,11 @@ export function generateWaterStage(spec: GenSpec) {
         bubbleVents.push({ x: mid + (type === 'dive' ? 90 : 0), y: SEABED_Y });
         fish.push({ x: mid, y: WATER_Y + r.range(60, 140), minX: curEnd + 30, maxX: curEnd + gap - 60, speed: r.range(60, 95) });
         if (r.chance(0.6)) jellyfish.push({ x: mid - r.range(80, 140), y: WATER_Y + 100, amp: r.range(40, 70) });
-        for (let k = 1; k <= 3; k++) bananas.push({ x: Math.round(curEnd + (gap * k) / 4), y: WATER_Y + 60 + (k % 2) * 50 });
+        for (let k = 1; k <= 3; k++) {
+          // In a dive pool the middle banana sits under the rock wall, not inside it
+          const y = type === 'dive' && k === 2 ? WATER_Y + 150 : WATER_Y + 60 + (k % 2) * 50;
+          bananas.push({ x: Math.round(curEnd + (gap * k) / 4), y });
+        }
         if (type === 'dive') {
           // Rock wall hanging from far above into the water: swim under it
           platforms.push({ x: mid - 25, y: -400, w: 50, h: WATER_Y + 110 + 400, kind: spec.kind });
