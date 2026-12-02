@@ -25,8 +25,8 @@ export default defineConfig(() => {
           short_name: 'Apinarata',
           description:
             'A tactile 2D jungle monkey platformer across sunlit canopies, mossy ruins, and gorilla boss arenas.',
-          theme_color: '#0B1D13',
-          background_color: '#0B1D13',
+          theme_color: '#24170F',
+          background_color: '#24170F',
           // fullscreen hides the Android status bar (clock, battery). iOS treats it
           // as standalone, which is what it already did.
           display: 'fullscreen',

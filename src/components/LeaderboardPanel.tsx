@@ -92,20 +92,20 @@ export function LeaderboardPanel({
   const cat = categoryOf(stageIndex);
   const posInCat = Math.max(0, cat.stages.indexOf(stageIndex));
   const iconBtn =
-    'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#F7F9F2]/20 bg-[#193B27] text-[#F7F9F2] hover:bg-[#224E35] disabled:opacity-35 disabled:hover:bg-[#193B27] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FACC15]';
+    'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#FFF6D8]/20 bg-[#4A2F1F] text-[#FFF6D8] hover:bg-[#5E3D28] disabled:opacity-35 disabled:hover:bg-[#4A2F1F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFD23F]';
 
   return (
     <div
-      className="fixed inset-0 z-40 flex overflow-y-auto overscroll-contain [touch-action:pan-y] bg-[#06110B]/80 p-4"
+      className="fixed inset-0 z-40 flex overflow-y-auto overscroll-contain [touch-action:pan-y] bg-[#140C07]/80 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="leaderboard-title"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="m-auto w-full max-w-md rounded-2xl border border-[#3C7A47]/60 bg-[#10261A] p-5 text-[#F7F9F2] shadow-2xl">
+      <div className="m-auto w-full max-w-md rounded-2xl border border-[#8A5A33]/60 bg-[#2E1D14] p-5 text-[#FFF6D8] shadow-2xl">
         <div className="flex items-center justify-between gap-3">
           <h2 id="leaderboard-title" className="flex items-center gap-2 font-display text-2xl font-extrabold">
-            <Trophy className="h-6 w-6 text-[#FACC15]" aria-hidden="true" />
+            <Trophy className="h-6 w-6 text-[#FFD23F]" aria-hidden="true" />
             {t('leaderboard')}
           </h2>
           <button type="button" onClick={onClose} aria-label={t('closeLeaderboard')} className={iconBtn}>
@@ -114,7 +114,7 @@ export function LeaderboardPanel({
         </div>
 
         {/* Board switch: best scores or fastest time trial runs */}
-        <div className="mt-4 grid grid-cols-3 gap-1 rounded-xl bg-[#0B1D13]/70 p-1" role="tablist" aria-label={t('leaderboardType')}>
+        <div className="mt-4 grid grid-cols-3 gap-1 rounded-xl bg-[#24170F]/70 p-1" role="tablist" aria-label={t('leaderboardType')}>
           {(
             [
               ['score', t('scoreTab'), Star],
@@ -129,7 +129,7 @@ export function LeaderboardPanel({
               aria-selected={board === b}
               onClick={() => onBoardChange(b)}
               className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-sm font-semibold ${
-                board === b ? 'bg-[#FACC15] text-[#0B1D13]' : 'text-[#D8E6D9] hover:bg-[#193B27]'
+                board === b ? 'bg-[#FFD23F] text-[#24170F]' : 'text-[#E9D9B8] hover:bg-[#4A2F1F]'
               }`}
             >
               <Icon className="h-4 w-4" aria-hidden="true" />
@@ -141,8 +141,8 @@ export function LeaderboardPanel({
         {/* Stage switcher (the daily board is just today's stage) */}
         {board === 'daily' ? (
           <div className="mt-4 text-center">
-            <div className="text-xs font-medium text-[#9CB8A3]">{t('today')}</div>
-            <div className="font-semibold text-[#FACC15]">{t('dailyChallenge')}</div>
+            <div className="text-xs font-medium text-[#C4AD8B]">{t('today')}</div>
+            <div className="font-semibold text-[#FFD23F]">{t('dailyChallenge')}</div>
           </div>
         ) : (
         <>
@@ -160,8 +160,8 @@ export function LeaderboardPanel({
                 onClick={() => onStageChange(c.stages[Math.min(posInCat, c.stages.length - 1)])}
                 className={`min-h-[40px] truncate rounded-lg border px-1 text-xs font-bold ${
                   active
-                    ? 'border-[#FACC15] bg-[#FACC15]/15 text-[#FACC15]'
-                    : 'border-[#F7F9F2]/12 text-[#D8E6D9] hover:bg-[#193B27]'
+                    ? 'border-[#FFD23F] bg-[#FFD23F]/15 text-[#FFD23F]'
+                    : 'border-[#FFF6D8]/12 text-[#E9D9B8] hover:bg-[#4A2F1F]'
                 }`}
               >
                 {categoryName(c.id)}
@@ -180,10 +180,10 @@ export function LeaderboardPanel({
             <ChevronLeft className="h-5 w-5" />
           </button>
           <div className="min-w-0 flex-1 text-center">
-            <div className="text-xs font-medium text-[#9CB8A3]">
+            <div className="text-xs font-medium text-[#C4AD8B]">
               {categoryName(categoryOf(stageIndex).id)} {positionInCategory(stageIndex) + 1}/{categoryOf(stageIndex).stages.length}
             </div>
-            <div className="truncate font-semibold text-[#FACC15]">{stage.name}</div>
+            <div className="truncate font-semibold text-[#FFD23F]">{stage.name}</div>
           </div>
           <button
             type="button"
@@ -200,21 +200,21 @@ export function LeaderboardPanel({
 
         {/* Table */}
         <div className="mt-4 min-h-[120px]">
-          {load.kind === 'loading' && <p className="py-8 text-center text-sm text-[#9CB8A3]">{t('loading')}</p>}
+          {load.kind === 'loading' && <p className="py-8 text-center text-sm text-[#C4AD8B]">{t('loading')}</p>}
           {load.kind === 'error' && (
-            <div className="py-8 text-center text-sm text-[#C7DACB]">
+            <div className="py-8 text-center text-sm text-[#E9D9B8]">
               {t('loadError')}{' '}
               <button
                 type="button"
                 onClick={() => setReloadKey((k) => k + 1)}
-                className="font-semibold text-[#FACC15] underline-offset-2 hover:underline"
+                className="font-semibold text-[#FFD23F] underline-offset-2 hover:underline"
               >
                 {t('retry')}
               </button>
             </div>
           )}
           {load.kind === 'ready' && load.rows.length === 0 && (
-            <p className="py-8 text-center text-sm text-[#9CB8A3]">
+            <p className="py-8 text-center text-sm text-[#C4AD8B]">
               {board === 'time' ? t('noTimes') : t('noScores')}
             </p>
           )}
@@ -226,12 +226,12 @@ export function LeaderboardPanel({
                   <li
                     key={e.uid}
                     className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${
-                      mine ? 'bg-[#FACC15]/15 ring-1 ring-[#FACC15]/50' : i % 2 === 0 ? 'bg-[#0B1D13]/60' : ''
+                      mine ? 'bg-[#FFD23F]/15 ring-1 ring-[#FFD23F]/50' : i % 2 === 0 ? 'bg-[#24170F]/60' : ''
                     }`}
                   >
                     <span
                       className={`w-6 shrink-0 text-right font-mono-tabular font-bold ${
-                        i < 3 ? 'text-[#FACC15]' : 'text-[#9CB8A3]'
+                        i < 3 ? 'text-[#FFD23F]' : 'text-[#C4AD8B]'
                       }`}
                     >
                       {i + 1}
@@ -239,12 +239,12 @@ export function LeaderboardPanel({
                     <MonkeyPreview outfit={getOutfit(e.outfit).id} size={26} />
                     <span className="min-w-0 flex-1 truncate font-semibold">
                       {e.name}
-                      {mine && <span className="ml-1.5 text-xs font-medium text-[#FACC15]">{t('you')}</span>}
+                      {mine && <span className="ml-1.5 text-xs font-medium text-[#FFD23F]">{t('you')}</span>}
                     </span>
                     {e.detail && (
-                      <span className="shrink-0 font-mono-tabular text-xs text-[#9CB8A3]">{e.detail}</span>
+                      <span className="shrink-0 font-mono-tabular text-xs text-[#C4AD8B]">{e.detail}</span>
                     )}
-                    <span className="w-16 shrink-0 text-right font-mono-tabular font-bold text-[#F7F9F2]">
+                    <span className="w-16 shrink-0 text-right font-mono-tabular font-bold text-[#FFF6D8]">
                       {e.main}
                     </span>
                   </li>
@@ -255,7 +255,7 @@ export function LeaderboardPanel({
         </div>
 
         {/* Nickname */}
-        <div className="mt-4 border-t border-[#F7F9F2]/12 pt-4">
+        <div className="mt-4 border-t border-[#FFF6D8]/12 pt-4">
           {editing || !nickname ? (
             <NicknameForm
               initial={nickname ?? ''}
@@ -269,27 +269,27 @@ export function LeaderboardPanel({
             />
           ) : (
             <div className="flex items-center justify-between gap-3 text-sm">
-              <span className="text-[#C7DACB]">
-                {t('playingAs')} <span className="font-semibold text-[#F7F9F2]">{nickname}</span>
+              <span className="text-[#E9D9B8]">
+                {t('playingAs')} <span className="font-semibold text-[#FFF6D8]">{nickname}</span>
               </span>
               <button
                 type="button"
                 onClick={() => setEditing(true)}
-                className="flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-[#FACC15] hover:bg-[#193B27]"
+                className="flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-[#FFD23F] hover:bg-[#4A2F1F]"
               >
                 <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                 {t('change')}
               </button>
             </div>
           )}
-          <p className="mt-2 text-xs text-[#9CB8A3]">
+          <p className="mt-2 text-xs text-[#C4AD8B]">
             {board === 'daily' ? t('dailyHelp') : board === 'time' ? t('timeHelp') : t('scoreHelp')}
           </p>
           {onOpenAccount && account.kind === 'guest' && (
             <button
               type="button"
               onClick={onOpenAccount}
-              className="mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#FACC15]/40 bg-[#FACC15]/10 px-3 text-sm font-semibold text-[#FACC15] hover:bg-[#FACC15]/20"
+              className="mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#FFD23F]/40 bg-[#FFD23F]/10 px-3 text-sm font-semibold text-[#FFD23F] hover:bg-[#FFD23F]/20"
             >
               <UserRound className="h-4 w-4" aria-hidden="true" />
               {t('signInToKeep')}
@@ -299,7 +299,7 @@ export function LeaderboardPanel({
             <button
               type="button"
               onClick={onOpenAccount}
-              className="mt-3 flex min-h-[44px] w-full items-center gap-2 rounded-lg px-1 text-left text-xs text-[#9CB8A3] hover:text-[#F7F9F2]"
+              className="mt-3 flex min-h-[44px] w-full items-center gap-2 rounded-lg px-1 text-left text-xs text-[#C4AD8B] hover:text-[#FFF6D8]"
             >
               <UserRound className="h-4 w-4 shrink-0 text-[#6EE7B7]" aria-hidden="true" />
               <span className="truncate">{t('signedInAs', { email: account.email })}</span>

@@ -23,7 +23,7 @@ export function NicknameForm({ initial = '', submitLabel, onSave, onCancel }: Ni
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-2">
-      <label htmlFor="nickname" className="text-xs font-medium text-[#9CB8A3]">
+      <label htmlFor="nickname" className="text-xs font-medium text-[#C4AD8B]">
         {t('nicknameLabel')}
       </label>
       <div className="flex gap-2">
@@ -37,11 +37,11 @@ export function NicknameForm({ initial = '', submitLabel, onSave, onCancel }: Ni
           enterKeyHint="done"
           placeholder={t('nicknamePlaceholder')}
           aria-invalid={touched && !valid}
-          className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[#F7F9F2]/20 bg-[#0B1D13] px-3 text-base text-[#F7F9F2] placeholder:text-[#9CB8A3]/60 focus:border-[#FACC15] focus:outline-none"
+          className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[#FFF6D8]/20 bg-[#24170F] px-3 text-base text-[#FFF6D8] placeholder:text-[#C4AD8B]/60 focus:border-[#FFD23F] focus:outline-none"
         />
         <button
           type="submit"
-          className="min-h-[44px] shrink-0 rounded-xl bg-[#FACC15] px-4 text-sm font-bold text-[#0B1D13] hover:bg-[#FDE047] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F7F9F2]"
+          className="min-h-[44px] shrink-0 rounded-xl bg-[#FFD23F] px-4 text-sm font-bold text-[#24170F] hover:bg-[#FFE07A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFF6D8]"
         >
           {submitLabel}
         </button>
@@ -53,7 +53,7 @@ export function NicknameForm({ initial = '', submitLabel, onSave, onCancel }: Ni
         <button
           type="button"
           onClick={onCancel}
-          className="self-start text-xs font-medium text-[#9CB8A3] underline-offset-2 hover:underline"
+          className="self-start text-xs font-medium text-[#C4AD8B] underline-offset-2 hover:underline"
         >
           {t('cancel')}
         </button>

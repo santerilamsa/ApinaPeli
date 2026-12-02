@@ -39,7 +39,7 @@ export function TrialSubmit({ summary }: { summary: StageSummary }) {
 
   if (!nickname) {
     return (
-      <div className="mt-4 rounded-xl border border-[#3C7A47]/50 bg-[#0B1D13]/60 p-3">
+      <div className="mt-4 rounded-xl border border-[#8A5A33]/50 bg-[#24170F]/60 p-3">
         <NicknameForm
           submitLabel={t('submit')}
           onSave={(name) => {
@@ -52,12 +52,12 @@ export function TrialSubmit({ summary }: { summary: StageSummary }) {
   }
 
   return (
-    <div className="mt-4 flex items-center justify-center gap-2 text-sm text-[#C7DACB]" role="status" aria-live="polite">
-      <Timer className="h-4 w-4 shrink-0 text-[#FACC15]" aria-hidden="true" />
+    <div className="mt-4 flex items-center justify-center gap-2 text-sm text-[#E9D9B8]" role="status" aria-live="polite">
+      <Timer className="h-4 w-4 shrink-0 text-[#FFD23F]" aria-hidden="true" />
       {status.kind === 'sending' && <span>{t('sendingTime')}</span>}
       {status.kind === 'done' && (
         <span>
-          <span className="font-bold text-[#FACC15]">{t('fastestOnStage', { rank: status.result.rank })}</span>
+          <span className="font-bold text-[#FFD23F]">{t('fastestOnStage', { rank: status.result.rank })}</span>
           {!status.result.improved && t('yourBest', { best: formatTrialTime(status.result.bestMs) })}
         </span>
       )}
@@ -67,7 +67,7 @@ export function TrialSubmit({ summary }: { summary: StageSummary }) {
           <button
             type="button"
             onClick={() => send(nickname)}
-            className="font-semibold text-[#FACC15] underline-offset-2 hover:underline"
+            className="font-semibold text-[#FFD23F] underline-offset-2 hover:underline"
           >
             {t('retry')}
           </button>

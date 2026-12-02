@@ -71,6 +71,9 @@ Merkinnät: ⭐ = suositeltu seuraavaksi, (S) = pieni työ, (M) = keskikokoinen,
   ja tuntuma on hyvä tarkistaa oikealla pelaajalla
 
 ## Valmiit (viimeisimmät)
+- **Uusi ulkoasu (frontend design):** kaarnanruskea ja banaaninkeltainen paletti,
+  Lilita One + Nunito, maailmat omilla taivasväreillään, iso aloitusnappi, joka
+  pysyy näkyvissä, ja leveillä näytöillä kaksi palstaa
 - **Pilvitallennuksen kenttäraja korjattu:** säännöt sallivat vain 60 kenttää,
   vaikka kenttiä on 72
 - **Testit Vitestillä** (`npm test`): tallennus ja edistyminen, kenttägeneraattori,
