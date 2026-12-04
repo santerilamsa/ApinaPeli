@@ -5,7 +5,14 @@
 import { STAGES } from './levels';
 import { GhostRun } from './types';
 
-const TRIALS_KEY = 'canopy_dash_trials_v1';
+const TRIALS_KEY = 'canopy_dash_trials_v2';
+const OLD_TRIALS_KEY = 'canopy_dash_trials_v1';
+
+/**
+ * Stages whose layout was rebuilt in v2 (stage ideas and set pieces). Their old
+ * ghosts would run through walls, so only the other stages' bests carry over.
+ */
+const rebuiltInV2 = (id: number) => (id >= 8 && id <= 48) || (id >= 57 && id <= 64);
 
 export type TrialBests = Record<number, GhostRun>;
 
@@ -25,12 +32,18 @@ function isGhost(v: unknown, stageIndex: number): v is GhostRun {
 
 export function loadTrialBests(): TrialBests {
   try {
-    const raw = window.localStorage.getItem(TRIALS_KEY);
+    const current = window.localStorage.getItem(TRIALS_KEY);
+    const raw = current ?? window.localStorage.getItem(OLD_TRIALS_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     const out: TrialBests = {};
     for (let i = 0; i < STAGES.length; i++) {
+      if (!current && rebuiltInV2(STAGES[i].id)) continue;
       if (isGhost(parsed[i], i)) out[i] = parsed[i] as GhostRun;
+    }
+    if (!current) {
+      window.localStorage.setItem(TRIALS_KEY, JSON.stringify(out));
+      window.localStorage.removeItem(OLD_TRIALS_KEY);
     }
     return out;
   } catch {

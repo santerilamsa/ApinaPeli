@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { dailyKey, getDaily, msUntilNextDaily } from './daily';
-import { GenSpec, generateClimbStage, generateStage, generateWaterStage, worldHeightFor } from './generator';
+import { GenSpec, generateClimbStage, generateStage, generateWaterStage, StageIdea, Tier, worldHeightFor } from './generator';
 
 const spec = (over: Partial<GenSpec> = {}): GenSpec => ({
   id: 999,
@@ -61,6 +61,45 @@ describe('generator', () => {
       rmSync(out, { recursive: true, force: true });
     }
   }, 60000);
+});
+
+describe('stage ideas and set pieces', () => {
+  const tiers: Tier[] = ['easy', 'medium', 'hard', 'expert', 'legend', 'mythic', 'dark'];
+  const build = (tier: Tier, idea: StageIdea, seed: number) =>
+    generateStage(spec({ tier, idea, seed, blocks: 11 }), worldHeightFor(tier));
+  const seeds = [11, 222, 3333, 44444];
+
+  it("shows the stage's idea in every tier", () => {
+    for (const tier of tiers) {
+      for (const seed of seeds) {
+        expect(build(tier, 'rafts', seed).stage.movingPlatforms.length, `${tier} rafts`).toBeGreaterThan(0);
+        expect(build(tier, 'bounce', seed).stage.mushrooms.length, `${tier} bounce`).toBeGreaterThan(0);
+        expect(build(tier, 'crumble', seed).stage.crumblePlatforms.length, `${tier} crumble`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('mixes at least two set pieces into every stage', () => {
+    for (const tier of tiers) {
+      for (const seed of seeds) {
+        const { log } = build(tier, 'stones', seed);
+        expect(log.filter((l) => l.includes('piece')).length, `${tier} seed ${seed}`).toBeGreaterThanOrEqual(2);
+      }
+    }
+  });
+
+  it('builds lifts that go up to a higher block', () => {
+    const lifts = seeds
+      .flatMap((seed) => build('medium', 'heights', seed).stage.movingPlatforms)
+      .filter((m) => m.dx === 0);
+    expect(lifts.length).toBeGreaterThan(0);
+    for (const m of lifts) expect(m.dy).toBeGreaterThan(140);
+  });
+
+  it('picks an idea for the daily stage from its seed', () => {
+    const a = generateStage(spec({ seed: 7 }), worldHeightFor('medium')).log[0];
+    expect(a).toMatch(/idea: \w+/);
+  });
 });
 
 describe('daily challenge', () => {
