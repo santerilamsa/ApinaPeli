@@ -12,6 +12,8 @@ aina, kun jotain valmistuu tai uusi idea tulee.
 Merkinnät: ⭐ = suositeltu seuraavaksi, (S) = pieni työ, (M) = keskikokoinen, (L) = iso.
 
 ### Pelattavaa
+- **Krokotiili ja tulikäärme erilaisemmiksi (M):** molemmat piiloutuvat ja ponnahtavat
+  esiin; esim. käärmeelle laavanousu tai krokotiilille tukkien heittely
 - ⭐ **Lisää pystysuuntaista menoa (M):** hissit (pystysuunnassa liikkuvat lautat),
   ilmavirrat ja pomppusienet ylös-alas-kenttiin sekä botti, joka osaa käyttää niitä
 - ⭐ **Pomokisa (M):** kaikki 9 maailman pomoa peräkkäin samoilla sydämillä, oma
@@ -71,6 +73,12 @@ Merkinnät: ⭐ = suositeltu seuraavaksi, (S) = pieni työ, (M) = keskikokoinen,
   ja tuntuma on hyvä tarkistaa oikealla pelaajalla
 
 ## Valmiit (viimeisimmät)
+- **Bossit erilaisiksi:** kuningatarmehiläinen ja suurlepakko eivät enää käytä kotkan
+  tekoälyä. Mehiläinen lentää kasia, syöksyy lattiaa pitkin (hyppää yli) ja juuttuu
+  reunaan, ja hunaja jättää hidastavia läikkiä. Lepakko syöksyy matalassa kaaressa (pysy
+  maassa, se menee yli), kirkaisu pimentää valot ja se lähettää pikkulepakoita.
+- **Mustekala-areenan taso korjattu** (haara fix/octopus-arena-ledge): taso oli
+  mustekalan pään kohdalla, nyt se on bossin vasemmalla puolella
 - **Uusi ulkoasu (frontend design):** kaarnanruskea ja banaaninkeltainen paletti,
   Lilita One + Nunito, maailmat omilla taivasväreillään, iso aloitusnappi, joka
   pysyy näkyvissä, ja leveillä näytöillä kaksi palstaa

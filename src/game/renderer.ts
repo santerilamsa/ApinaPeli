@@ -388,6 +388,32 @@ export interface RuntimeShockwave {
   snow?: boolean;
 }
 
+/** The great bat's swoop passes this far over the floor: stay on your feet and it misses. */
+export const SWOOP_CLEARANCE = 70;
+
+/**
+ * Point u (0..1) along the great bat's swoop: down from its perch to the low point
+ * over the monkey, then on to land on the floor past it.
+ */
+export function swoopPoint(fromX: number, toX: number, lowX: number, topY: number, lowY: number, groundY: number, u: number): [number, number] {
+  // Low point where the monkey stood, unless that is not between the two ends
+  const span = toX - fromX;
+  const k = span === 0 ? 0.5 : Math.max(0.25, Math.min(0.75, (lowX - fromX) / span));
+  const x = fromX + span * u;
+  const y = u <= k ? topY + (lowY - topY) * Math.sin((u / k) * (Math.PI / 2)) : lowY + (groundY - lowY) * ((u - k) / (1 - k)) ** 2;
+  return [x, y];
+}
+
+/** Sticky honey left on the floor by the queen bee. */
+export interface RuntimeHoneyPuddle {
+  x: number;
+  /** Floor level the puddle lies on. */
+  y: number;
+  w: number;
+  /** Seconds before it dries up. */
+  life: number;
+}
+
 /** Coconut dropped by a storm boss: a warning marker first, then it falls. */
 export interface RuntimeRainCoconut {
   x: number;
@@ -538,6 +564,7 @@ export interface RenderWorldState {
   /** Experimental 2.5D look: platforms with depth, ground shadows. */
   depth: boolean;
   rainCoconuts: RuntimeRainCoconut[];
+  honeyPuddles: RuntimeHoneyPuddle[];
   particles: Particle[];
   floatingTexts: FloatingText[];
   goalCleared: boolean;
@@ -742,6 +769,7 @@ export function renderGameWorld(
 
   // Boss shockwaves and coconut rain (warning markers on the ground first)
   for (const sw of world.shockwaves) drawShockwave(ctx, sw, worldTime);
+  for (const hp of world.honeyPuddles) drawHoneyPuddle(ctx, hp, worldTime);
   for (const rc of world.rainCoconuts) drawRainCoconut(ctx, rc, worldTime);
 
   // Gorilla Boss Banana Projectiles
@@ -2546,6 +2574,26 @@ function drawCrocBoss(ctx: CanvasRenderingContext2D, boss: RuntimeGorillaBoss, t
 
 // ---------------- Giant eagle ----------------
 /** Queen bee (Climb world): flies like the eagle, rests on the ground after a sting dive. */
+function drawHoneyPuddle(ctx: CanvasRenderingContext2D, p: RuntimeHoneyPuddle, time: number): void {
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, p.life / 0.8);
+  const cx = p.x + p.w / 2;
+  ctx.fillStyle = '#D97706';
+  ctx.beginPath();
+  ctx.ellipse(cx, p.y - 1, p.w / 2, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#FBBF24';
+  ctx.beginPath();
+  ctx.ellipse(cx - 4, p.y - 3, p.w / 2 - 8, 3.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // A slow bubble so it reads as sticky
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+  ctx.beginPath();
+  ctx.arc(cx + Math.sin(time * 1.5 + p.x) * (p.w / 4), p.y - 4, 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawBeeBody(ctx: CanvasRenderingContext2D, boss: RuntimeGorillaBoss, time: number): void {
   const flash = boss.hitFlashTimer > 0;
   const W = boss.w;
@@ -2643,7 +2691,26 @@ function drawEagleBoss(ctx: CanvasRenderingContext2D, boss: RuntimeGorillaBoss, 
   const cx = boss.x + boss.w / 2;
   ctx.save();
 
-  if (boss.alive && boss.state === 'diveWindup') {
+  if (boss.alive && boss.state === 'diveWindup' && boss.species === 'bee') {
+    // The stinger dash: a line along the floor to the far edge
+    const y = boss.floorY - boss.h / 2;
+    const end = boss.vx > 0 ? boss.arenaMaxX : boss.arenaMinX;
+    dashedLine(ctx, cx, y, end, y, `rgba(248, 113, 113, ${0.45 + pulse * 0.45})`);
+  } else if (boss.alive && boss.state === 'diveWindup' && boss.species === 'bigbat') {
+    // The swoop: a dashed arc down over the monkey and on to the landing spot
+    ctx.save();
+    ctx.setLineDash([10, 9]);
+    ctx.strokeStyle = `rgba(196, 181, 253, ${0.45 + pulse * 0.45})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let k = 0; k <= 24; k++) {
+      const [x, y] = swoopPoint(boss.vx, boss.targetX, boss.targetY - boss.w / 2, boss.homeY - 20, boss.floorY - SWOOP_CLEARANCE - boss.h, boss.floorY - boss.h, k / 24);
+      if (k === 0) ctx.moveTo(x + boss.w / 2, y + boss.h / 2);
+      else ctx.lineTo(x + boss.w / 2, y + boss.h / 2);
+    }
+    ctx.stroke();
+    ctx.restore();
+  } else if (boss.alive && boss.state === 'diveWindup') {
     // Where it will strike
     const tx = boss.targetX + boss.w / 2;
     dashedLine(ctx, cx, boss.y + boss.h / 2, tx, boss.floorY - 10, `rgba(248, 113, 113, ${0.45 + pulse * 0.45})`);
@@ -2653,7 +2720,17 @@ function drawEagleBoss(ctx: CanvasRenderingContext2D, boss: RuntimeGorillaBoss, 
     ctx.ellipse(tx, boss.floorY - 4, 48 + pulse * 6, 11, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
-  if (boss.alive && boss.state === 'gust') {
+  if (boss.alive && boss.state === 'gust' && boss.species === 'bigbat') {
+    // Screech: rings of sound spreading out from the bat
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 4; i++) {
+      const k = (time * 1.4 + i * 0.25) % 1;
+      ctx.strokeStyle = `rgba(196, 181, 253, ${0.8 * (1 - k)})`;
+      ctx.beginPath();
+      ctx.arc(cx, boss.y + boss.h / 2, 30 + k * 360, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  } else if (boss.alive && boss.state === 'gust') {
     // Wind streaks blowing outward from under the eagle
     ctx.strokeStyle = 'rgba(241, 245, 249, 0.7)';
     ctx.lineWidth = 2.5;

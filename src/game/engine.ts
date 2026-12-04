@@ -22,6 +22,9 @@ import {
   RuntimeFirefly,
   RuntimeFish,
   RuntimeJelly,
+  RuntimeHoneyPuddle,
+  SWOOP_CLEARANCE,
+  swoopPoint,
   RuntimeBubble,
   RuntimeBossBanana,
   RuntimeCheckpoint,
@@ -314,6 +317,16 @@ export const BOSS_SIZE: Record<BossSpecies, { w: number; h: number }> = {
 /** Eagle cruising height above the floor: out of reach of a double jump from the floor. */
 const EAGLE_CRUISE = 330;
 
+/** Honey puddles (queen bee): how long they last, how much they slow the monkey. */
+const HONEY_LIFE = 5;
+const HONEY_SLOW = 0.45;
+const HONEY_JUMP = 0.8;
+
+/** Seconds the lights stay dim after the great bat screeches. */
+const SCREECH_DARK = 3.2;
+
+
+
 const STYLE_BY_CATEGORY: Record<'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic' | 'climb' | 'dark' | 'water', BossStyle> = {
   easy: 'thrower',
   medium: 'brawler',
@@ -450,6 +463,10 @@ export class PlatformerEngine {
   private hedgehogs: RuntimeHedgehog[] = [];
   private bats: RuntimeBat[] = [];
   private rainCoconuts: RuntimeRainCoconut[] = [];
+  /** Sticky honey on the arena floor (queen bee). */
+  private honeyPuddles: RuntimeHoneyPuddle[] = [];
+  /** Lights stay dim while this runs (great bat's screech). */
+  private screechTimer = 0;
   private particles: Particle[] = [];
   private floatingTexts: FloatingText[] = [];
 
@@ -928,6 +945,8 @@ export class PlatformerEngine {
     this.bossBananas = [];
     this.shockwaves = [];
     this.rainCoconuts = [];
+    this.honeyPuddles = [];
+    this.screechTimer = 0;
     this.spiders = (this.stage.spiders ?? []).map((s, i) => ({
       x: s.x,
       anchorY: s.y,
@@ -979,7 +998,7 @@ export class PlatformerEngine {
             ? b.arenaMinX + arenaW * 0.5 - bw / 2
             : b.x;
       const flier = species === 'eagle' || species === 'bee' || species === 'bigbat';
-      const startY = flier ? b.y - EAGLE_CRUISE - bh : b.y - bh;
+      const startY = flier ? Math.max(b.y - EAGLE_CRUISE - bh, species === 'bigbat' ? 90 : -Infinity) : b.y - bh;
       this.boss = {
         name: b.name,
         variant: b.variant ?? 'silverback',
@@ -1015,7 +1034,8 @@ export class PlatformerEngine {
         mega,
         targetX: 0,
         targetY: 0,
-        homeY: b.y - EAGLE_CRUISE - bh,
+        // The great bat's cave is low: keep its perch on screen
+        homeY: species === 'bigbat' ? Math.max(b.y - EAGLE_CRUISE - bh, 90) : b.y - EAGLE_CRUISE - bh,
         combo: 0,
         arm: null,
         walls: [],
@@ -1261,7 +1281,7 @@ export class PlatformerEngine {
     // Ice cave floors are slippery: slow to get going, slow to stop
     const icy = m.grounded && this.icy;
     const accel = (m.grounded ? MOVE_ACCEL_GROUND * (icy ? ICE_ACCEL : 1) : MOVE_ACCEL_AIR) * (boosted ? SPEED_ACCEL_MULT : 1);
-    const maxRun = MAX_RUN_SPEED * (boosted ? SPEED_RUN_MULT : 1) * (this.inWater() ? SWIM_SPEED : 1);
+    const maxRun = MAX_RUN_SPEED * (boosted ? SPEED_RUN_MULT : 1) * (this.inWater() ? SWIM_SPEED : 1) * (this.inHoney() ? HONEY_SLOW : 1);
 
     if (moveDir !== 0) {
       m.facing = moveDir as 1 | -1;
@@ -1309,7 +1329,7 @@ export class PlatformerEngine {
     // Execute buffered jump (ground/coyote OR air double-jump)
     if (m.jumpBufferTimer > 0) {
       if (m.coyoteTimer > 0) {
-        m.vy = JUMP_VELOCITY;
+        m.vy = JUMP_VELOCITY * (this.inHoney() ? HONEY_JUMP : 1);
         m.grounded = false;
         m.coyoteTimer = 0;
         m.jumpBufferTimer = 0;
@@ -1893,6 +1913,14 @@ export class PlatformerEngine {
     for (const c of st.checkpoints ?? [st.checkpoint]) this.torches.push({ x: c.x + 30, y: c.y });
   }
 
+  /** Standing in a honey puddle: slower running, lower jumps. */
+  private inHoney(): boolean {
+    const m = this.monkey;
+    if (!m.grounded || !this.honeyPuddles.length) return false;
+    const feet = m.y + m.h;
+    return this.honeyPuddles.some((p) => m.x + m.w > p.x + 6 && m.x < p.x + p.w - 6 && Math.abs(feet - p.y) < 6);
+  }
+
   private updateDarkAndWater(dt: number): void {
     const m = this.monkey;
     for (const f of this.fireflies) {
@@ -1954,12 +1982,13 @@ export class PlatformerEngine {
     const boss = this.boss;
     const fight = Boolean(boss && boss.engaged && boss.alive);
     const flick = 1 + Math.sin(this.worldTime * 13) * 0.05 + Math.sin(this.worldTime * 7.7) * 0.04;
-    const out: LightSpot[] = [{ x: m.x + m.w / 2, y: m.y + m.h / 2, r: fight ? 300 : 165 }];
+    const dim = this.screechTimer > 0 ? 0.35 : 1;
+    const out: LightSpot[] = [{ x: m.x + m.w / 2, y: m.y + m.h / 2, r: (fight ? 300 : 165) * dim }];
     for (const tc of this.torches) out.push({ x: tc.x, y: tc.y - 40, r: 150 * flick });
     for (const f of this.fireflies) out.push({ x: f.x, y: f.y, r: 70 });
     for (const b of this.bananas) if (!b.collected) out.push({ x: b.x, y: b.y, r: 26 });
     if (this.treasure && !this.treasure.collected) out.push({ x: this.treasure.x, y: this.treasure.y, r: 46 });
-    if (boss && boss.alive && boss.engaged) out.push({ x: boss.x + boss.w / 2, y: boss.y + boss.h / 2, r: 150 });
+    if (boss && boss.alive && boss.engaged) out.push({ x: boss.x + boss.w / 2, y: boss.y + boss.h / 2, r: 150 * dim });
     out.push({ x: this.stage.goal.x, y: this.stage.goal.y - 50, r: 120 });
     return out;
   }
@@ -2633,7 +2662,9 @@ export class PlatformerEngine {
     }
     boss.timer += dt;
     if (boss.species === 'croc') this.updateCroc(boss, dt);
-    else if (boss.species === 'eagle' || boss.species === 'bee' || boss.species === 'bigbat') this.updateEagle(boss, dt);
+    else if (boss.species === 'eagle') this.updateEagle(boss, dt);
+    else if (boss.species === 'bee') this.updateBee(boss, dt);
+    else if (boss.species === 'bigbat') this.updateBigBat(boss, dt);
     else if (boss.species === 'octopus') this.updateOctopus(boss, dt);
     else if (boss.species === 'serpent') this.updateSerpent(boss, dt);
     else if (boss.species === 'mammoth') this.updateMammoth(boss, dt);
@@ -2678,6 +2709,8 @@ export class PlatformerEngine {
       boss.walls = [];
       this.shockwaves = [];
       this.rainCoconuts = [];
+      this.honeyPuddles = [];
+      this.screechTimer = 0;
       for (const bb of this.bossBananas) {
         if (bb.active) {
           bb.active = false;
@@ -2863,9 +2896,7 @@ export class PlatformerEngine {
           const count = 3 + Math.min(3, boss.level) + (boss.phase2 ? 1 : 0);
           for (let i = 0; i < count; i++) {
             const x = i === 0 ? mcx : boss.arenaMinX + 40 + Math.random() * (boss.arenaMaxX - boss.arenaMinX - 80);
-            // The queen bee drops honey instead of rocks
-            const honey = boss.species === 'bee';
-            this.rainCoconuts.push({ x: Math.round(x), y: floor - RAIN_FALL_HEIGHT, vy: 0, floorY: floor, warn: 0.8 + i * 0.2, rotation: Math.random() * Math.PI, rock: !honey, honey });
+            this.rainCoconuts.push({ x: Math.round(x), y: floor - RAIN_FALL_HEIGHT, vy: 0, floorY: floor, warn: 0.8 + i * 0.2, rotation: Math.random() * Math.PI, rock: true });
           }
           soundFX.playBossSlam();
         } else {
@@ -2943,6 +2974,246 @@ export class PlatformerEngine {
         m.vy = -420;
       }
       // Bumping into a resting eagle from the side is harmless.
+    }
+  }
+
+  // ---------------- Queen bee (Climb): figure eights, stinger dashes along the floor, sticky honey ----------------
+  private updateBee(boss: RuntimeGorillaBoss, dt: number): void {
+    const m = this.monkey;
+    const mcx = m.x + m.w / 2;
+    const spd = this.bossSpeed(boss);
+    const floor = boss.floorY;
+    const cx = () => boss.x + boss.w / 2;
+    const groundY = floor - boss.h;
+    const minX = boss.arenaMinX;
+    const maxX = boss.arenaMaxX - boss.w;
+
+    if (boss.state === 'fly') {
+      // A lazy figure eight over the arena
+      const t2 = this.worldTime * 0.7 * spd;
+      const tx = minX + (0.5 + 0.5 * Math.sin(t2)) * (maxX - minX);
+      const ty = boss.homeY + 40 + Math.sin(t2 * 2) * 50;
+      // Glide onto the path (no jump after a dash or a takeoff)
+      const ease = Math.min(1, dt * 2.5);
+      boss.facing = tx >= boss.x ? 1 : -1;
+      boss.x += (tx - boss.x) * ease;
+      boss.y += (ty - boss.y) * ease;
+      if (boss.timer >= Math.max(0.9, 1.7 - boss.level * 0.12) / spd) {
+        boss.timer = 0;
+        const attack = this.nextAttack<'sting' | 'honey'>(
+          boss,
+          [['sting'], ['sting', 'honey'], ['sting', 'honey', 'sting'], ['sting', 'honey', 'sting', 'honey'], ['honey', 'sting', 'sting', 'honey']],
+          ['sting', 'honey', 'sting', 'sting', 'honey']
+        );
+        if (attack === 'sting') {
+          // Down to the nearer edge of the arena; the dash goes across to the other one
+          const fromLeft = cx() < (boss.arenaMinX + boss.arenaMaxX) / 2;
+          boss.vx = fromLeft ? 1 : -1;
+          boss.targetX = fromLeft ? minX : maxX;
+          boss.targetY = groundY;
+          boss.state = 'diveWindup';
+          soundFX.playBuzz();
+        } else {
+          boss.state = 'rain';
+          const count = 3 + Math.min(3, boss.level) + (boss.phase2 ? 1 : 0);
+          for (let i = 0; i < count; i++) {
+            const x = i === 0 ? mcx : boss.arenaMinX + 40 + Math.random() * (boss.arenaMaxX - boss.arenaMinX - 80);
+            this.rainCoconuts.push({ x: Math.round(x), y: floor - RAIN_FALL_HEIGHT, vy: 0, floorY: floor, warn: 0.8 + i * 0.2, rotation: 0, honey: true });
+          }
+        }
+      }
+    } else if (boss.state === 'diveWindup') {
+      // Fly to the start of the run, then buzz in place: the red line shows the path
+      const dx = boss.targetX - boss.x;
+      const dy = boss.targetY - boss.y;
+      const dist = Math.hypot(dx, dy);
+      const step = 600 * spd * dt;
+      if (dist > step) {
+        boss.x += (dx / dist) * step;
+        boss.y += (dy / dist) * step;
+        boss.facing = dx >= 0 ? 1 : -1;
+        boss.timer = 0;
+      } else {
+        boss.x = boss.targetX;
+        boss.y = boss.targetY;
+        boss.facing = boss.vx > 0 ? 1 : -1;
+        if (boss.timer >= 0.65 / spd) {
+          boss.state = 'dive';
+          boss.timer = 0;
+          soundFX.playBuzz();
+        }
+      }
+    } else if (boss.state === 'dive') {
+      // Skimming the floor at full speed: jump over her
+      boss.y = groundY;
+      boss.x += boss.vx * 560 * spd * dt;
+      if (rectsOverlap(m, { x: boss.x + 10, y: boss.y + 12, w: boss.w - 20, h: boss.h - 12 })) {
+        this.damageMonkey(boss.vx > 0 ? 1 : -1, false);
+      }
+      if ((boss.vx > 0 && boss.x >= maxX) || (boss.vx < 0 && boss.x <= minX)) {
+        // The stinger sticks in the arena edge: she is stuck for a moment
+        boss.x = Math.max(minX, Math.min(maxX, boss.x));
+        boss.vx = 0;
+        boss.state = 'grounded';
+        boss.timer = 0;
+        this.shakeIntensity = Math.max(this.shakeIntensity, 6);
+        this.spawnBurst(cx(), floor - 20, 12, '#FDE68A', 'star', 200);
+        soundFX.playBossSlam();
+      }
+    } else if (boss.state === 'grounded') {
+      boss.y = groundY;
+      if (boss.timer >= Math.max(1.4, 2.0 - boss.level * 0.1)) {
+        boss.state = 'takeoff';
+        boss.timer = 0;
+      }
+    } else if (boss.state === 'takeoff') {
+      boss.y -= 420 * dt;
+      if (boss.y <= boss.homeY + 40) {
+        boss.state = 'fly';
+        boss.timer = 0;
+      }
+    } else if (boss.state === 'rain') {
+      if (boss.timer >= 0.6) {
+        boss.state = 'fly';
+        boss.timer = 0;
+      }
+    }
+    this.stompRestingFlier(boss, dt);
+  }
+
+  // ---------------- Great bat (Darkness): low swoops, screeches that dim the lights, pups ----------------
+  private updateBigBat(boss: RuntimeGorillaBoss, dt: number): void {
+    const m = this.monkey;
+    const mcx = m.x + m.w / 2;
+    const spd = this.bossSpeed(boss);
+    const floor = boss.floorY;
+    const cx = () => boss.x + boss.w / 2;
+    const groundY = floor - boss.h;
+    const minX = boss.arenaMinX;
+    const maxX = boss.arenaMaxX - boss.w;
+    // Lowest point of a swoop: its feet pass 70 px over the floor, so a monkey on its feet is safe
+    const lowY = floor - SWOOP_CLEARANCE - boss.h;
+
+    if (boss.state === 'fly') {
+      // Hangs high in the dark, drifting slowly after the monkey
+      const want = Math.max(minX, Math.min(maxX, mcx - boss.w / 2));
+      boss.x += Math.max(-90 * spd * dt, Math.min(90 * spd * dt, want - boss.x));
+      boss.y = boss.homeY + Math.sin(this.worldTime * 2) * 14;
+      boss.facing = mcx >= cx() ? 1 : -1;
+      if (boss.timer >= Math.max(0.9, 1.7 - boss.level * 0.12) / spd) {
+        boss.timer = 0;
+        const attack = this.nextAttack<'swoop' | 'screech' | 'pups'>(
+          boss,
+          [['swoop'], ['swoop', 'pups'], ['swoop', 'screech', 'pups'], ['swoop', 'pups', 'swoop', 'screech'], ['swoop', 'screech', 'pups', 'swoop']],
+          ['swoop', 'screech', 'swoop', 'pups', 'screech']
+        );
+        if (attack === 'swoop') {
+          // Through the monkey's spot and on past it, landing on the far side
+          const dir = mcx >= cx() ? 1 : -1;
+          boss.vx = boss.x;
+          boss.targetX = Math.max(minX, Math.min(maxX, mcx + dir * 260 - boss.w / 2));
+          boss.targetY = mcx;
+          boss.state = 'diveWindup';
+          soundFX.playEagleScreech();
+        } else if (attack === 'screech') {
+          // Sound rings push the monkey off and the lights go dim
+          boss.state = 'gust';
+          this.screechTimer = SCREECH_DARK;
+          soundFX.playEagleScreech();
+        } else {
+          boss.state = 'rain';
+          const live = this.bats.filter((b) => b.alive).length;
+          const n = Math.min(2 + (boss.level >= 3 || boss.phase2 ? 1 : 0), Math.max(0, 4 - live));
+          for (let i = 0; i < n; i++) {
+            const sx = cx() + (i - (n - 1) / 2) * 40;
+            const dx = mcx - sx;
+            const dy = m.y + m.h / 2 - (boss.y + boss.h / 2);
+            const d = Math.max(1, Math.hypot(dx, dy));
+            this.bats.push({
+              homeX: Math.round(minX + 60 + Math.random() * (maxX - minX)),
+              homeY: Math.round(boss.homeY + 40),
+              x: sx,
+              y: boss.y + boss.h / 2,
+              vx: (dx / d) * 300,
+              vy: (dy / d) * 300,
+              state: 'dive',
+              timer: -0.2 * i,
+              alive: true,
+              squashTimer: 0,
+              wingPhase: i,
+            });
+          }
+          soundFX.playWingFlap();
+        }
+      }
+    } else if (boss.state === 'diveWindup') {
+      // Rises a little and aims: a dashed arc shows the swoop
+      boss.y = boss.homeY - Math.min(1, boss.timer / 0.3) * 20;
+      if (boss.timer >= 0.8 / spd) {
+        boss.state = 'dive';
+        boss.timer = 0;
+      }
+    } else if (boss.state === 'dive') {
+      const u = Math.min(1, boss.timer / (1.15 / spd));
+      const [x, y] = swoopPoint(boss.vx, boss.targetX, boss.targetY - boss.w / 2, boss.homeY - 20, lowY, groundY, u);
+      boss.facing = x >= boss.x ? 1 : -1;
+      boss.x = x;
+      boss.y = y;
+      if (rectsOverlap(m, { x: boss.x + 12, y: boss.y + 10, w: boss.w - 24, h: boss.h - 18 })) {
+        this.damageMonkey(boss.facing, false);
+      }
+      if (u >= 1) {
+        boss.state = 'grounded';
+        boss.timer = 0;
+        this.shakeIntensity = Math.max(this.shakeIntensity, 6);
+        this.spawnBurst(cx(), floor, 12, '#A5B4FC', 'circle', 200);
+        soundFX.playBossSlam();
+      }
+    } else if (boss.state === 'grounded') {
+      // Out of breath on the ground: jump on it now
+      boss.y = groundY;
+      if (boss.timer >= Math.max(1.4, 2.0 - boss.level * 0.1)) {
+        boss.state = 'takeoff';
+        boss.timer = 0;
+      }
+    } else if (boss.state === 'takeoff') {
+      boss.y -= 420 * dt;
+      if (boss.y <= boss.homeY) {
+        boss.y = boss.homeY;
+        boss.state = 'fly';
+        boss.timer = 0;
+      }
+    } else if (boss.state === 'gust') {
+      const dir = mcx >= cx() ? 1 : -1;
+      m.vx = Math.max(-380, Math.min(380, m.vx + dir * 1100 * dt));
+      if (boss.timer >= 1.2) {
+        boss.state = 'fly';
+        boss.timer = 0;
+      }
+    } else if (boss.state === 'rain') {
+      if (boss.timer >= 0.6) {
+        boss.state = 'fly';
+        boss.timer = 0;
+      }
+    }
+    this.stompRestingFlier(boss, dt);
+  }
+
+  /** Flying bosses can be stomped only while they rest on the ground. */
+  private stompRestingFlier(boss: RuntimeGorillaBoss, dt: number): void {
+    const m = this.monkey;
+    if (boss.state !== 'grounded' || !rectsOverlap(m, boss)) return;
+    const fromAbove = m.vy > 0 && m.y + m.h - m.vy * dt <= boss.y + 20;
+    const away = m.x + m.w / 2 < boss.x + boss.w / 2 ? -1 : 1;
+    if (fromAbove && boss.stompGuard <= 0) {
+      this.bounceOffBoss(boss.y, away);
+      if (this.hitBoss(boss)) {
+        boss.state = 'takeoff';
+        boss.timer = 0;
+      }
+    } else if (fromAbove) {
+      this.bounceOffBoss(boss.y, away);
+      m.vy = -420;
     }
   }
 
@@ -3436,6 +3707,11 @@ export class PlatformerEngine {
       const maxX = boss ? boss.arenaMaxX + 60 : this.stage.width;
       if (sw.x < minX || sw.x > maxX || sw.age > 4) this.shockwaves.splice(i, 1);
     }
+    for (let i = this.honeyPuddles.length - 1; i >= 0; i--) {
+      this.honeyPuddles[i].life -= dt;
+      if (this.honeyPuddles[i].life <= 0) this.honeyPuddles.splice(i, 1);
+    }
+    if (this.screechTimer > 0) this.screechTimer = Math.max(0, this.screechTimer - dt);
     for (let i = this.rainCoconuts.length - 1; i >= 0; i--) {
       const rc = this.rainCoconuts[i];
       if (rc.warn > 0) {
@@ -3452,6 +3728,13 @@ export class PlatformerEngine {
         continue;
       }
       if (rc.y >= rc.floorY - 12) {
+        if (rc.honey) {
+          this.honeyPuddles.push({ x: rc.x - 42, y: rc.floorY, w: 84, life: HONEY_LIFE });
+          if (this.honeyPuddles.length > 6) this.honeyPuddles.shift();
+          this.spawnBurst(rc.x, rc.floorY - 6, 8, '#F59E0B', 'circle', 140);
+          this.rainCoconuts.splice(i, 1);
+          continue;
+        }
         this.spawnBurst(rc.x, rc.floorY - 6, 9, '#A16207', 'circle', 180);
         this.shakeIntensity = Math.max(this.shakeIntensity, 3);
         soundFX.playCrumble();
@@ -4043,6 +4326,7 @@ export class PlatformerEngine {
       bats: this.bats,
       depth: this.depth,
       rainCoconuts: this.rainCoconuts,
+      honeyPuddles: this.honeyPuddles,
       particles: this.particles,
       floatingTexts: this.floatingTexts,
       goalCleared: this.goalCleared,
