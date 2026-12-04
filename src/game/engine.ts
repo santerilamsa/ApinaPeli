@@ -269,8 +269,11 @@ const ARENA_EXTRA = 300;
 /**
  * Returns a copy of the stage with a wider boss arena (everything past it moves
  * right) and one escape ledge to jump onto, a bit past the middle.
+ *
+ * keepClearW: width of a boss that stays where it spawns (the octopus). The ledge
+ * then goes to the boss's left, so the boss is never stuck under it.
  */
-function roomierArena(stage: StageDefinition): StageDefinition {
+export function roomierArena(stage: StageDefinition, keepClearW = 0): StageDefinition {
   const b = stage.boss;
   if (!b) return stage;
   const arena = stage.platforms.find((p) => p.y === b.y && p.x <= b.arenaMinX && p.x + p.w >= b.arenaMaxX);
@@ -282,7 +285,11 @@ function roomierArena(stage: StageDefinition): StageDefinition {
   const ledge = (x: number, rise: number) => ({ x: Math.round(x), y: b.y - rise, w: 150, h: 28, kind: 'stone' as const });
   // One ledge a bit past the middle: not at the far end, where the boss could pin
   // the monkey under it against the arena edge.
-  platforms.push(ledge(b.arenaMinX + (maxX - b.arenaMinX) * 0.6 - 75, 105));
+  let ledgeX = b.arenaMinX + (maxX - b.arenaMinX) * 0.6 - 75;
+  if (keepClearW > 0 && ledgeX < b.x + keepClearW + 40 && ledgeX + 150 > b.x - 40) {
+    ledgeX = Math.max(b.arenaMinX + 60, b.x - 60 - 150);
+  }
+  platforms.push(ledge(ledgeX, 105));
   return {
     ...stage,
     width: stage.width + ARENA_EXTRA,
@@ -292,7 +299,7 @@ function roomierArena(stage: StageDefinition): StageDefinition {
   };
 }
 
-const BOSS_SIZE: Record<BossSpecies, { w: number; h: number }> = {
+export const BOSS_SIZE: Record<BossSpecies, { w: number; h: number }> = {
   gorilla: { w: 68, h: 74 },
   croc: { w: 150, h: 40 },
   eagle: { w: 96, h: 56 },
@@ -729,7 +736,9 @@ export class PlatformerEngine {
 
   private loadStage(idx: number, resetScoreOnFreshRun: boolean): void {
     this.stageIndex = idx;
-    this.stage = roomierArena(getStage(idx));
+    // The octopus stays put: keep the arena ledge off its head (mega size is 1.2×).
+    const stayingBoss = idx !== DAILY_INDEX && SPECIES_BY_CATEGORY[categoryOf(idx).id] === 'octopus';
+    this.stage = roomierArena(getStage(idx), stayingBoss ? Math.round(BOSS_SIZE.octopus.w * 1.2) : 0);
     this.bananasCollected = 0;
     this.checkpointReached = false;
     this.goalCleared = false;
