@@ -18,7 +18,7 @@
  * CATEGORIES in src/game/levels.ts. Stages are only ever appended.
  */
 import { writeFileSync } from 'node:fs';
-import { GenSpec, generateClimbStage, generateStage, generateWaterStage, worldHeightFor } from '../src/game/generator';
+import { GenSpec, generateClimbStage, generateStage, generateWaterStage, StageIdea, worldHeightFor } from '../src/game/generator';
 
 const EXTRA_SPECS: GenSpec[] = [
   { id: 8, seed: 8101, name: 'Banana Grove', subtitle: 'Hop between sunny groves and outrun the Grove Guardian', difficulty: 'Easy', theme: 'sunset', kind: 'earth', tier: 'easy', blocks: 9,
@@ -198,9 +198,24 @@ function lit(v: unknown, indent: string): string {
   return String(v);
 }
 
+/**
+ * Each stage's main idea, matching its name and subtitle (see StageIdea in
+ * the generator). Climb and water stages have generators of their own.
+ */
+const IDEAS: Record<number, StageIdea> = {
+  8: 'stones', 9: 'bounce', 10: 'rafts', 11: 'crumble', 12: 'flyers', 13: 'gauntlet', 14: 'crumble', 15: 'heights',
+  16: 'walls', 17: 'gauntlet', 18: 'flyers', 19: 'walls', 20: 'gauntlet',
+  21: 'rafts', 22: 'flyers', 23: 'gauntlet', 24: 'stones', 25: 'crumble', 26: 'heights',
+  27: 'crumble', 28: 'flyers', 29: 'heights', 30: 'walls', 31: 'gauntlet', 32: 'heights',
+  33: 'gauntlet', 34: 'crumble', 35: 'walls', 36: 'stones', 37: 'flyers', 38: 'rafts', 39: 'heights', 40: 'bounce',
+  41: 'stones', 42: 'flyers', 43: 'heights', 44: 'rafts', 45: 'gauntlet', 46: 'crumble', 47: 'bounce', 48: 'heights',
+  57: 'stones', 58: 'bounce', 59: 'flyers', 60: 'rafts', 61: 'gauntlet', 62: 'heights', 63: 'crumble', 64: 'stones',
+};
+
 function emit(specs: GenSpec[], exportName: string, file: string, what: string) {
   const out: string[] = [];
-  for (const spec of specs) {
+  for (const plain of specs) {
+    const spec: GenSpec = IDEAS[plain.id] ? { ...plain, idea: IDEAS[plain.id] } : plain;
     const { stage, log } =
       spec.tier === 'climb'
         ? generateClimbStage(spec)

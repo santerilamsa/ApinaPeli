@@ -43,12 +43,14 @@ function jumpLands(
   start: { x: number; feetY: number },
   target: Rect,
   solids: Rect[],
-  doubleAt: number | null
+  doubleAt: number | null,
+  launchVy = JUMP_VELOCITY,
+  runSpeed = MAX_RUN_SPEED
 ): boolean {
   let x = start.x;
   let y = start.feetY - MH;
-  let vx = MAX_RUN_SPEED;
-  let vy = JUMP_VELOCITY;
+  let vx = runSpeed;
+  let vy = launchVy;
   for (let f = 0; f < 240; f++) {
     // Double tap: releasing first cuts the rise (variable jump height), then the second jump
     if (doubleAt !== null && f === doubleAt - 1 && vy < -240) vy *= 0.56;
@@ -74,7 +76,7 @@ function jumpLands(
       }
     }
     if (y > 2000) return false;
-    vx = MAX_RUN_SPEED;
+    vx = runSpeed;
   }
   return false;
 }
@@ -182,6 +184,41 @@ export function wallClimbable(from: Rect, target: Rect, solids: Rect[], margin: 
   return false;
 }
 
+/**
+ * A careful hop for set pieces (small stones, rafts, lifts): from either
+ * take-off spot the player may also ease off the direction key, flying right
+ * at a lower steady speed, and pick their own double-jump timing.
+ */
+function hopReachable(from: Rect, target: Rect, solids: Rect[], margin: number, allowDouble: boolean): boolean {
+  const starts = [
+    { x: from.x + from.w - MW * 0.5 - margin, feetY: from.y },
+    { x: from.x + from.w - MW * 0.5, feetY: from.y },
+  ];
+  return starts.every((s) => {
+    for (const v of [MAX_RUN_SPEED, 260, 190]) {
+      if (jumpLands(s, target, solids, null, JUMP_VELOCITY, v)) return true;
+      if (allowDouble) for (let d = 4; d < 60; d += 2) if (jumpLands(s, target, solids, d, JUMP_VELOCITY, v)) return true;
+    }
+    return false;
+  });
+}
+
+/**
+ * Mushroom bounce: does a bounce from anywhere on the mushroom (holding right,
+ * double jump allowed if the tier uses it) land on `target`?
+ */
+function launchable(mush: Rect, power: number, target: Rect, solids: Rect[], allowDouble: boolean): boolean {
+  const starts = [
+    { x: mush.x - MW / 2, feetY: mush.y },
+    { x: mush.x + mush.w - MW / 2, feetY: mush.y },
+  ];
+  const works = (d: number | null) => starts.every((s) => jumpLands(s, target, solids, d, -power));
+  if (works(null)) return true;
+  if (!allowDouble) return false;
+  for (let d = 10; d < 70; d += 2) if (works(d)) return true;
+  return false;
+}
+
 // ---- Seeded RNG ----
 function rng(seed: number) {
   let a = seed >>> 0;
@@ -212,6 +249,76 @@ export interface GenSpec {
   boss: { name: string; variant: string; speedScale: number; hp: number };
   /** Denser version of the tier: more hazards and enemies per block (newer stages). */
   busy?: boolean;
+  /** The stage's main idea; picked from the seed if not given (daily challenge). */
+  idea?: StageIdea;
+}
+
+/**
+ * Each stage leans on one main idea instead of an even mix of everything:
+ * its own mechanic shows up more often (and others less), and most of its
+ * set pieces are the ones that show that idea off.
+ */
+export type StageIdea = 'stones' | 'bounce' | 'rafts' | 'crumble' | 'heights' | 'gauntlet' | 'flyers' | 'walls';
+
+/** Hand-made set pieces, each checked with the jump physics before it is used. */
+type Piece = 'stones' | 'stairs' | 'valley' | 'crumbleBridge' | 'raftChain' | 'elevator' | 'launch' | 'corridor';
+
+const IDEA_PIECES: Record<StageIdea, Piece[]> = {
+  stones: ['stones', 'stones', 'stairs'],
+  bounce: ['launch', 'launch', 'stones'],
+  rafts: ['raftChain', 'elevator', 'raftChain'],
+  crumble: ['crumbleBridge', 'crumbleBridge', 'stones'],
+  heights: ['stairs', 'valley', 'elevator'],
+  gauntlet: ['corridor', 'corridor', 'valley'],
+  flyers: ['corridor', 'stones', 'corridor'],
+  walls: ['stairs', 'valley'],
+};
+const ALL_PIECES: Piece[] = ['stones', 'stairs', 'valley', 'crumbleBridge', 'raftChain', 'elevator', 'launch', 'corridor'];
+
+/** Tier parameters tuned towards the stage's idea. */
+function withIdea(base: TierParams, idea: StageIdea, tier: Tier): TierParams {
+  const t = { ...base };
+  const add = (v: number | undefined, d: number) => (v === undefined ? undefined : Math.min(0.85, v + d));
+  // The idea's own mechanic stays, the others are toned down
+  if (idea !== 'crumble') t.crumble *= 0.5;
+  if (idea !== 'rafts') t.mover *= 0.5;
+  if (idea !== 'walls' && t.wallStep !== undefined) t.wallStep *= 0.6;
+  switch (idea) {
+    case 'stones':
+      t.w = [Math.max(170, t.w[0] - 60), Math.max(240, t.w[1] - 120)];
+      break;
+    case 'bounce':
+      t.mushroom = Math.min(0.85, t.mushroom + 0.35);
+      t.ledge = Math.min(0.85, t.ledge + 0.25);
+      break;
+    case 'rafts':
+      t.mover = Math.max(t.mover, tier === 'easy' ? 0.25 : 0.35);
+      break;
+    case 'crumble':
+      t.crumble = Math.max(t.crumble, tier === 'easy' ? 0.25 : 0.4);
+      break;
+    case 'heights':
+      t.up += 30;
+      t.down += 40;
+      break;
+    case 'gauntlet':
+      t.beetle = Math.min(0.85, t.beetle + 0.2);
+      t.thorn = Math.min(0.85, t.thorn + 0.15);
+      t.coconut = Math.min(0.85, t.coconut + 0.1);
+      t.hedgehog = add(t.hedgehog, 0.15);
+      t.toucan *= 0.6;
+      break;
+    case 'flyers':
+      t.toucan = Math.min(0.85, t.toucan + 0.3);
+      t.bat = add(t.bat, 0.25);
+      t.spider = add(t.spider, 0.15);
+      t.beetle *= 0.6;
+      break;
+    case 'walls':
+      t.wallStep = add(t.wallStep, 0.2);
+      break;
+  }
+  return t;
 }
 
 interface TierParams {
@@ -307,12 +414,21 @@ const Y_MAX = 640;
 /** Wall steps may go higher than normal blocks. */
 const Y_MIN_WALL = 240;
 
+/** The daily challenge has no idea of its own: pick one the tier can show. */
+function ideaFromSeed(seed: number, t: TierParams): StageIdea {
+  const ideas: StageIdea[] = ['stones', 'bounce', 'rafts', 'crumble', 'heights', 'gauntlet', 'flyers'];
+  if ((t.wallStep ?? 0) > 0) ideas.push('walls');
+  return ideas[(seed >>> 0) % ideas.length];
+}
+
 /** A generated stage: StageDefinition fields, with the theme as a key. */
 export type GeneratedStage = ReturnType<typeof generateStage>['stage'];
 
 export function generateStage(spec: GenSpec, worldH: number) {
   const r = rng(spec.seed);
-  const t = spec.busy ? busyParams(spec.tier) : TIER[spec.tier];
+  const base = spec.busy ? busyParams(spec.tier) : TIER[spec.tier];
+  const idea = spec.idea ?? ideaFromSeed(spec.seed, base);
+  const t = withIdea(base, idea, spec.tier);
   const groundH = (y: number) => worldH - y;
 
   const route: Plat[] = [];
@@ -330,16 +446,240 @@ export function generateStage(spec: GenSpec, worldH: number) {
   const bananas: { x: number; y: number; bunch?: boolean }[] = [];
   const wallBlocks = new Set<Plat>();
   /** Expert stages get at least this many wall steps. */
-  const MIN_WALL_STEPS = (t.wallStep ?? 0) > 0 ? 2 : 0;
-  const log: string[] = [];
+  const MIN_WALL_STEPS = (t.wallStep ?? 0) > 0 ? (idea === 'walls' ? 3 : 2) : 0;
+  const log: string[] = [`  idea: ${idea}`];
+  /** Gauntlet corridors: long blocks that get a row of enemies instead of the usual roll. */
+  const corridors = new Map<Plat, 'ground' | 'air'>();
+  /** Blocks that must stay clear (a mushroom launch pad). */
+  const bare = new Set<Plat>();
 
   let cur: Plat = { x: 0, y: 600, w: 560, h: groundH(600), kind: spec.kind };
   route.push(cur);
   platforms.push(cur);
   const allSolids = () => [...platforms, ...crumbles, ...movers.map((m) => ({ x: m.x, y: m.y, w: m.w, h: m.h }))];
 
+  // ---- Set pieces ----
+  // Each builds its parts off to the right of `cur`, checks every hop and
+  // only then commits them. A failed try changes nothing but the RNG.
+  const STEP_MARGIN = Math.min(t.margin, 30);
+  const Y_HIGH = 270;
+  const valleyMax = worldH - 120;
+  const block = (x: number, y: number, w: number): Plat => ({ x, y, w, h: groundH(y), kind: spec.kind });
+  const ledgeAt = (x: number, y: number, w: number): Plat => ({ x, y, w, h: 26, kind: 'wood' });
+  const hop = (from: Rect, to: Rect, solids: Rect[], margin = STEP_MARGIN) => hopReachable(from, to, solids, margin, t.double);
+  const chain = (parts: Rect[], solids: Rect[]) => {
+    for (let k = 0; k + 1 < parts.length; k++) if (!hop(parts[k], parts[k + 1], solids, k === 0 ? t.margin : STEP_MARGIN)) return false;
+    return true;
+  };
+  const enter = (next: Plat) => {
+    platforms.push(next);
+    route.push(next);
+    cur = next;
+  };
+  const piecesAllowed = (p: Piece) => {
+    if (spec.tier !== 'easy') return true;
+    // Easy stages only get rafts and crumbles when that is the stage's idea
+    if (p === 'crumbleBridge') return idea === 'crumble';
+    if (p === 'raftChain' || p === 'elevator') return idea === 'rafts';
+    return true;
+  };
+
+  const buildPiece = (piece: Piece): boolean => {
+    const curEnd = cur.x + cur.w;
+    const w = r.range(t.w[0], t.w[1]);
+    switch (piece) {
+      case 'stones': {
+        // A row of small stones over a long chasm, up and down a little
+        const n = r.range(3, 5);
+        const stones: Plat[] = [];
+        let prev: Rect = cur;
+        for (let k = 0; k < n; k++) {
+          const sw = spec.tier === 'easy' ? r.range(120, 150) : r.range(90, 130);
+          const sy = Math.max(Y_MIN - 40, Math.min(Y_MAX, prev.y + r.range(-50, 50)));
+          const s = ledgeAt(prev.x + prev.w + r.range(Math.max(70, t.gap[0] - 30), t.gap[0] + 50), sy, sw);
+          s.kind = spec.kind === 'wood' ? 'wood' : 'stone';
+          stones.push(s);
+          prev = s;
+        }
+        const ny = Math.max(Y_MIN, Math.min(Y_MAX, prev.y + r.range(-40, 60)));
+        const next = block(prev.x + prev.w + r.range(Math.max(70, t.gap[0] - 30), t.gap[0] + 40), ny, w);
+        const solids = [...allSolids(), ...stones, next];
+        if (!chain([cur, ...stones, next], solids)) return false;
+        platforms.push(...stones);
+        stones.forEach((s) => bananas.push({ x: Math.round(s.x + s.w / 2), y: s.y - 40 }));
+        log.push(`  piece stones x${n}`);
+        enter(next);
+        return true;
+      }
+      case 'stairs': {
+        // Floating steps up to a high block
+        const n = r.range(3, 4);
+        const maxRise = spec.tier === 'easy' ? 75 : Math.min(110, t.up);
+        const steps: Plat[] = [];
+        let prev: Rect = cur;
+        for (let k = 0; k < n; k++) {
+          const sy = prev.y - r.range(50, maxRise);
+          if (sy < Y_HIGH + 40) break;
+          const s = ledgeAt(prev.x + prev.w + r.range(60, Math.max(90, t.gap[0])), sy, r.range(110, 150));
+          steps.push(s);
+          prev = s;
+        }
+        if (steps.length < 2) return false;
+        const ny = Math.max(Y_HIGH, prev.y - r.range(40, maxRise));
+        const next = block(prev.x + prev.w + r.range(60, Math.max(90, t.gap[0])), ny, w);
+        const solids = [...allSolids(), ...steps, next];
+        if (!chain([cur, ...steps, next], solids)) return false;
+        platforms.push(...steps);
+        steps.forEach((s) => bananas.push({ x: Math.round(s.x + s.w / 2), y: s.y - 40 }));
+        log.push(`  piece stairs x${steps.length} up ${cur.y - ny}`);
+        enter(next);
+        return true;
+      }
+      case 'valley': {
+        // Drop into a low valley and climb out over a step on the far side
+        const ly = Math.min(valleyMax, cur.y + r.range(140, 220));
+        if (ly - cur.y < 110) return false;
+        const low = block(curEnd + r.range(110, 190), ly, r.range(380, 520));
+        const step = ledgeAt(low.x + low.w + r.range(60, 100), ly - r.range(70, spec.tier === 'easy' ? 85 : 105), r.range(120, 140));
+        const ny = Math.max(Y_MIN, Math.min(Y_MAX, step.y - r.range(50, spec.tier === 'easy' ? 75 : 100)));
+        const next = block(step.x + step.w + r.range(60, 100), ny, w);
+        const solids = [...allSolids(), low, step, next];
+        if (!chain([cur, low, step, next], solids)) return false;
+        platforms.push(low, step);
+        route.push(low);
+        bananas.push(
+          { x: Math.round(curEnd + (low.x - curEnd) / 2), y: cur.y - 60 },
+          { x: Math.round(low.x + 60), y: Math.round((cur.y + ly) / 2) },
+          { x: Math.round(step.x + step.w / 2), y: step.y - 40 }
+        );
+        log.push(`  piece valley down ${ly - cur.y}`);
+        enter(next);
+        return true;
+      }
+      case 'crumbleBridge': {
+        // A long bridge of crumbling stones: keep moving
+        const n = r.range(4, 5);
+        const by = Math.max(Y_MIN, cur.y - r.range(0, 30));
+        const parts: Rect[] = [];
+        let x = curEnd + r.range(70, 110);
+        for (let k = 0; k < n; k++) {
+          const cw = r.range(95, 115);
+          parts.push({ x, y: by + r.range(-12, 12), w: cw, h: 26 });
+          x += cw + r.range(50, 95);
+        }
+        const ny = Math.max(Y_MIN, Math.min(Y_MAX, by + r.range(-30, 50)));
+        const next = block(x + r.range(0, 30), ny, w);
+        const solids = [...allSolids(), ...parts, next];
+        if (!chain([cur, ...parts, next], solids)) return false;
+        crumbles.push(...parts);
+        parts.forEach((c) => bananas.push({ x: Math.round(c.x + c.w / 2), y: c.y - 40 }));
+        log.push(`  piece crumble bridge x${n}`);
+        enter(next);
+        return true;
+      }
+      case 'raftChain': {
+        // Raft, a rock to wait on, another raft
+        const my = Math.min(Y_MAX, cur.y + r.range(0, 20));
+        const near1 = { x: curEnd + 60, y: my, w: 130, h: 26 };
+        const far1 = { x: near1.x + r.range(200, 280), y: my, w: 130, h: 26 };
+        const rock = ledgeAt(far1.x + far1.w + r.range(80, 120), my - r.range(0, 30), 120);
+        rock.kind = 'stone';
+        const near2 = { x: rock.x + rock.w + 60, y: rock.y + r.range(-10, 10), w: 130, h: 26 };
+        const far2 = { x: near2.x + r.range(200, 280), y: near2.y, w: 130, h: 26 };
+        const ny = Math.max(Y_MIN, Math.min(Y_MAX, far2.y + r.range(-40, 30)));
+        const next = block(far2.x + far2.w + 60, ny, w);
+        const solids = [...allSolids(), near1, rock, next];
+        if (!hop(cur, near1, solids, t.margin) || !hop(far1, rock, solids) || !hop(rock, near2, [...solids, near2]) || !hop(far2, next, [...solids, far2])) return false;
+        movers.push(
+          { ...near1, dx: far1.x - near1.x, dy: 0, speed: r.range(9, 12) / 10, phase: r.range(0, 30) / 10 },
+          { ...near2, dx: far2.x - near2.x, dy: 0, speed: r.range(10, 13) / 10, phase: r.range(0, 30) / 10 }
+        );
+        platforms.push(rock);
+        bananas.push(
+          { x: Math.round((near1.x + far1.x) / 2 + 65), y: my - 45 },
+          { x: Math.round(rock.x + rock.w / 2), y: rock.y - 40 },
+          { x: Math.round((near2.x + far2.x) / 2 + 65), y: near2.y - 45 }
+        );
+        log.push('  piece raft chain');
+        enter(next);
+        return true;
+      }
+      case 'elevator': {
+        // A lift that rises from below the ledge to a high block
+        const lift = { x: curEnd + r.range(70, 110), w: 120, h: 24 };
+        const bottomY = Math.min(Y_MAX + 20, cur.y + r.range(0, 30));
+        const ny = Math.max(Y_HIGH, cur.y - r.range(190, 260));
+        if (cur.y - ny < 150) return false; // already up high: no room for a real lift
+        const topY = ny + r.range(-10, 15);
+        const next = block(lift.x + lift.w + r.range(60, 100), ny, w);
+        const atBottom = { ...lift, y: bottomY };
+        const atTop = { ...lift, y: topY };
+        if (!hop(cur, atBottom, [...allSolids(), atBottom, next], t.margin) || !hop(atTop, next, [...allSolids(), atTop, next])) return false;
+        movers.push({ x: lift.x, y: topY, w: lift.w, h: lift.h, dx: 0, dy: bottomY - topY, speed: r.range(8, 11) / 10, phase: r.range(0, 30) / 10 });
+        for (let k = 1; k <= 3; k++) bananas.push({ x: lift.x + 60, y: Math.round(bottomY - 40 - ((bottomY - topY) * k) / 3) });
+        log.push(`  piece elevator up ${cur.y - ny}`);
+        enter(next);
+        return true;
+      }
+      case 'launch': {
+        // A pad with a mushroom that throws you up to a block too high to jump to
+        const pad = block(curEnd + r.range(Math.max(90, t.gap[0] - 40), t.gap[0] + 20), Math.max(Y_MIN, Math.min(Y_MAX, cur.y + r.range(-20, 40))), r.range(260, 320));
+        const power = r.range(1000, 1080);
+        const mush = { x: pad.x + pad.w - 100, y: pad.y - 22, w: 54, h: 22, power };
+        const ny = Math.max(Y_HIGH, pad.y - r.range(230, 290));
+        const next = block(pad.x + pad.w + r.range(60, 110), ny, w);
+        const solids = [...allSolids(), pad, next];
+        if (!hop(cur, pad, solids, t.margin)) return false;
+        // The mushroom must be the way up: no plain jump gets there
+        if (reachable(pad, next, solids, 0, true) !== null) return false;
+        if (!launchable(mush, power, next, solids, t.double)) return false;
+        platforms.push(pad);
+        route.push(pad);
+        bare.add(pad);
+        mushrooms.push(mush);
+        for (let k = 1; k <= 3; k++) bananas.push({ x: Math.round(mush.x + 27 + k * 30), y: Math.round(pad.y - 60 - k * 70) });
+        log.push(`  piece launch up ${pad.y - ny}`);
+        enter(next);
+        return true;
+      }
+      case 'corridor': {
+        // A long block lined with enemies (or flyers overhead)
+        const gap = r.range(t.gap[0], Math.round((t.gap[0] + t.gap[1]) / 2));
+        const ny = Math.max(Y_MIN, Math.min(Y_MAX, cur.y + r.range(-40, 40)));
+        const next = block(curEnd + gap, ny, r.range(760, 940));
+        if (!hop(cur, next, [...allSolids(), next], t.margin)) return false;
+        corridors.set(next, idea === 'flyers' ? 'air' : 'ground');
+        bananas.push({ x: Math.round(curEnd + gap / 2), y: Math.min(cur.y, ny) - 80 });
+        log.push(`  piece corridor (${corridors.get(next)})`);
+        enter(next);
+        return true;
+      }
+    }
+  };
+
+  const ideaPieces = IDEA_PIECES[idea].filter(piecesAllowed);
+  const anyPieces = ALL_PIECES.filter(piecesAllowed);
+  const minPieces = spec.blocks >= 11 ? 3 : 2;
+  let pieceCount = 0;
+  let lastPieceAt = -9;
+
   for (let i = 1; i < spec.blocks; i++) {
     let placed = false;
+    // A set piece now and then (never two in a row): mostly the idea's own
+    const owed = pieceCount < minPieces && spec.blocks - i <= (minPieces - pieceCount) * 2;
+    if (i >= 2 && i - lastPieceAt > 1 && (owed || r.chance(0.34))) {
+      for (let k = 0; k < 8 && !placed; k++) {
+        // The first set piece shows the idea's own signature piece (if it fits here)
+        const signature = pieceCount === 0 && k < 4 && ideaPieces.length > 0;
+        const list = signature ? [ideaPieces[0]] : r.chance(0.75) && ideaPieces.length ? ideaPieces : anyPieces;
+        if (buildPiece(list[Math.floor(r.next() * list.length)])) placed = true;
+      }
+      if (placed) {
+        pieceCount++;
+        lastPieceAt = i;
+        continue;
+      }
+    }
     for (let attempt = 0; attempt < 60 && !placed; attempt++) {
       // Wall step (newer tiers only): a block too high to jump onto; climb its wall.
       const wallsShort = wallBlocks.size < MIN_WALL_STEPS && i >= 2;
@@ -438,7 +778,35 @@ export function generateStage(spec: GenSpec, worldH: number) {
     for (let k = 0; k < n; k++) {
       bananas.push({ x: Math.round(b.x + b.w * ((k + 1) / (n + 1))), y: b.y - 45 });
     }
-    if (safe.has(i) || b.w < 240) return;
+    const corridor = corridors.get(b);
+    if (corridor) {
+      // Clear by the entrance (a checkpoint may stand there), then a row of trouble
+      const x0 = b.x + 260;
+      const x1 = b.x + b.w - 60;
+      const midX = Math.round((x0 + x1) / 2);
+      if (corridor === 'ground') {
+        const tw = r.range(50, 60);
+        thorns.push({ x: midX - Math.round(tw / 2), y: b.y - 20, w: tw, h: 20 });
+        const speed = () => r.range(spec.tier === 'easy' ? 60 : 85, spec.tier === 'easy' ? 85 : 115);
+        const left = { minX: x0, maxX: Math.round(midX - tw / 2 - 50) };
+        const right = { minX: Math.round(midX + tw / 2 + 40), maxX: x1 - 30 };
+        const walker = (seg: { minX: number; maxX: number }) => {
+          const x = Math.round((seg.minX + seg.maxX) / 2);
+          if ((t.hedgehog ?? 0) > 0 && r.chance(0.4)) hedgehogs.push({ x, y: b.y, ...seg, speed: r.range(70, 110) });
+          else beetles.push({ x, y: b.y, ...seg, speed: speed() });
+        };
+        walker(left);
+        if (spec.tier !== 'easy' || r.chance(0.5)) walker(right);
+      } else {
+        toucans.push({ x: Math.round(x0 + 120), y: b.y - 190, swoopDistance: r.range(320, 400), direction: -1, cycleOffset: 0 });
+        toucans.push({ x: Math.round(x1), y: b.y - 200, swoopDistance: r.range(340, 420), direction: -1, cycleOffset: r.range(8, 15) / 10 });
+        if ((t.bat ?? 0) > 0) bats.push({ x: midX, y: b.y - 220 });
+        if ((t.spider ?? 0) > 0) spiders.push({ x: Math.round(x0 + 60), y: b.y - 250, drop: 210, speed: r.range(14, 20) / 10, phase: r.range(0, 60) / 10 });
+      }
+      bananas.push({ x: midX, y: b.y - 110, bunch: true });
+      return;
+    }
+    if (safe.has(i) || b.w < 240 || bare.has(b)) return;
     const mid = b.x + b.w / 2;
     // No ground enemies where the player lands after a wall climb.
     const landing = wallBlocks.has(b);

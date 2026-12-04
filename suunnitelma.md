@@ -14,8 +14,13 @@ Merkinnät: ⭐ = suositeltu seuraavaksi, (S) = pieni työ, (M) = keskikokoinen,
 ### Pelattavaa
 - **Krokotiili ja tulikäärme erilaisemmiksi (M):** molemmat piiloutuvat ja ponnahtavat
   esiin; esim. käärmeelle laavanousu tai krokotiilille tukkien heittely
-- ⭐ **Lisää pystysuuntaista menoa (M):** hissit (pystysuunnassa liikkuvat lautat),
-  ilmavirrat ja pomppusienet ylös-alas-kenttiin sekä botti, joka osaa käyttää niitä
+- ⭐ **Lisää pystysuuntaista menoa (M):** hissit ja sienilinkoja on nyt tavallisissa
+  kentissä; jäljellä ilmavirrat ja niiden tuominen myös ylös-alas-kenttiin sekä botti,
+  joka osaa käyttää niitä
+- **Lisää kohtauksia (S):** esim. ilmavirtakuilu, liaaniketju, putoavien kivien käytävä
+  ja kaksi seinäkiipeilyä peräkkäin (torni); jokainen tarkistetaan hyppyfysiikalla
+- **Kenttäideat myös kiipeily- ja vesikenttiin (M):** niillä on omat generaattorit,
+  joihin ideat ja kohtaukset eivät vielä vaikuta
 - ⭐ **Pomokisa (M):** kaikki 9 maailman pomoa peräkkäin samoilla sydämillä, oma
   tulostaulu ja palkintoasu
 - **Kahden pelaajan peli samalla laitteella (L):** toinen apina ohjaimella, kamera
@@ -65,6 +70,10 @@ Merkinnät: ⭐ = suositeltu seuraavaksi, (S) = pieni työ, (M) = keskikokoinen,
   omiin tiedostoihinsa
 
 ## Avoimet asiat
+- Uudistettujen kenttien (id 8–48 ja 57–64) netin aika-ajo- ja pistetaulukot ovat
+  vanhojen ratojen tuloksia: ne kannattaa tyhjentää Firebase-konsolista
+  (`timetrials/stage-N` ja `leaderboards/stage-N`, N = 7–47 ja 56–63). Laitteen omat aika-ajoennätykset
+  ja haamut näiltä kentiltä poistuvat automaattisesti
 - Päivitetyt `firestore.rules` pitää julkaista Firebase-konsolissa (mm.
   pilvitallennuksen kenttäraja nostettu 60 → 100)
 - Musiikki on kuunneltava korvin ja PS5-ohjain kokeiltava oikealla ohjaimella
@@ -73,6 +82,14 @@ Merkinnät: ⭐ = suositeltu seuraavaksi, (S) = pieni työ, (M) = keskikokoinen,
   ja tuntuma on hyvä tarkistaa oikealla pelaajalla
 
 ## Valmiit (viimeisimmät)
+- **Kenttäideat ja kohtaukset** (haara feat/stage-variety): jokaisella generoidulla
+  kentällä on yksi pääidea nimensä mukaan (kivet, sienet, lautat, murenevat, korkeuserot,
+  vihollisputki, lentäjät, seinät). Idean oma mekaniikka näkyy useammin ja muut harvemmin.
+  Lisäksi generaattori sekoittaa kenttiin käsin suunniteltuja kohtauksia: kivirivi kuilun
+  yli, leijuvat portaat ylös, laakso ja nousu pois, mureneva silta, kahden lautan ketju,
+  hissi, sienilinko korkealle ja vihollisputki. Jokainen hyppy tarkistetaan
+  hyppyfysiikalla (pienille tasoille myös hillitty hyppy). Kaikki generoidut kentät
+  luotiin uudelleen; päivän haaste saa idean siemenestä.
 - **Bossit erilaisiksi:** kuningatarmehiläinen ja suurlepakko eivät enää käytä kotkan
   tekoälyä. Mehiläinen lentää kasia, syöksyy lattiaa pitkin (hyppää yli) ja juuttuu
   reunaan, ja hunaja jättää hidastavia läikkiä. Lepakko syöksyy matalassa kaaressa (pysy
