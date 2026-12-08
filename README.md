@@ -5,7 +5,7 @@
 Peli asennetaan puhelimen aloitusnäytölle sovelluksena. Asennuksen jälkeen se
 toimii myös ilman nettiyhteyttä.
 
-https://apina-peli2.vercel.app/
+https://apina-peli.vercel.app/
 
 ### Android (Chrome)
 1. Avaa pelin osoite Chromessa.
