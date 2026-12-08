@@ -20,3 +20,17 @@ https://apina-peli.vercel.app/
 4. Napauta oikeasta yläkulmasta **Lisää**.
 
 Peli löytyy nyt aloitusnäytöltä apinakuvakkeesta.
+
+## Teknologiapino
+
+| Osa | Teknologia |
+|---|---|
+| Käyttöliittymä | React 19, TypeScript |
+| Tyylit | Tailwind CSS 4, Lucide-ikonit |
+| Peli | Oma pelimoottori ja piirto Canvas 2D:llä, äänet Web Audio API:lla |
+| Kentät | Oma kenttägeneraattori, joka tarkistaa jokaisen hypyn pelin fysiikalla |
+| Rakennus | Vite 8 |
+| Sovellus | PWA (vite-plugin-pwa): asennettava, toimii ilman nettiä |
+| Tulostaulut ja pilvitallennus | Firebase (Firestore ja Authentication) |
+| Testit | Vitest |
+| Julkaisu | Vercel |
