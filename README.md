@@ -1,5 +1,7 @@
 # Apinarata 🐒
 
+[![CI](https://github.com/santerilamsa/ApinaPeli/actions/workflows/ci.yml/badge.svg)](https://github.com/santerilamsa/ApinaPeli/actions/workflows/ci.yml)
+
 ## Pelin lisääminen kännykkään
 
 Peli asennetaan puhelimen aloitusnäytölle sovelluksena. Asennuksen jälkeen se
@@ -32,5 +34,7 @@ Peli löytyy nyt aloitusnäytöltä apinakuvakkeesta.
 | Rakennus | Vite 8 |
 | Sovellus | PWA (vite-plugin-pwa): asennettava, toimii ilman nettiä |
 | Tulostaulut ja pilvitallennus | Firebase (Firestore ja Authentication) |
-| Testit | Vitest |
+| Yksikkötestit | Vitest |
+| E2E-testit | Playwright: peli käynnistyy tietokoneen ja puhelimen näytöllä |
+| CI | GitHub Actions: tyyppitarkistus, testit, build ja E2E jokaisessa PR:ssä |
 | Julkaisu | Vercel |

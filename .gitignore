@@ -10,3 +10,7 @@ coverage/
 # Local notes, kept out of the public repo
 suunnitelma.md
 FIREBASE.md
+
+# Playwright output
+test-results/
+playwright-report/
