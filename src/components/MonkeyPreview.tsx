@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { OutfitId } from '../game/outfits';
-import { drawMonkeyPreview } from '../game/renderer';
+import { drawMonkeyPreview } from '../game/render/monkey';
 
 /** Small canvas showing the monkey in an outfit (gently animated when `animate`). */
 export function MonkeyPreview({
