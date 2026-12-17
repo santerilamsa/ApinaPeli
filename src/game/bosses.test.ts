@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { swoopPoint, SWOOP_CLEARANCE } from './renderer';
+import { swoopPoint, SWOOP_CLEARANCE } from './bossPaths';
 
 describe("great bat's swoop", () => {
   const floor = 400;

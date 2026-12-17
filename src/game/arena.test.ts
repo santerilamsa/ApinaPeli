@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BOSS_SIZE, roomierArena } from './engine';
+import { BOSS_SIZE } from './bosses/catalog';
+import { roomierArena } from './stageSetup';
 import { CATEGORIES, STAGES } from './levels';
 
 const overlaps = (a: { x: number; y: number; w: number; h: number }, b: typeof a) =>
