@@ -295,6 +295,27 @@ function drawAccessory(ctx: CanvasRenderingContext2D, acc: Accessory, time: numb
       ctx.closePath();
       ctx.fill();
     }
+  } else if (acc === 'laurel') {
+    // Champion's golden laurel wreath (boss rush reward)
+    const glint = 0.75 + 0.25 * Math.sin(time * 3);
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        const a = Math.PI * (1.08 + i * 0.13);
+        const lx = 2 + side * Math.cos(a) * -11.5;
+        const ly = -38 + Math.sin(a) * 9;
+        ctx.save();
+        ctx.translate(lx, ly);
+        ctx.rotate(side * (0.9 - i * 0.35));
+        ctx.fillStyle = i % 2 ? '#EAB308' : '#FACC15';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 2.2, 4.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    ctx.fillStyle = `rgba(254, 240, 138, ${glint})`;
+    drawMiniStar(ctx, 2, -51, 2.4);
+    ctx.fill();
   } else if (acc === 'sparkle') {
     ctx.fillStyle = '#FDE68A';
     for (let i = 0; i < 3; i++) {

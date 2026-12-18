@@ -8,7 +8,9 @@ export type GameState =
   /** Finished a stage in time trial mode. */
   | 'TRIAL_CLEAR'
   /** Finished the daily challenge. */
-  | 'DAILY_CLEAR';
+  | 'DAILY_CLEAR'
+  /** Beat every boss in the boss rush. */
+  | 'RUSH_CLEAR';
 
 /**
  * A recorded run, replayed as the ghost monkey in time trial.
@@ -317,6 +319,8 @@ export interface HudSnapshot {
   timeTrial: boolean;
   trialMs: number;
   trialBestMs: number | null;
+  /** Boss rush: current fight (1-based) of `total`; null outside the rush. Clock in trialMs. */
+  rush: { fight: number; total: number } | null;
 }
 
 export interface StageSummary {
@@ -344,4 +348,6 @@ export interface StageSummary {
   treasureFound?: boolean;
   /** Played in assist mode (not sent to leaderboards). */
   assist?: boolean;
+  /** Boss rush run: bosses beaten out of `total`; timeMs is then the whole run's time. */
+  rush?: { beaten: number; total: number };
 }

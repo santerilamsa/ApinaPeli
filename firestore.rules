@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Apinarata rules (leaderboards, daily challenge, time trials, cloud save).
+// Apinarata rules (leaderboards, daily challenge, time trials, boss rush, cloud save).
 // Paste into Firebase console -> Firestore -> Rules -> Publish.
 //
 // Leaderboards: one entry per player per stage (or per day). Anyone may read.
@@ -66,6 +66,28 @@ service cloud.firestore {
       allow read: if true;
       allow create: if isOwner(uid) && validTime();
       allow update: if isOwner(uid) && validTime()
+        && request.resource.data.timeMs <= resource.data.timeMs;
+      allow delete: if false;
+    }
+
+    // Boss rush: bossrush/v1/times/{uid} = { name, timeMs, outfit?, updatedAt }.
+    // All nine bosses in a row; lower is better and a stored time can only get faster.
+    match /bossrush/{season}/times/{uid} {
+      function validRush() {
+        let d = request.resource.data;
+        return season == 'v1'
+          && d.keys().hasOnly(['name', 'timeMs', 'outfit', 'updatedAt'])
+          && d.keys().hasAll(['name', 'timeMs', 'updatedAt'])
+          && d.name is string && d.name.matches('[\\p{L}\\p{N} _-]{2,16}')
+          // At least 30 s (RUSH_MIN_MS in src/game/bossRush.ts), at most an hour.
+          && d.timeMs is int && d.timeMs >= 30000 && d.timeMs <= 3600000
+          && (!('outfit' in d) || (d.outfit is string && d.outfit.size() <= 16))
+          && d.updatedAt == request.time;
+      }
+
+      allow read: if true;
+      allow create: if isOwner(uid) && validRush();
+      allow update: if isOwner(uid) && validRush()
         && request.resource.data.timeMs <= resource.data.timeMs;
       allow delete: if false;
     }

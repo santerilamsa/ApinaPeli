@@ -217,8 +217,8 @@ export function GameHud({
         </div>
 
         {/* Top-Center: stage indicator (time trial: the clock, shown on phones too) and boss health */}
-        <div className={`${hud.timeTrial ? 'flex' : 'hidden md:flex'} flex-col items-center gap-2`}>
-          {hud.timeTrial && (
+        <div className={`${hud.timeTrial || hud.rush ? 'flex' : 'hidden md:flex'} flex-col items-center gap-2`}>
+          {(hud.timeTrial || hud.rush) && (
             <div
               className="flex flex-col items-center rounded-xl border border-[#FFF6D8]/30 bg-[#24170F]/90 px-4 py-1.5 text-center shadow-md"
               role="timer"
@@ -237,9 +237,14 @@ export function GameHud({
                   Best {formatTrialTime(hud.trialBestMs)}
                 </span>
               )}
+              {hud.rush && (
+                <span className="text-xs font-bold text-[#FFD23F]">
+                  {t('rushHudFight', { n: hud.rush.fight, total: hud.rush.total })}
+                </span>
+              )}
             </div>
           )}
-          <div className={`${hud.timeTrial ? 'hidden' : 'flex'} flex-col items-center rounded-xl border border-[#8A5A33]/40 bg-[#24170F]/82 px-4 py-2 text-center shadow-md`}>
+          <div className={`${hud.timeTrial || hud.rush ? 'hidden' : 'flex'} flex-col items-center rounded-xl border border-[#8A5A33]/40 bg-[#24170F]/82 px-4 py-2 text-center shadow-md`}>
             <div className="flex items-center gap-2 text-sm font-semibold text-[#FFF6D8]">
               <span>
                 {hud.stageIndex === DAILY_INDEX

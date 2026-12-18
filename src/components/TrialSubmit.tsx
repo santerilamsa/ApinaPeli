@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Timer } from 'lucide-react';
 import { formatTrialTime } from '../game/timeTrials';
 import { StageSummary } from '../game/types';
-import { loadNickname, saveNickname, submitTrialTime, TrialSubmitResult } from '../lib/leaderboard';
+import { RUSH_MIN_MS } from '../game/bossRush';
+import { loadNickname, saveNickname, submitRushTime, submitTrialTime, TrialSubmitResult } from '../lib/leaderboard';
 import { t, useLang } from '../i18n';
 import { NicknameForm } from './NicknameForm';
 
@@ -12,20 +13,21 @@ type Status =
   | { kind: 'done'; result: TrialSubmitResult }
   | { kind: 'error' };
 
-/** Shown after a time trial: sends the time to the online time leaderboard. */
+/** Shown after a time trial or a boss rush win: sends the time to its online time leaderboard. */
 export function TrialSubmit({ summary }: { summary: StageSummary }) {
   useLang();
   const [nickname, setNickname] = useState<string | null>(() => loadNickname());
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const sentFor = useRef<StageSummary | null>(null);
 
-  // Matches the 5 s minimum in firestore.rules.
-  const rankable = summary.timeMs >= 5000;
+  // Matches the minimums in firestore.rules (5 s a stage, 30 s a boss rush).
+  const rush = Boolean(summary.rush);
+  const rankable = summary.timeMs >= (rush ? RUSH_MIN_MS : 5000);
 
   const send = (name: string) => {
     sentFor.current = summary;
     setStatus({ kind: 'sending' });
-    submitTrialTime(summary.stageIndex, name, summary.timeMs)
+    (rush ? submitRushTime(name, summary.timeMs) : submitTrialTime(summary.stageIndex, name, summary.timeMs))
       .then((result) => setStatus({ kind: 'done', result }))
       .catch(() => setStatus({ kind: 'error' }));
   };
@@ -57,7 +59,7 @@ export function TrialSubmit({ summary }: { summary: StageSummary }) {
       {status.kind === 'sending' && <span>{t('sendingTime')}</span>}
       {status.kind === 'done' && (
         <span>
-          <span className="font-bold text-[#FFD23F]">{t('fastestOnStage', { rank: status.result.rank })}</span>
+          <span className="font-bold text-[#FFD23F]">{t(rush ? 'fastestRush' : 'fastestOnStage', { rank: status.result.rank })}</span>
           {!status.result.improved && t('yourBest', { best: formatTrialTime(status.result.bestMs) })}
         </span>
       )}

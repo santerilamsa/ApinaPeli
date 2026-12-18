@@ -133,11 +133,16 @@ export async function submitTrialTime(
   name: string,
   timeMs: number
 ): Promise<TrialSubmitResult> {
+  return submitBestTime(trialPath(stageIndex), name, timeMs);
+}
+
+/** Keeps the player's fastest time in the collection at `path`, returns their rank. */
+async function submitBestTime(path: string, name: string, timeMs: number): Promise<TrialSubmitResult> {
   const [{ db }, { uid }] = await Promise.all([getFirebase(), ensurePlayer()]);
   const { doc, runTransaction, serverTimestamp, collection, query, where, getCountFromServer } =
     await import('firebase/firestore');
 
-  const ref = doc(db, trialPath(stageIndex), uid);
+  const ref = doc(db, path, uid);
   const { bestMs, improved } = await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     const prev = snap.exists() ? (snap.data() as { timeMs: number }) : null;
@@ -148,16 +153,34 @@ export async function submitTrialTime(
   });
 
   const faster = await getCountFromServer(
-    query(collection(db, trialPath(stageIndex)), where('timeMs', '<', bestMs))
+    query(collection(db, path), where('timeMs', '<', bestMs))
   );
   return { rank: faster.data().count + 1, bestMs, improved };
 }
 
 export async function fetchTopTimes(stageIndex: number, max = 10): Promise<TrialEntry[]> {
+  return fetchTopTimesAt(trialPath(stageIndex), max);
+}
+
+// --- Boss rush leaderboard ---
+// bossrush/v1/times/{uid} = { name, timeMs, outfit?, updatedAt }; lower is better.
+
+const RUSH_PATH = 'bossrush/v1/times';
+
+/** Saves a boss rush clear, keeping the player's fastest run. */
+export async function submitRushTime(name: string, timeMs: number): Promise<TrialSubmitResult> {
+  return submitBestTime(RUSH_PATH, name, timeMs);
+}
+
+export async function fetchRushTimes(max = 10): Promise<TrialEntry[]> {
+  return fetchTopTimesAt(RUSH_PATH, max);
+}
+
+async function fetchTopTimesAt(path: string, max: number): Promise<TrialEntry[]> {
   const { db } = await getFirebase();
   const { collection, query, orderBy, limit, getDocs } = await import('firebase/firestore');
   const snap = await getDocs(
-    query(collection(db, trialPath(stageIndex)), orderBy('timeMs', 'asc'), limit(max))
+    query(collection(db, path), orderBy('timeMs', 'asc'), limit(max))
   );
   return snap.docs.map((d) => {
     const data = d.data() as { name: string; timeMs: number; outfit?: string };
