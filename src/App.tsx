@@ -32,6 +32,7 @@ import { soundFX } from './game/audio';
 import { startGamepadSupport } from './game/gamepad';
 import { PlatformerEngine } from './game/engine';
 import { categoryOf, DAILY_INDEX, setDailyStage, STAGES } from './game/levels';
+import { fasterRush, isBossRushUnlocked } from './game/bossRush';
 import { getDaily, loadDailyBest, saveDailyBest } from './game/daily';
 import {
   getStageRecord,
@@ -70,7 +71,7 @@ type Panel =
   | { kind: 'shop' }
   | null;
 
-export type LeaderboardBoard = 'score' | 'time' | 'daily';
+export type LeaderboardBoard = 'score' | 'time' | 'daily' | 'rush';
 export type PlayMode = 'adventure' | 'trial';
 
 const BEST_SCORE_KEY = 'canopy_dash_best_score_v1';
@@ -145,6 +146,7 @@ export default function App() {
     timeTrial: false,
     trialMs: 0,
     trialBestMs: null,
+    rush: null,
   });
 
   const gameStateRef = useRef<GameState>(gameState);
@@ -187,6 +189,13 @@ export default function App() {
   const achievementsRef = useRef<AchievementId[]>(achievements);
   achievementsRef.current = achievements;
   const [toasts, setToasts] = useState<AchievementId[]>([]);
+
+  // Boss rush: wins and best time (kept in stats, so the cloud save carries them)
+  const [rushStats, setRushStats] = useState(() => ({ clears: statsRef.current.rushClears, bestMs: statsRef.current.rushBestMs }));
+  const rushWonRef = useRef(rushStats.clears > 0);
+  rushWonRef.current = rushStats.clears > 0;
+  const [rushPrevBestMs, setRushPrevBestMs] = useState<number | null>(null);
+  const [rushRewardNew, setRushRewardNew] = useState(false);
 
   // Outfit: chosen look, only if its star requirement is met
   const [outfit, setOutfit] = useState<OutfitId>(() => loadOutfit());
@@ -280,9 +289,11 @@ export default function App() {
   onGameEventRef.current = onGameEvent;
 
   useEffect(() => {
-    const wearable = isOutfitUnlocked(outfit, totalStars(progress), treasureWorlds(progress), owned) ? outfit : 'classic';
+    const wearable = isOutfitUnlocked(outfit, totalStars(progress), treasureWorlds(progress), rushStats.clears > 0, owned)
+      ? outfit
+      : 'classic';
     engineRef.current?.setOutfit(wearable);
-  }, [outfit, progress, owned]);
+  }, [outfit, progress, rushStats, owned]);
 
   // Progress made before achievements existed unlocks them quietly (no toast flood).
   useEffect(() => {
@@ -319,6 +330,20 @@ export default function App() {
           setBestScore((prev) => (nextHud.bestScore > prev ? nextHud.bestScore : prev));
         },
         onStageClear: (stageSummary) => {
+          if (stageSummary.rush) {
+            // Boss rush won: count it, keep the fastest time; the first win unlocks its outfit.
+            const s = statsRef.current;
+            setRushPrevBestMs(s.rushBestMs > 0 ? s.rushBestMs : null);
+            setRushRewardNew(s.rushClears === 0);
+            s.rushClears += 1;
+            s.rushBestMs = fasterRush(s.rushBestMs, stageSummary.timeMs);
+            setRushStats({ clears: s.rushClears, bestMs: s.rushBestMs });
+            persistStats(true);
+            checkAchievements(true);
+            pushCloudSaveRef.current();
+            setSummary(stageSummary);
+            return;
+          }
           if (stageSummary.daily) {
             // Daily challenge: its own best and leaderboard; no stars or unlocks.
             const key = getDaily().key;
@@ -374,6 +399,7 @@ export default function App() {
         outfitRef.current,
         totalStars(progressRef.current),
         treasureWorlds(progressRef.current),
+        rushWonRef.current,
         ownedRef.current
       )
         ? outfitRef.current
@@ -441,6 +467,7 @@ export default function App() {
       const stats = mergeStats(statsRef.current, cloud?.stats ?? statsRef.current);
       statsRef.current = stats;
       saveStats(stats);
+      setRushStats({ clears: stats.rushClears, bestMs: stats.rushBestMs });
       const ach = Array.from(new Set([...achievementsRef.current, ...(cloud?.achievements ?? [])]));
       achievementsRef.current = ach;
       saveAchievements(ach);
@@ -517,6 +544,15 @@ export default function App() {
     engineRef.current?.startNewGame(DAILY_INDEX);
   }, []);
 
+  /** Every world's boss in a row; opens once a stage of every world is cleared. */
+  const handleStartRush = useCallback(() => {
+    if (!isBossRushUnlocked(progressRef.current)) return;
+    enterFullscreenOnTouch();
+    setSummary(null);
+    setRushRewardNew(false);
+    engineRef.current?.startBossRush();
+  }, []);
+
   const handleStartTrial = useCallback((stageIdx: number) => {
     if (!getStageRecord(progressRef.current, stageIdx).cleared) return;
     enterFullscreenOnTouch();
@@ -557,7 +593,7 @@ export default function App() {
     setSummary(null);
     // Stay in the category just played, on its next stage to play.
     setSelectedStage((sel) => {
-      if (done?.timeTrial || done?.daily) return sel;
+      if (done?.timeTrial || done?.daily || done?.rush) return sel;
       const cat = categoryOf(done ? done.stageIndex : sel).id;
       return nextStageInCategory(progressRef.current, cat);
     });
@@ -606,7 +642,7 @@ export default function App() {
         return;
       }
 
-      if (current === 'TRIAL_CLEAR' && !e.repeat) {
+      if ((current === 'TRIAL_CLEAR' || current === 'RUSH_CLEAR') && !e.repeat) {
         if (e.code === 'Enter' || e.code === 'Space') handleRestartStage();
         return;
       }
@@ -705,6 +741,8 @@ export default function App() {
           bananas={walletBalance(progress, owned)}
           outfit={outfit}
           achievementCount={achievements.length}
+          onStartRush={handleStartRush}
+          rushBestMs={rushStats.bestMs}
         />
       )}
 
@@ -725,6 +763,9 @@ export default function App() {
         summary={summary}
         recordBeforeClear={recordBeforeClear}
         trialPrevBestMs={trialPrevBestMs}
+        rushPrevBestMs={rushPrevBestMs}
+        rushRewardNew={rushRewardNew}
+        rushActive={hud.rush !== null}
         bestScore={bestScore}
         onResume={handleResume}
         onRestartStage={handleRestartStage}
@@ -737,7 +778,7 @@ export default function App() {
                 setPanel({
                   kind: 'leaderboard',
                   stage: summary.stageIndex,
-                  board: summary.daily ? 'daily' : summary.timeTrial ? 'time' : 'score',
+                  board: summary.rush ? 'rush' : summary.daily ? 'daily' : summary.timeTrial ? 'time' : 'score',
                 })
             : undefined
         }
@@ -759,6 +800,7 @@ export default function App() {
         <WardrobePanel
           stars={totalStars(progress)}
           worlds={treasureWorlds(progress)}
+          rushWon={rushStats.clears > 0}
           current={outfit}
           owned={owned}
           onOpenShop={() => setPanel({ kind: 'shop' })}

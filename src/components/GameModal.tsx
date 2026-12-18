@@ -1,4 +1,4 @@
-import { CalendarDays, Timer, Trophy } from 'lucide-react';
+import { CalendarDays, Shirt, Swords, Timer, Trophy } from 'lucide-react';
 import { getDaily } from '../game/daily';
 import { categoryOf } from '../game/levels';
 import { categoryName, t, useLang } from '../i18n';
@@ -17,6 +17,11 @@ interface GameModalProps {
   recordBeforeClear: StageRecord | null;
   /** Time trial: the stage's best time before this run (null if first run). */
   trialPrevBestMs: number | null;
+  /** Boss rush: best time before this run (null if first win), and whether this win unlocked its outfit. */
+  rushPrevBestMs: number | null;
+  rushRewardNew: boolean;
+  /** A boss rush is running (pause menu: restart means the whole rush). */
+  rushActive: boolean;
   bestScore: number;
   onResume: () => void;
   onRestartStage: () => void;
@@ -32,6 +37,9 @@ export function GameModal({
   summary,
   recordBeforeClear,
   trialPrevBestMs,
+  rushPrevBestMs,
+  rushRewardNew,
+  rushActive,
   bestScore,
   onResume,
   onRestartStage,
@@ -51,15 +59,20 @@ export function GameModal({
   const isGameOver = gameState === 'GAME_OVER';
   const isTrialClear = gameState === 'TRIAL_CLEAR';
   const isDailyClear = gameState === 'DAILY_CLEAR';
+  const isRushClear = gameState === 'RUSH_CLEAR';
   const inTrial = Boolean(summary?.timeTrial);
-  const newRecord =
-    isTrialClear && summary !== null && (trialPrevBestMs === null || summary.timeMs < trialPrevBestMs);
+  const inRush = Boolean(summary?.rush) || rushActive;
+  const timed = isTrialClear || isRushClear;
+  const prevBestMs = isRushClear ? rushPrevBestMs : trialPrevBestMs;
+  const newRecord = timed && summary !== null && (prevBestMs === null || summary.timeMs < prevBestMs);
 
   const cat = summary ? categoryOf(summary.stageIndex) : null;
   const catName = cat ? categoryName(cat.id) : '';
   const stageName = summary?.stageName ?? t('thisStage');
 
-  const heading = isDailyClear
+  const heading = isRushClear
+    ? t('rushDone')
+    : isDailyClear
     ? t('dailyDone')
     : isTrialClear
     ? newRecord
@@ -75,7 +88,11 @@ export function GameModal({
         ? t('categoryComplete', { category: catName })
         : t('outOfHearts');
 
-  const subtitle = isDailyClear
+  const subtitle = isRushClear
+    ? t('rushDoneText')
+    : isGameOver && summary?.rush
+    ? t('rushFailText', { n: summary.rush.beaten, total: summary.rush.total })
+    : isDailyClear
     ? t('dailyDoneText')
     : isTrialClear
     ? t(newRecord ? 'ghostWillRace' : 'raceAgainToBeat', { stage: summary?.stageName ?? t('stage') })
@@ -103,7 +120,7 @@ export function GameModal({
         <h2
           id="game-modal-title"
           className={`font-display text-3xl font-extrabold tracking-tight ${
-            isVictory || isStageClear || isTrialClear || isDailyClear
+            isVictory || isStageClear || isTrialClear || isDailyClear || isRushClear
               ? 'text-[#FFD23F]'
               : isGameOver
                 ? 'text-[#FB7185]'
@@ -114,23 +131,24 @@ export function GameModal({
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-[#E9D9B8]">{subtitle}</p>
 
-        {isTrialClear && summary && (
+        {timed && summary && (
           <div className="mt-5 flex flex-col items-center gap-1 text-center">
             <div className="flex items-center gap-2 font-mono-tabular text-4xl font-bold text-[#FFF6D8]">
               <Timer className="h-7 w-7 text-[#FFD23F]" aria-hidden="true" />
               {formatTrialTime(summary.timeMs)}
             </div>
-            {trialPrevBestMs !== null && (
+            {isRushClear && newRecord && <div className="text-sm font-bold text-[#6EE7B7]">{t('newRecord')}</div>}
+            {prevBestMs !== null && (
               <div className="font-mono-tabular text-sm font-semibold">
-                {summary.timeMs < trialPrevBestMs ? (
+                {summary.timeMs < prevBestMs ? (
                   <span className="text-[#6EE7B7]">
-                    {t('fasterThanBest', { diff: formatTrialTime(trialPrevBestMs - summary.timeMs) })}
+                    {t('fasterThanBest', { diff: formatTrialTime(prevBestMs - summary.timeMs) })}
                   </span>
                 ) : (
                   <span className="text-[#FB7185]">
                     {t('behindBest', {
-                      diff: formatTrialTime(summary.timeMs - trialPrevBestMs),
-                      best: formatTrialTime(trialPrevBestMs),
+                      diff: formatTrialTime(summary.timeMs - prevBestMs),
+                      best: formatTrialTime(prevBestMs),
                     })}
                   </span>
                 )}
@@ -139,10 +157,16 @@ export function GameModal({
           </div>
         )}
 
-        {summary?.assist && (isTrialClear || isDailyClear || isStageClear || isVictory) && (
+        {isRushClear && rushRewardNew && (
+          <p className="mt-3 flex items-center justify-center gap-1.5 text-sm font-bold text-[#FFE07A]">
+            <Shirt className="h-4 w-4" aria-hidden="true" />
+            {t('rushReward')}
+          </p>
+        )}
+        {summary?.assist && (isTrialClear || isDailyClear || isStageClear || isVictory || isRushClear) && (
           <p className="mt-3 text-center text-xs text-[#C4AD8B]">{t('assistNoBoard')}</p>
         )}
-        {leaderboardEnabled && summary && !summary.assist && isTrialClear && <TrialSubmit summary={summary} />}
+        {leaderboardEnabled && summary && !summary.assist && timed && <TrialSubmit summary={summary} />}
         {leaderboardEnabled && summary && !summary.assist && isDailyClear && (
           <LeaderboardSubmit summary={summary} dailyKey={getDaily().key} />
         )}
@@ -193,7 +217,7 @@ export function GameModal({
         )}
 
         {/* Summary Metrics for Clear / Victory / Game Over */}
-        {summary && !isPaused && !inTrial && (
+        {summary && !isPaused && !inTrial && !inRush && (
           <div className="mt-6 grid grid-cols-3 gap-3 border-y border-[#FFF6D8]/12 py-4">
             <div>
               <div className="text-xs font-medium text-[#C4AD8B]">{t('score')}</div>
@@ -217,7 +241,7 @@ export function GameModal({
         )}
 
         {/* The all-time best belongs to adventure runs, not the daily challenge */}
-        {!isPaused && !inTrial && !isDailyClear && bestScore > 0 && (
+        {!isPaused && !inTrial && !inRush && !isDailyClear && bestScore > 0 && (
           <div className="mt-4 flex items-center justify-between text-xs font-medium text-[#E9D9B8]">
             <span>{t('bestScore')}</span>
             <span className="font-mono-tabular font-bold text-[#FFD23F]">
@@ -260,6 +284,17 @@ export function GameModal({
             </button>
           )}
 
+          {isRushClear && (
+            <button
+              type="button"
+              onClick={onRestartStage}
+              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#FFD23F] px-5 py-2.5 font-display text-base font-bold text-[#24170F] transition-colors duration-150 hover:bg-[#FFE07A] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFF6D8]"
+            >
+              <Swords className="h-4 w-4" aria-hidden="true" />
+              {t('rushAgain')}
+            </button>
+          )}
+
           {isStageClear && (
             <button
               type="button"
@@ -290,11 +325,11 @@ export function GameModal({
                   : 'border border-[#FFF6D8]/20 bg-[#4A2F1F] text-[#FFF6D8] hover:bg-[#5E3D28]'
               }`}
             >
-              {inTrial ? t('retryTrial') : t('restartStage')}
+              {inRush ? t('rushRetry') : inTrial ? t('retryTrial') : t('restartStage')}
             </button>
           )}
 
-          {onOpenLeaderboard && (isStageClear || isVictory || isTrialClear || isDailyClear) && (
+          {onOpenLeaderboard && (isStageClear || isVictory || isTrialClear || isDailyClear || isRushClear) && (
             <button
               type="button"
               onClick={onOpenLeaderboard}

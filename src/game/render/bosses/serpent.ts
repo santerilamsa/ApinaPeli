@@ -1,7 +1,7 @@
 /**
  * The fire serpent boss.
  */
-import { SERPENT_SEG_STEP, SERPENT_SEGMENTS, serpentArcPoint } from '../../bossPaths';
+import { LAVA_HEIGHT, lavaLevel, SERPENT_SEG_STEP, SERPENT_SEGMENTS, serpentArcPoint, serpentFloodTimes } from '../../bossPaths';
 import { RuntimeGorillaBoss } from '../../runtime';
 import { applyDefeatFade, dashedLine } from '../draw';
 
@@ -42,6 +42,69 @@ export function drawSerpentBoss(ctx: CanvasRenderingContext2D, boss: RuntimeGori
   ctx.fillRect(boss.arenaMinX, floor - 3, boss.arenaMaxX - boss.arenaMinX, 3);
 
   const st = boss.state;
+  if (boss.alive && st === 'flood' && boss.safeLedge) {
+    const ledge = boss.safeLedge;
+    const ft = serpentFloodTimes(boss, ledge);
+    const lv = lavaLevel(boss.timer, ft);
+    const minX = boss.arenaMinX;
+    const width = boss.arenaMaxX - boss.arenaMinX;
+    if (boss.timer < ft.warn + ft.rise) {
+      // Telegraph: the floor glows, a line shows how high the lava will come,
+      // and the ledge that stays dry is outlined with arrows pointing up to it
+      const warnK = Math.min(1, boss.timer / ft.warn);
+      ctx.fillStyle = `rgba(249, 115, 22, ${(0.15 + pulse * 0.2) * (0.4 + warnK * 0.6)})`;
+      ctx.fillRect(minX, floor - 10, width, 10);
+      ctx.fillStyle = 'rgba(254, 215, 170, 0.85)';
+      for (let i = 0; i < 14; i++) {
+        const ph = (time * 1.8 + i * 0.29) % 1;
+        ctx.beginPath();
+        ctx.arc(minX + ((i * 137) % width), floor - 3 - ph * 22 * warnK, 2 + (i % 3), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      dashedLine(ctx, minX, floor - LAVA_HEIGHT, boss.arenaMaxX, floor - LAVA_HEIGHT, `rgba(239, 68, 68, ${0.35 + pulse * 0.45})`);
+      ctx.strokeStyle = `rgba(253, 224, 71, ${0.55 + pulse * 0.45})`;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(ledge.x - 3, ledge.y - 3, ledge.w + 6, ledge.h + 6);
+      ctx.fillStyle = `rgba(253, 224, 71, ${0.6 + pulse * 0.4})`;
+      const bob = Math.sin(time * 8) * 5;
+      for (const ax of [ledge.x + ledge.w * 0.3, ledge.x + ledge.w * 0.7]) {
+        const ay = ledge.y - 34 + bob;
+        ctx.beginPath();
+        ctx.moveTo(ax - 11, ay + 10);
+        ctx.lineTo(ax, ay - 4);
+        ctx.lineTo(ax + 11, ay + 10);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    if (lv > 0) {
+      // The lava itself, with a wavy glowing top
+      const top = floor - LAVA_HEIGHT * lv;
+      const grad = ctx.createLinearGradient(0, top, 0, floor);
+      grad.addColorStop(0, '#FDE047');
+      grad.addColorStop(0.25, '#F97316');
+      grad.addColorStop(1, '#991B1B');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(minX, floor);
+      for (let x = 0; x <= width; x += 20) ctx.lineTo(minX + x, top + Math.sin(time * 5 + x * 0.06) * 3);
+      ctx.lineTo(boss.arenaMaxX, floor);
+      ctx.closePath();
+      ctx.fill();
+      // The serpent's crest swims through it
+      const sx = minX + width * (0.5 + 0.42 * Math.sin(time * 1.3));
+      ctx.fillStyle = '#FACC15';
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.moveTo(sx + i * 12 - 6, top + 4);
+        ctx.lineTo(sx + i * 12, top - 12 + Math.sin(time * 12 + i) * 3);
+        ctx.lineTo(sx + i * 12 + 6, top + 4);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+    return;
+  }
   if (boss.alive && (st === 'burrow' || st === 'erupt')) {
     // Underground: a glowing bulge travels under the floor
     const cx = st === 'erupt' ? boss.targetX : boss.x + boss.w / 2;

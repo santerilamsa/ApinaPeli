@@ -9,6 +9,7 @@ import {
   STYLE_BY_CATEGORY,
 } from './bosses/catalog';
 import { bossSolids, updateBoss, updateBossBananas, updateBossHazards } from './bosses/fight';
+import { heartsAfterFight, nextRushFight, RUSH_BREAK, RUSH_FIGHTS, RUSH_STAGES, rushSpawn } from './bossRush';
 import { Rect, rectsOverlap } from './geometry';
 import { bossLevelFor, categoryOf, DAILY_INDEX, dailyTier, getStage, nextInCategory, STAGES } from './levels';
 import { OutfitId } from './outfits';
@@ -203,6 +204,8 @@ export class PlatformerEngine {
 
   // Time trial: the run is recorded for a ghost, and an earlier best run is replayed.
   private timeTrial = false;
+  /** Boss rush run: current fight (0-based), the run clock, and the pause after a boss falls. */
+  private rush: { fight: number; seconds: number; breakTimer: number } | null = null;
   private ghostToBeat: GhostRun | null = null;
   private recordedFrames: number[] = [];
   private recordAccum = 0;
@@ -400,6 +403,7 @@ export class PlatformerEngine {
   public startNewGame(startStageIndex = 0): void {
     soundFX.unlock();
     this.timeTrial = false;
+    this.rush = null;
     this.ghostToBeat = null;
     this.score = 0;
     this.hearts = this.maxHearts();
@@ -412,6 +416,7 @@ export class PlatformerEngine {
   public startTimeTrial(stageIndex: number, ghost: GhostRun | null): void {
     soundFX.unlock();
     this.timeTrial = true;
+    this.rush = null;
     this.ghostToBeat = ghost && ghost.stageIndex === stageIndex && ghost.frames.length >= 3 ? ghost : null;
     this.score = 0;
     this.hearts = this.maxHearts();
@@ -420,12 +425,89 @@ export class PlatformerEngine {
     this.startLoop();
   }
 
+  /** Boss rush: every world's boss in a row, on the same hearts. */
+  public startBossRush(): void {
+    soundFX.unlock();
+    this.timeTrial = false;
+    this.ghostToBeat = null;
+    this.score = 0;
+    this.hearts = this.maxHearts();
+    this.rush = { fight: 0, seconds: 0, breakTimer: 0 };
+    this.loadStage(RUSH_STAGES[0], true);
+    this.setGameState('PLAYING');
+    this.startLoop();
+  }
+
+  /** Next boss after a win: its world's arena, one heart back. */
+  private nextRushFight(): void {
+    const rush = this.rush;
+    if (!rush) return;
+    const next = nextRushFight(rush.fight);
+    if (next === null) {
+      this.finishBossRush();
+      return;
+    }
+    rush.fight = next;
+    rush.breakTimer = 0;
+    this.hearts = heartsAfterFight(this.hearts, this.maxHearts());
+    this.loadStage(RUSH_STAGES[next], true);
+    soundFX.setMusic(this.musicKey());
+  }
+
+  private finishBossRush(): void {
+    const rush = this.rush;
+    if (!rush) return;
+    this.clearInputs();
+    if (this.score > this.bestScore) this.bestScore = this.score;
+    soundFX.playVictory();
+    this.setGameState('RUSH_CLEAR');
+    this.callbacks.onStageClear({
+      ...this.stageSummary(),
+      elapsedSeconds: Math.floor(rush.seconds),
+      timeMs: Math.round(rush.seconds * 1000),
+      rush: { beaten: RUSH_FIGHTS, total: RUSH_FIGHTS },
+    });
+  }
+
+  /** Summary fields shared by every end of a stage or run. */
+  private stageSummary(): StageSummary {
+    return {
+      stageIndex: this.stageIndex,
+      stageName: this.stage.name,
+      score: this.score,
+      stageScore: this.score - this.stageStartScore,
+      bananasCollected: this.bananasCollected,
+      bananasTotal: this.bananas.length,
+      heartsRemaining: this.hearts,
+      hitsTaken: this.hitsThisStage,
+      elapsedSeconds: Math.floor(this.elapsedSeconds),
+      timeMs: Math.round(this.elapsedSeconds * 1000),
+      timeTrial: this.timeTrial,
+      assist: this.assist,
+    };
+  }
+
+  /** Puts the monkey at the edge of the boss arena, for a boss rush fight. */
+  private setupRushArena(): void {
+    const spot = rushSpawn(this.stage);
+    this.monkey = this.createMonkey(spot.x, spot.y - this.monkey.h - 2);
+    this.activeRespawn = { x: spot.x, y: spot.y };
+    // No checkpoint hearts or treasure in the rush: the hearts are the challenge.
+    this.checkpoints = [];
+    this.treasure = null;
+    if (this.boss) this.boss.triggerX = spot.triggerX;
+  }
+
   /** A new best was saved during this session: race it on the next retry. */
   public setGhostToBeat(ghost: GhostRun | null): void {
     if (this.timeTrial) this.ghostToBeat = ghost;
   }
 
   public restartCurrentStage(): void {
+    if (this.rush) {
+      this.startBossRush();
+      return;
+    }
     soundFX.unlock();
     this.hearts = this.maxHearts();
     this.loadStage(this.stageIndex, true);
@@ -465,6 +547,7 @@ export class PlatformerEngine {
   public returnToTitle(): void {
     this.clearInputs();
     this.timeTrial = false;
+    this.rush = null;
     this.ghostToBeat = null;
     this.loadStage(0, false);
     this.setGameState('TITLE_MENU');
@@ -793,6 +876,8 @@ export class PlatformerEngine {
         combo: 0,
         arm: null,
         walls: [],
+        logs: [],
+        safeLedge: null,
       };
       if (species === 'croc') this.boss.state = 'submerged';
       if (species === 'serpent') this.boss.state = 'burrow';
@@ -800,6 +885,7 @@ export class PlatformerEngine {
     } else {
       this.boss = null;
     }
+    if (this.rush) this.setupRushArena();
 
     for (const p of this.particles) p.active = false;
     this.floatingTexts = [];
@@ -935,6 +1021,7 @@ export class PlatformerEngine {
     updateBoss(this, dt);
     updateBossBananas(this, dt);
     updateBossHazards(this, dt);
+    if (this.rush && this.updateRush(dt)) return;
 
     // 6. Power-up timers & banana magnet, then Collectibles, Checkpoint, Goal
     this.updatePowerUps(dt);
@@ -970,6 +1057,34 @@ export class PlatformerEngine {
     this.cameraY += (targetCamY - this.cameraY) * camLerp;
 
     this.emitHud(false);
+  }
+
+  /**
+   * Boss rush clock and the break after a win. Returns true when the next
+   * fight was loaded (or the run ended), so the rest of this frame is skipped.
+   */
+  private updateRush(dt: number): boolean {
+    const rush = this.rush!;
+    if (this.boss && this.boss.alive) {
+      rush.seconds += dt;
+      return false;
+    }
+    if (rush.breakTimer === 0) {
+      const b = this.boss;
+      this.floatingTexts.push({
+        x: b ? b.x + b.w / 2 : this.monkey.x,
+        y: b ? b.y - 60 : this.monkey.y - 60,
+        vy: -30,
+        text: t('rushBossDown', { n: rush.fight + 1, total: RUSH_FIGHTS }),
+        color: '#FDE047',
+        life: RUSH_BREAK,
+        maxLife: RUSH_BREAK,
+      });
+    }
+    rush.breakTimer += dt;
+    if (rush.breakTimer < RUSH_BREAK) return false;
+    this.nextRushFight();
+    return true;
   }
 
   private updateMonkey(dt: number): void {
@@ -2091,7 +2206,7 @@ export class PlatformerEngine {
 
     // Goal Shrine (locked while Gorilla Boss is alive)
     const bossBlockingGoal = Boolean(this.boss && this.boss.alive);
-    if (!this.goalCleared && !bossBlockingGoal) {
+    if (!this.goalCleared && !bossBlockingGoal && !this.rush) {
       const g = this.stage.goal;
       if (Math.abs(mcx - g.x) < 38 && Math.abs(m.y + m.h - g.y) < 88) {
         this.goalCleared = true;
@@ -2312,6 +2427,11 @@ export class PlatformerEngine {
         timeMs: Math.round(this.elapsedSeconds * 1000),
         timeTrial: this.timeTrial,
         assist: this.assist,
+        ...(this.rush && {
+          timeMs: Math.round(this.rush.seconds * 1000),
+          elapsedSeconds: Math.floor(this.rush.seconds),
+          rush: { beaten: this.rush.fight, total: RUSH_FIGHTS },
+        }),
       });
       return;
     }
@@ -2421,8 +2541,9 @@ export class PlatformerEngine {
     const magnetSeconds = Math.ceil(this.magnetTimer);
     const speedSeconds = Math.ceil(this.speedTimer);
     // In time trial the clock updates every 0.1 s; otherwise once a second.
-    const clockTick = this.timeTrial ? Math.floor(this.elapsedSeconds * 10) : Math.floor(this.elapsedSeconds);
-    const hash = `${this.score}|${this.bestScore}|${this.hearts}|${this.bananasCollected}|${this.stageIndex}|${this.checkpointReached}|${clockTick}|${bossActive}|${bossHp}|${magnetSeconds}|${speedSeconds}|${this.shieldActive}|${this.timeTrial}`;
+    const clock = this.rush ? this.rush.seconds : this.elapsedSeconds;
+    const clockTick = this.timeTrial || this.rush ? Math.floor(clock * 10) : Math.floor(clock);
+    const hash = `${this.score}|${this.bestScore}|${this.hearts}|${this.bananasCollected}|${this.stageIndex}|${this.checkpointReached}|${clockTick}|${bossActive}|${bossHp}|${magnetSeconds}|${speedSeconds}|${this.shieldActive}|${this.timeTrial}|${this.rush?.fight ?? -1}`;
     if (!force && hash === this.lastHudHash) return;
     this.lastHudHash = hash;
     this.callbacks.onHudUpdate({
@@ -2444,8 +2565,9 @@ export class PlatformerEngine {
       speedSeconds,
       shield: this.shieldActive,
       timeTrial: this.timeTrial,
-      trialMs: Math.floor(this.elapsedSeconds * 10) * 100,
+      trialMs: Math.floor(clock * 10) * 100,
       trialBestMs: this.ghostToBeat ? this.ghostToBeat.timeMs : null,
+      rush: this.rush ? { fight: this.rush.fight + 1, total: RUSH_FIGHTS } : null,
     });
   }
 

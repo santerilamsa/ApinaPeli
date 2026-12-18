@@ -99,7 +99,7 @@ describe('buyItem', () => {
     const p = richSave();
     const r = buyItem(p, [], cheapest.id);
     expect(r).toEqual({ ok: true, owned: [cheapest.id] });
-    expect(isOutfitUnlocked(cheapest.id, 0, [], r.ok ? r.owned : [])).toBe(true);
+    expect(isOutfitUnlocked(cheapest.id, 0, [], false, r.ok ? r.owned : [])).toBe(true);
   });
 
   it('refuses when the wallet is short', () => {
@@ -135,7 +135,7 @@ describe('shop items stay locked until bought', () => {
   it('needs ownership, not stars', () => {
     for (const o of SHOP_ITEMS) {
       expect(isOutfitUnlocked(o.id, 9999, [])).toBe(false);
-      expect(isOutfitUnlocked(o.id, 0, [], [o.id])).toBe(true);
+      expect(isOutfitUnlocked(o.id, 0, [], false, [o.id])).toBe(true);
     }
   });
 

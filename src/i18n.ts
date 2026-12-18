@@ -340,6 +340,25 @@ const en = {
   outfit_crown: 'Royal',
   outfit_golden: 'Golden',
   outfit_cosmic: 'Cosmic',
+  // Boss rush
+  rushTitle: 'Boss Rush',
+  rushPitch: 'All {n} bosses in a row on the same hearts. One heart back after each win.',
+  rushLocked: 'Clear a stage in every world to unlock ({n}/{total})',
+  rushBest: 'Best time {time}',
+  rushStart: 'Start Boss Rush',
+  rushBossDown: 'Boss {n}/{total} down!',
+  rushHudFight: 'Boss {n}/{total}',
+  rushDone: 'Boss Rush Cleared!',
+  rushDoneText: 'Every boss fell. Your time:',
+  rushFailText: 'You beat {n} of {total} bosses. Try again from the first one!',
+  rushAgain: 'Rush Again',
+  rushRetry: 'Restart Boss Rush',
+  rushReward: 'New outfit unlocked: Champion!',
+  rushTab: 'Boss Rush',
+  rushHelp: 'Win the boss rush to post your fastest time.',
+  fastestRush: '#{rank} fastest boss rush',
+  outfit_champion: 'Champion',
+  outfitLockedRush: 'Win the boss rush',
 } as const;
 
 export type TKey = keyof typeof en;
@@ -657,6 +676,25 @@ const fi: Record<TKey, string> = {
   outfit_crown: 'Kuninkaallinen',
   outfit_golden: 'Kultainen',
   outfit_cosmic: 'Kosminen',
+  // Pomokisa
+  rushTitle: 'Pomokisa',
+  rushPitch: 'Kaikki {n} pomoa peräkkäin samoilla sydämillä. Jokaisesta voitosta yksi sydän takaisin.',
+  rushLocked: 'Läpäise yksi kenttä joka maailmasta avataksesi ({n}/{total})',
+  rushBest: 'Paras aika {time}',
+  rushStart: 'Aloita pomokisa',
+  rushBossDown: 'Pomo {n}/{total} kaatui!',
+  rushHudFight: 'Pomo {n}/{total}',
+  rushDone: 'Pomokisa voitettu!',
+  rushDoneText: 'Jokainen pomo kaatui. Aikasi:',
+  rushFailText: 'Voitit {n}/{total} pomoa. Yritä uudelleen ensimmäisestä alkaen!',
+  rushAgain: 'Uusi pomokisa',
+  rushRetry: 'Aloita pomokisa alusta',
+  rushReward: 'Uusi asu avattu: Voittaja!',
+  rushTab: 'Pomokisa',
+  rushHelp: 'Voita pomokisa lähettääksesi nopeimman aikasi.',
+  fastestRush: '#{rank} nopein pomokisassa',
+  outfit_champion: 'Voittaja',
+  outfitLockedRush: 'Voita pomokisa',
 };
 
 const DICT: Record<Lang, Record<TKey, string>> = { en, fi };

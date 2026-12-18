@@ -6,6 +6,7 @@
  * `evaluateAchievements` returns every one that is currently met. Unlocked
  * achievements are remembered, so they stay even if the rule changes.
  */
+import { fasterRush } from './bossRush';
 import { CATEGORIES, STAGES } from './levels';
 import { getStageRecord, Progress, totalStars } from './progress';
 import { TrialBests } from './timeTrials';
@@ -18,9 +19,12 @@ export interface Stats {
   shieldBlocks: number;
   /** Days (YYYYMMDD) on which the daily challenge was cleared. */
   dailyDays: string[];
+  /** Boss rush wins, and the fastest one in ms (0 = none yet). */
+  rushClears: number;
+  rushBestMs: number;
 }
 
-export const EMPTY_STATS: Stats = { bananas: 0, stomps: 0, bosses: 0, wallJumps: 0, shieldBlocks: 0, dailyDays: [] };
+export const EMPTY_STATS: Stats = { bananas: 0, stomps: 0, bosses: 0, wallJumps: 0, shieldBlocks: 0, dailyDays: [], rushClears: 0, rushBestMs: 0 };
 
 export type AchievementId =
   | 'firstClear'
@@ -126,6 +130,8 @@ export function sanitizeStats(raw: unknown): Stats {
     wallJumps: n(r.wallJumps),
     shieldBlocks: n(r.shieldBlocks),
     dailyDays: Array.from(new Set(days)),
+    rushClears: n(r.rushClears),
+    rushBestMs: n(r.rushBestMs),
   };
 }
 
@@ -177,5 +183,7 @@ export function mergeStats(a: Stats, b: Stats): Stats {
     wallJumps: Math.max(a.wallJumps, b.wallJumps),
     shieldBlocks: Math.max(a.shieldBlocks, b.shieldBlocks),
     dailyDays: Array.from(new Set([...a.dailyDays, ...b.dailyDays])).slice(-60),
+    rushClears: Math.max(a.rushClears, b.rushClears),
+    rushBestMs: fasterRush(a.rushBestMs, b.rushBestMs),
   };
 }

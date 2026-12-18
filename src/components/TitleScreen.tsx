@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Award, CalendarDays, Play, Settings, ShoppingBag, Star, Timer, Trophy, UserRound, Volume2, VolumeX } from 'lucide-react';
+import { Award, CalendarDays, Lock, Play, Settings, ShoppingBag, Star, Swords, Timer, Trophy, UserRound, Volume2, VolumeX } from 'lucide-react';
+import { isBossRushUnlocked, RUSH_FIGHTS, rushWorldsReady } from '../game/bossRush';
 import { getDaily, msUntilNextDaily } from '../game/daily';
 import type { PlayMode } from '../App';
 import type { AccountState } from '../lib/account';
@@ -48,6 +49,9 @@ interface TitleScreenProps {
   outfit: OutfitId;
   /** Today's daily best on this device, or null if not cleared today. */
   dailyBest: number | null;
+  onStartRush: () => void;
+  /** Fastest boss rush win on this device in ms (0 = none). */
+  rushBestMs: number;
 }
 
 const dockButton =
@@ -80,6 +84,8 @@ export function TitleScreen({
   onOpenShop,
   bananas,
   outfit,
+  onStartRush,
+  rushBestMs,
 }: TitleScreenProps) {
   useLang();
   const [imgFailed, setImgFailed] = useState(false);
@@ -386,6 +392,9 @@ export function TitleScreen({
           {/* Daily challenge: a new generated stage every day */}
           <DailyCard onStart={onStartDaily} best={dailyBest} />
 
+          {/* Boss rush: every world's boss in a row */}
+          <RushCard progress={progress} onStart={onStartRush} bestMs={rushBestMs} />
+
           <p className="hidden text-xs font-semibold text-[#E9D9B8] desktop:block">{t('controlsHint')}</p>
           </div>
         </div>
@@ -414,6 +423,40 @@ function DailyCard({ onStart, best }: { onStart: () => void; best: number | null
         <span className="text-xs font-semibold text-[#7DD3FC]">{t('dailyNewIn', { h, m })}</span>
       </span>
       <span className="font-display w-full rounded-xl bg-[#7DD3FC] px-3 py-1.5 text-center text-base text-[#0C2436]">{t('dailyStart')}</span>
+    </button>
+  );
+}
+
+function RushCard({ progress, onStart, bestMs }: { progress: Progress; onStart: () => void; bestMs: number }) {
+  const open = isBossRushUnlocked(progress);
+  return (
+    <button
+      type="button"
+      onClick={onStart}
+      disabled={!open}
+      className="flex w-full shrink-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border-2 border-[#FB7185]/60 bg-[#3B1420]/95 px-4 py-3 text-left hover:bg-[#4C1A2A] disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:bg-[#3B1420]/95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FB7185]"
+    >
+      {open ? (
+        <Swords className="h-7 w-7 shrink-0 text-[#FDA4AF]" aria-hidden="true" />
+      ) : (
+        <Lock className="h-7 w-7 shrink-0 text-[#FDA4AF]" aria-hidden="true" />
+      )}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="font-display text-lg leading-tight text-[#FFF6D8]">{t('rushTitle')}</span>
+        <span className="text-xs font-semibold text-[#FECDD3]">
+          {open
+            ? t('rushPitch', { n: RUSH_FIGHTS })
+            : t('rushLocked', { n: rushWorldsReady(progress), total: RUSH_FIGHTS })}
+        </span>
+        {open && bestMs > 0 && (
+          <span className="font-mono-tabular text-xs font-semibold text-[#FDA4AF]">
+            {t('rushBest', { time: formatTrialTime(bestMs) })}
+          </span>
+        )}
+      </span>
+      {open && (
+        <span className="font-display w-full rounded-xl bg-[#FDA4AF] px-3 py-1.5 text-center text-base text-[#3B1420]">{t('rushStart')}</span>
+      )}
     </button>
   );
 }
