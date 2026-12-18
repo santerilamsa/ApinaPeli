@@ -876,6 +876,8 @@ export class PlatformerEngine {
         combo: 0,
         arm: null,
         walls: [],
+        logs: [],
+        safeLedge: null,
       };
       if (species === 'croc') this.boss.state = 'submerged';
       if (species === 'serpent') this.boss.state = 'burrow';

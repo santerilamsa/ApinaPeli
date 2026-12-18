@@ -1,13 +1,23 @@
 /**
- * Fire serpent (Legend): burrows, leaps out in arcs, rests on the ground.
+ * Fire serpent (Legend): burrows and leaps out in arcs, or floods the arena
+ * floor with lava so the monkey has to climb onto the ledge. Rests on the ground.
  */
 import { soundFX } from '../audio';
-import { SERPENT_SEG_STEP, SERPENT_SEGMENTS, serpentArcPoint } from '../bossPaths';
+import {
+  findSafeLedge,
+  floodDuration,
+  LAVA_HEIGHT,
+  lavaLevel,
+  SERPENT_SEG_STEP,
+  SERPENT_SEGMENTS,
+  serpentArcPoint,
+  serpentFloodTimes,
+} from '../bossPaths';
 import type { PlatformerEngine } from '../engine';
 import { rectsOverlap } from '../geometry';
 import { RuntimeGorillaBoss } from '../runtime';
 import { RAIN_FALL_HEIGHT } from './catalog';
-import { bossSpeed, bounceOffBoss, hitBoss } from './common';
+import { bossSpeed, bounceOffBoss, hitBoss, nextAttack } from './common';
 
 // ---------------- Fire serpent (Legend): burrows, leaps out in arcs, rests on the ground ----------------
 export function updateSerpent(g: PlatformerEngine, boss: RuntimeGorillaBoss, dt: number): void {
@@ -129,9 +139,58 @@ export function updateSerpent(g: PlatformerEngine, boss: RuntimeGorillaBoss, dt:
     // Worn out on the ground: jump on its back now. Rest time does not shrink with hits.
     boss.y = floor - boss.h;
     if (boss.timer >= Math.max(1.4, 2.0 - boss.level * 0.1)) {
-      boss.state = 'burrow';
       boss.timer = 0;
-      boss.combo = boss.phase2 ? 2 : boss.level >= 3 ? 1 : 0;
+      const attack = nextAttack<'leap' | 'flood'>(g,
+        boss,
+        [['flood', 'leap', 'leap'], ['flood', 'leap'], ['flood', 'leap', 'leap'], ['flood', 'leap'], ['flood', 'leap']],
+        ['leap', 'flood']
+      );
+      const ledge = attack === 'flood' ? findSafeLedge(g.stage.platforms, boss.arenaMinX, boss.arenaMaxX, floor) : null;
+      if (ledge) {
+        // Sinks into the floor; the floor starts to glow
+        boss.state = 'flood';
+        boss.safeLedge = ledge;
+        soundFX.playSerpentHiss();
+        g.shakeIntensity = Math.max(g.shakeIntensity, 4);
+      } else {
+        boss.state = 'burrow';
+        boss.combo = boss.phase2 ? 2 : boss.level >= 3 ? 1 : 0;
+      }
+    }
+  } else if (boss.state === 'flood' && boss.safeLedge) {
+    // Under the lava: the floor glows, then lava rises over it. Only the ledge is safe.
+    const ledge = boss.safeLedge;
+    const ft = serpentFloodTimes(boss, ledge);
+    boss.y = floor + 10;
+    const lv = lavaLevel(boss.timer, ft);
+    const prevLv = lavaLevel(boss.timer - dt, ft);
+    if (lv > 0 && prevLv === 0) {
+      g.shakeIntensity = Math.max(g.shakeIntensity, 8);
+      soundFX.playBossSlam();
+    }
+    const lavaTop = floor - LAVA_HEIGHT * lv;
+    const inArena = mcx > boss.arenaMinX && mcx < boss.arenaMaxX;
+    if (lv > 0.3 && inArena && m.y + m.h > lavaTop + 6) {
+      // Burnt: thrown up out of the lava toward the ledge
+      g.damageMonkey(mcx < ledge.x + ledge.w / 2 ? 1 : -1, false);
+      m.vy = Math.min(m.vy, -760);
+      m.jumpsRemaining = 1;
+      g.spawnBurst(mcx, lavaTop, 10, '#F97316', 'circle', 200);
+    }
+    if (boss.timer >= floodDuration(ft)) {
+      // Crawls out onto the floor on the roomier side away from the ledge, tired
+      const left = ledge.x - boss.arenaMinX;
+      const right = boss.arenaMaxX - (ledge.x + ledge.w);
+      boss.x = left > right ? boss.arenaMinX + (left - boss.w) / 2 : ledge.x + ledge.w + (right - boss.w) / 2;
+      boss.x = Math.max(boss.arenaMinX, Math.min(boss.arenaMaxX - boss.w, boss.x));
+      boss.y = floor - boss.h;
+      boss.facing = mcx >= boss.x + boss.w / 2 ? 1 : -1;
+      boss.state = 'rest';
+      boss.timer = 0;
+      boss.scaleX = 0.8;
+      boss.scaleY = 1.2;
+      boss.safeLedge = null;
+      g.spawnBurst(boss.x + boss.w / 2, floor - 10, 14, '#F97316', 'circle', 220);
     }
   } else if (boss.state === 'hurt') {
     if (boss.timer >= 0.4) {
