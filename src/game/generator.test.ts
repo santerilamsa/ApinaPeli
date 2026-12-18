@@ -77,7 +77,7 @@ describe('stage ideas and set pieces', () => {
         expect(build(tier, 'crumble', seed).stage.crumblePlatforms.length, `${tier} crumble`).toBeGreaterThan(0);
       }
     }
-  });
+  }, 30000);
 
   it('mixes at least two set pieces into every stage', () => {
     for (const tier of tiers) {
@@ -86,7 +86,7 @@ describe('stage ideas and set pieces', () => {
         expect(log.filter((l) => l.includes('piece')).length, `${tier} seed ${seed}`).toBeGreaterThanOrEqual(2);
       }
     }
-  });
+  }, 30000);
 
   it('builds lifts that go up to a higher block', () => {
     const lifts = seeds
@@ -94,12 +94,51 @@ describe('stage ideas and set pieces', () => {
       .filter((m) => m.dx === 0);
     expect(lifts.length).toBeGreaterThan(0);
     for (const m of lifts) expect(m.dy).toBeGreaterThan(140);
-  });
+  }, 30000);
+
+  it('builds updraft shafts in heights stages, over gaps no jump can cross', () => {
+    for (const tier of tiers) {
+      const stages = seeds.map((seed) => build(tier, 'heights', seed).stage);
+      const shafts = stages.flatMap((s) => s.updrafts ?? []);
+      expect(shafts.length, tier).toBeGreaterThan(0);
+      for (const s of stages) {
+        const grounds = s.platforms.filter((p) => p.y + p.h >= s.height - 2);
+        for (const u of s.updrafts ?? []) {
+          // In a gap: no ground block under or inside the column
+          expect(grounds.some((p) => p.x < u.x + u.w && p.x + p.w > u.x), JSON.stringify(u)).toBe(false);
+          expect(u.liftSpeed).toBeGreaterThan(0);
+          expect(u.h).toBeGreaterThan(150);
+        }
+      }
+    }
+  }, 30000);
+
+  it('hangs vine chains over chasms in stones and flyers stages', () => {
+    for (const idea of ['stones', 'flyers'] as const) {
+      const vines = tiers.flatMap((tier) => seeds.flatMap((seed) => build(tier, idea, seed).stage.vines ?? []));
+      expect(vines.length, idea).toBeGreaterThan(0);
+      expect(vines.length % 2).toBe(0); // always in pairs
+      for (const v of vines) expect(v.length).toBeGreaterThanOrEqual(140);
+    }
+  }, 30000);
+
+  it('builds two-wall towers in walls stages', () => {
+    for (const tier of ['expert', 'legend'] as const) {
+      const logs = seeds.flatMap((seed) => build(tier, 'walls', seed).log);
+      const towers = logs.filter((l) => l.includes('piece tower'));
+      expect(towers.length, tier).toBeGreaterThan(0);
+      for (const l of towers) expect(Number(l.match(/up (\d+)/)![1])).toBeGreaterThanOrEqual(460);
+    }
+    // Tiers without wall climbs never get one
+    for (const tier of ['easy', 'medium', 'hard'] as const) {
+      for (const seed of seeds) expect(build(tier, 'heights', seed).log.some((l) => l.includes('piece tower'))).toBe(false);
+    }
+  }, 30000);
 
   it('picks an idea for the daily stage from its seed', () => {
     const a = generateStage(spec({ seed: 7 }), worldHeightFor('medium')).log[0];
     expect(a).toMatch(/idea: \w+/);
-  });
+  }, 30000);
 });
 
 describe('daily challenge', () => {

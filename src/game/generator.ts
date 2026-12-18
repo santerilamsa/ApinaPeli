@@ -219,6 +219,267 @@ function launchable(mush: Rect, power: number, target: Rect, solids: Rect[], all
   return false;
 }
 
+// ---- Updrafts and vines (engine.ts: updateUpdrafts, updateVines, updateMonkey) ----
+const AIR_FRICTION = 2300 * 0.45;
+const LIFT_ACCEL = 3050;
+const LIFT_SPEED = 430;
+const VINE_GRAVITY = 13.5;
+const VINE_DAMPING = 0.65;
+const VINE_PUMP = 3.8;
+const VINE_MAX_ANGLE = 0.92;
+const VINE_GRAB_RADIUS = 28;
+const VINE_JUMP_VY = -650;
+const VINE_JUMP_KICK = 145;
+const VINE_MAX_VX = 390;
+const VINE_COOLDOWN = 0.36;
+
+interface Updraft extends Rect { liftSpeed: number }
+interface Vine { x: number; y: number; length: number }
+
+/** Everything the engine tracks while the monkey is airborne, swinging or riding the wind. */
+interface Sim {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  jumps: number;
+  /** Index of the vine held, -1 if none. */
+  vine: number;
+  cooldown: number;
+  angles: number[];
+  angVels: number[];
+  frame: number;
+}
+interface Controls { dir: -1 | 0 | 1; jump?: boolean }
+type Outcome = { kind: 'landed'; on: Rect; x: number } | { kind: 'grabbed'; vine: number } | { kind: 'lost' };
+
+const cloneSim = (s: Sim): Sim => ({ ...s, angles: [...s.angles], angVels: [...s.angVels] });
+
+/**
+ * One airborne stretch with the engine's own update order: vines swing (and
+ * may be grabbed), the monkey moves, then updrafts lift. Ends on landing, on
+ * grabbing a vine (when `stopOnGrab`), on falling below `floorY` (top edge;
+ * nothing down there can save it) or after `maxFrames`. Mutates `s`.
+ */
+function simulate(
+  s: Sim,
+  solids: Rect[],
+  updrafts: Updraft[],
+  vines: Vine[],
+  control: (s: Sim) => Controls,
+  stopOnGrab: boolean,
+  floorY: number,
+  maxFrames = 420
+): Outcome {
+  for (let f = 0; f < maxFrames; f++, s.frame++) {
+    let grabbed = -1;
+    vines.forEach((v, i) => {
+      s.angVels[i] += -VINE_GRAVITY * Math.sin(s.angles[i]) * DT;
+      s.angVels[i] *= Math.exp(-VINE_DAMPING * DT);
+      s.angles[i] += s.angVels[i] * DT;
+      if (s.vine >= 0 || s.cooldown > 0) return;
+      const cx = s.x + MW / 2;
+      const cy = s.y + MH * 0.45;
+      for (const t of [0.55, 0.78, 0.96]) {
+        const px = v.x + Math.sin(s.angles[i]) * v.length * t;
+        const py = v.y + Math.cos(s.angles[i]) * v.length * t;
+        if (Math.hypot(cx - px, cy - py) < VINE_GRAB_RADIUS) {
+          s.vine = i;
+          grabbed = i;
+          s.angVels[i] = Math.max(-2.8, Math.min(2.8, s.vx / v.length + s.angVels[i] * 0.4));
+          s.vx = 0;
+          s.vy = 0;
+          break;
+        }
+      }
+    });
+    const c = control(s);
+    s.cooldown = Math.max(0, s.cooldown - DT);
+    if (s.vine >= 0) {
+      const i = s.vine;
+      const v = vines[i];
+      if (c.dir !== 0) s.angVels[i] += c.dir * VINE_PUMP * DT;
+      s.angles[i] = Math.max(-VINE_MAX_ANGLE, Math.min(VINE_MAX_ANGLE, s.angles[i]));
+      s.x = v.x + Math.sin(s.angles[i]) * v.length - MW / 2;
+      s.y = v.y + Math.cos(s.angles[i]) * v.length - MH * 0.45;
+      s.vx = s.angVels[i] * v.length;
+      s.vy = 0;
+      s.jumps = 1;
+      if (c.jump) {
+        s.vine = -1;
+        s.cooldown = VINE_COOLDOWN;
+        s.vy = VINE_JUMP_VY;
+        s.vx = Math.max(-VINE_MAX_VX, Math.min(VINE_MAX_VX, s.angVels[i] * v.length * 0.95 + c.dir * VINE_JUMP_KICK));
+      }
+    } else {
+      if (c.dir !== 0) {
+        s.vx += c.dir * MOVE_ACCEL_AIR * DT;
+        if (Math.abs(s.vx) > MAX_RUN_SPEED) s.vx = Math.sign(s.vx) * MAX_RUN_SPEED;
+      } else {
+        s.vx = Math.abs(s.vx) <= AIR_FRICTION * DT ? 0 : s.vx - Math.sign(s.vx) * AIR_FRICTION * DT;
+      }
+      if (c.jump && s.jumps > 0) {
+        s.vy = DOUBLE_JUMP_VELOCITY;
+        s.jumps = 0;
+      }
+      s.vy = Math.min(MAX_FALL_SPEED, s.vy + GRAVITY * DT);
+      s.x += s.vx * DT;
+      for (const b of solids) {
+        // Feet only just inside the top: a floor, left to the vertical pass
+        if (!overlap({ x: s.x, y: s.y, w: MW, h: MH }, b) || s.y + MH - b.y <= 12) continue;
+        if (s.vx > 0) { s.x = b.x - MW; s.vx = 0; }
+        else if (s.vx < 0) { s.x = b.x + b.w; s.vx = 0; }
+      }
+      const prevBottom = s.y + MH;
+      s.y += s.vy * DT;
+      for (const b of solids) {
+        if (!overlap({ x: s.x, y: s.y, w: MW, h: MH }, b)) continue;
+        if (s.vy >= 0 && prevBottom <= b.y + 18) return { kind: 'landed', on: b, x: s.x };
+        if (s.vy < 0 && s.y >= b.y + b.h - 18) { s.y = b.y + b.h; s.vy = 0; }
+      }
+    }
+    if (s.vine < 0) {
+      for (const u of updrafts) {
+        if (overlap({ x: s.x, y: s.y, w: MW, h: MH }, u)) {
+          s.vy = Math.max(-u.liftSpeed, s.vy - LIFT_ACCEL * DT);
+          s.jumps = Math.max(s.jumps, 1);
+        }
+      }
+    }
+    if (grabbed >= 0 && stopOnGrab) { s.frame++; return { kind: 'grabbed', vine: grabbed }; }
+    if (s.y > floorY) return { kind: 'lost' };
+  }
+  return { kind: 'lost' };
+}
+
+const takeoffs = (from: Rect, margin: number) => [
+  { x: from.x + from.w - MW * 0.5 - margin, feetY: from.y },
+  { x: from.x + from.w - MW * 0.5, feetY: from.y },
+];
+const jumpOff = (start: { x: number; feetY: number }, vines: Vine[], phase: { a: number; v: number }[] = []): Sim => ({
+  x: start.x,
+  y: start.feetY - MH,
+  vx: MAX_RUN_SPEED,
+  vy: JUMP_VELOCITY,
+  jumps: 1,
+  vine: -1,
+  cooldown: 0,
+  angles: vines.map((_, i) => phase[i]?.a ?? 0),
+  angVels: vines.map((_, i) => phase[i]?.v ?? 0),
+  frame: 0,
+});
+const nearby = (solids: Rect[], x0: number, x1: number) => solids.filter((b) => b.x + b.w > x0 - 80 && b.x < x1 + 80);
+const landsOn = (o: Outcome, target: Rect) => o.kind === 'landed' && o.on === target && o.x <= target.x + target.w - MW - 18;
+
+/**
+ * Updraft: jump into the column, let go of the direction key to hover up in
+ * it, then steer right to the target (double jump allowed if the tier uses
+ * it). One way of playing it must work from both take-off spots, with some
+ * slack: steering out at either of two neighbouring heights must both work.
+ */
+export function updraftReachable(from: Rect, target: Rect, solids: Rect[], ud: Updraft, margin: number, allowDouble: boolean): boolean {
+  const local = nearby(solids, from.x + from.w, target.x + target.w);
+  const center = ud.x + ud.w / 2;
+  const doubles: (number | null)[] = [null];
+  if (allowDouble) for (let d = 4; d <= 36; d += 4) doubles.push(d);
+  for (const off of [-60, -40, -20, 0]) {
+    for (const d of doubles) {
+      let run = 0;
+      for (const resume of [-20, 0, 25, 50, 90]) {
+        const works = takeoffs(from, margin).every((start) => {
+          let phase: 'run' | 'hover' | 'go' = 'run';
+          let since = 0;
+          const o = simulate(jumpOff(start, []), local, [ud], [], (s) => {
+            if (phase === 'run' && s.x + MW / 2 >= center + off) { phase = 'hover'; since = 0; }
+            if (phase === 'hover' && (s.y + MH <= ud.y + resume || since > 180)) { phase = 'go'; since = 0; }
+            since++;
+            if (phase === 'hover') return { dir: 0 };
+            return { dir: 1, jump: phase === 'go' && d !== null && since === d };
+          }, false, ud.y + ud.h + 10, 600);
+          return landsOn(o, target);
+        });
+        run = works ? run + 1 : 0;
+        if (run >= 2) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Vine chain: jump onto the first vine, swing from vine to vine and let go
+ * onto the target. Each let-go must have a timing window of at least four
+ * frames, from both take-off spots and with the vines swaying a little
+ * (they start the stage with a small swing that dies down).
+ */
+export function vineChainReachable(from: Rect, vines: Vine[], target: Rect, solids: Rect[], margin: number, allowDouble: boolean): boolean {
+  const local = nearby(solids, from.x + from.w, target.x + target.w);
+  const doubles: (number | null)[] = [null];
+  if (allowDouble) for (let d = 6; d <= 30; d += 4) doubles.push(d);
+  const phases = [
+    [{ a: 0, v: 0 }, { a: 0, v: 0 }],
+    [{ a: 0.06, v: 0 }, { a: -0.06, v: 0 }],
+    [{ a: -0.06, v: 0 }, { a: 0.06, v: 0 }],
+    [{ a: 0, v: 0.22 }, { a: 0, v: -0.22 }],
+    [{ a: 0, v: -0.22 }, { a: 0, v: 0.22 }],
+  ];
+  const floorY = Math.max(from.y, target.y) + 120;
+  const reaches = (o: Outcome, goal: number) => (goal < vines.length ? o.kind === 'grabbed' && o.vine === goal : landsOn(o, target));
+  return phases.every((phase) =>
+    takeoffs(from, margin).every((start) => {
+      // Onto the first vine: a running jump, holding right
+      let state: Sim | null = null;
+      for (const d of doubles) {
+        const s = jumpOff(start, vines, phase);
+        if (reaches(simulate(s, local, [], vines, (q) => ({ dir: 1, jump: d !== null && q.vine < 0 && q.frame === d }), true, floorY, 150), 0)) { state = s; break; }
+      }
+      if (!state) return false;
+      for (let goal = 1; goal <= vines.length; goal++) {
+        const on = state;
+        const tryRelease = (k: number): Sim | null => {
+          for (const d of doubles) {
+            const s = cloneSim(on);
+            const f0 = s.frame;
+            const o = simulate(s, local, [], vines, (q) => ({ dir: 1, jump: q.frame - f0 === k || (d !== null && q.frame - f0 === k + d) }), true, floorY, k + 150);
+            if (reaches(o, goal)) return s;
+          }
+          return null;
+        };
+        let run = 0;
+        let pick = -1;
+        for (let k = 0; k < 100 && pick < 0; k++) {
+          run = tryRelease(k) ? run + 1 : 0;
+          if (run >= 4) pick = k - 2;
+        }
+        if (pick < 0) return false;
+        if (goal === vines.length) return true;
+        state = tryRelease(pick);
+        if (!state) return false;
+      }
+      return true;
+    })
+  );
+}
+
+/** True if one vine alone already carries the monkey from `from` to the target (then a second one is pointless). */
+function oneVineDoes(from: Rect, vine: Vine, target: Rect, solids: Rect[]): boolean {
+  const local = nearby(solids, from.x + from.w, target.x + target.w);
+  const floorY = Math.max(from.y, target.y) + 120;
+  return takeoffs(from, 40).some((start) => {
+    const s = jumpOff(start, [vine]);
+    if (simulate(s, local, [], [vine], () => ({ dir: 1 }), true, floorY, 150).kind !== 'grabbed') return false;
+    for (let k = 0; k < 100; k++) {
+      for (const d of [null, 6, 12, 18, 24, 30]) {
+        const q = cloneSim(s);
+        const f0 = q.frame;
+        const o = simulate(q, local, [], [vine], (z) => ({ dir: 1, jump: z.frame - f0 === k || (d !== null && z.frame - f0 === k + d) }), true, floorY, k + 150);
+        if (o.kind === 'landed' && o.on === target) return true;
+      }
+    }
+    return false;
+  });
+}
+
 // ---- Seeded RNG ----
 function rng(seed: number) {
   let a = seed >>> 0;
@@ -261,19 +522,19 @@ export interface GenSpec {
 export type StageIdea = 'stones' | 'bounce' | 'rafts' | 'crumble' | 'heights' | 'gauntlet' | 'flyers' | 'walls';
 
 /** Hand-made set pieces, each checked with the jump physics before it is used. */
-type Piece = 'stones' | 'stairs' | 'valley' | 'crumbleBridge' | 'raftChain' | 'elevator' | 'launch' | 'corridor';
+type Piece = 'stones' | 'stairs' | 'valley' | 'crumbleBridge' | 'raftChain' | 'elevator' | 'launch' | 'corridor' | 'updraft' | 'vineChain' | 'tower';
 
 const IDEA_PIECES: Record<StageIdea, Piece[]> = {
-  stones: ['stones', 'stones', 'stairs'],
-  bounce: ['launch', 'launch', 'stones'],
+  stones: ['stones', 'stones', 'stairs', 'vineChain'],
+  bounce: ['launch', 'launch', 'stones', 'updraft'],
   rafts: ['raftChain', 'elevator', 'raftChain'],
   crumble: ['crumbleBridge', 'crumbleBridge', 'stones'],
-  heights: ['stairs', 'valley', 'elevator'],
+  heights: ['updraft', 'stairs', 'valley', 'elevator', 'updraft'],
   gauntlet: ['corridor', 'corridor', 'valley'],
-  flyers: ['corridor', 'stones', 'corridor'],
-  walls: ['stairs', 'valley'],
+  flyers: ['corridor', 'vineChain', 'corridor'],
+  walls: ['tower', 'stairs', 'valley', 'updraft'],
 };
-const ALL_PIECES: Piece[] = ['stones', 'stairs', 'valley', 'crumbleBridge', 'raftChain', 'elevator', 'launch', 'corridor'];
+const ALL_PIECES: Piece[] = ['stones', 'stairs', 'valley', 'crumbleBridge', 'raftChain', 'elevator', 'launch', 'corridor', 'updraft', 'vineChain', 'tower'];
 
 /** Tier parameters tuned towards the stage's idea. */
 function withIdea(base: TierParams, idea: StageIdea, tier: Tier): TierParams {
@@ -300,6 +561,8 @@ function withIdea(base: TierParams, idea: StageIdea, tier: Tier): TierParams {
     case 'heights':
       t.up += 30;
       t.down += 40;
+      // Fewer plain wall steps: the tower and updrafts do the climbing here
+      if (t.wallStep !== undefined) t.wallStep *= 0.8;
       break;
     case 'gauntlet':
       t.beetle = Math.min(0.85, t.beetle + 0.2);
@@ -444,6 +707,8 @@ export function generateStage(spec: GenSpec, worldH: number) {
   const spiders: { x: number; y: number; drop: number; speed: number; phase: number }[] = [];
   const bats: { x: number; y: number }[] = [];
   const bananas: { x: number; y: number; bunch?: boolean }[] = [];
+  const updrafts: Updraft[] = [];
+  const vines: Vine[] = [];
   const wallBlocks = new Set<Plat>();
   /** Expert stages get at least this many wall steps. */
   const MIN_WALL_STEPS = (t.wallStep ?? 0) > 0 ? (idea === 'walls' ? 3 : 2) : 0;
@@ -483,6 +748,8 @@ export function generateStage(spec: GenSpec, worldH: number) {
     if (p === 'raftChain' || p === 'elevator') return idea === 'rafts';
     return true;
   };
+  // The tower is two wall steps: only in tiers that climb walls
+  const pieceFits = (p: Piece) => (p === 'tower' ? (t.wallStep ?? 0) > 0 : piecesAllowed(p));
 
   const buildPiece = (piece: Piece): boolean => {
     const curEnd = cur.x + cur.w;
@@ -654,11 +921,80 @@ export function generateStage(spec: GenSpec, worldH: number) {
         enter(next);
         return true;
       }
+      case 'updraft': {
+        // A warm wind column in a gap: hover up in it to a block too high (or
+        // too far) to jump to
+        const high = cur.y - 200 >= Y_HIGH && r.chance(0.6);
+        const udW = r.range(90, 110);
+        const gap = high ? r.range(190, 250) : r.range(400, 470);
+        const ny = high ? Math.max(Y_HIGH, cur.y - r.range(200, 270)) : Math.max(Y_MIN, Math.min(Y_MAX, cur.y + r.range(-40, 40)));
+        const next = block(curEnd + gap, ny, w);
+        const udX = Math.round(curEnd + (gap - udW) / 2 + r.range(-15, 15));
+        const top = (high ? ny : Math.min(cur.y, ny) - 130) + r.range(-10, 30);
+        const bottom = Math.max(cur.y, ny) + 160;
+        const ud: Updraft = { x: udX, y: top, w: udW, h: bottom - top, liftSpeed: LIFT_SPEED };
+        const solids = [...allSolids(), next];
+        // The wind must be the way across: no plain jump gets there
+        if (reachable(cur, next, solids, 0, true) !== null) return false;
+        if (!updraftReachable(cur, next, solids, ud, t.margin, t.double)) return false;
+        updrafts.push(ud);
+        for (let k = 1; k <= 3; k++) bananas.push({ x: udX + Math.round(udW / 2), y: Math.round(bottom - 160 - ((bottom - 160 - top) * k) / 3) });
+        log.push(`  piece updraft ${high ? 'up ' + (cur.y - ny) : 'across ' + gap}`);
+        enter(next);
+        return true;
+      }
+      case 'vineChain': {
+        // Two swinging vines over a chasm too wide to jump
+        const len1 = r.range(140, 160);
+        const len2 = r.range(140, 160);
+        const v1: Vine = { x: curEnd + r.range(110, 150), y: cur.y - r.range(230, 270), length: len1 };
+        const v2: Vine = { x: v1.x + r.range(285, 330), y: v1.y + r.range(-20, 20), length: len2 };
+        const ny = Math.max(Y_MIN, Math.min(Y_MAX, cur.y + r.range(-30, 50)));
+        const next = block(v2.x + r.range(295, 340), ny, w);
+        const solids = [...allSolids(), next];
+        if (reachable(cur, next, solids, 0, true) !== null || oneVineDoes(cur, v1, next, solids)) return false;
+        if (!vineChainReachable(cur, [v1, v2], next, solids, t.margin, t.double)) return false;
+        vines.push(v1, v2);
+        bananas.push(
+          { x: v1.x, y: v1.y + len1 + 30 },
+          { x: Math.round((v1.x + v2.x) / 2), y: Math.round((v1.y + v2.y) / 2 + 90) },
+          { x: v2.x, y: v2.y + len2 + 30 }
+        );
+        log.push('  piece vine chain');
+        enter(next);
+        return true;
+      }
+      case 'tower': {
+        // Drop to a low base, then climb two walls in a row
+        const baseY = Math.min(valleyMax, Y_MIN_WALL + 470 + r.range(0, 40));
+        if (baseY - cur.y < 60) return false;
+        const base = block(curEnd + r.range(110, 180), baseY, r.range(300, 380));
+        const rise1 = r.range(230, 250);
+        const step = block(base.x + base.w + r.range(40, 70), baseY - rise1, r.range(170, 230));
+        const rise2 = r.range(230, Math.min(260, step.y - Y_MIN_WALL));
+        if (rise2 < 230) return false;
+        const next = block(step.x + step.w + r.range(40, 70), step.y - rise2, w);
+        const solids = [...allSolids(), base, step, next];
+        if (!hop(cur, base, solids, t.margin)) return false;
+        if (!wallClimbable(base, step, solids, t.margin) || !wallClimbable(step, next, solids, STEP_MARGIN)) return false;
+        platforms.push(base, step);
+        route.push(base, step);
+        wallBlocks.add(step);
+        wallBlocks.add(next);
+        bananas.push(
+          { x: step.x - 22, y: Math.round(step.y + rise1 * 0.45) },
+          { x: next.x - 22, y: Math.round(next.y + rise2 * 0.45) },
+          { x: next.x - 40, y: next.y - 30 }
+        );
+        log.push(`  piece tower up ${baseY - next.y}`);
+        enter(next);
+        return true;
+      }
     }
   };
 
-  const ideaPieces = IDEA_PIECES[idea].filter(piecesAllowed);
-  const anyPieces = ALL_PIECES.filter(piecesAllowed);
+  const ideaPieces = IDEA_PIECES[idea].filter(pieceFits);
+  const anyPieces = ALL_PIECES.filter(pieceFits);
   const minPieces = spec.blocks >= 11 ? 3 : 2;
   let pieceCount = 0;
   let lastPieceAt = -9;
@@ -878,6 +1214,8 @@ export function generateStage(spec: GenSpec, worldH: number) {
   if (hedgehogs.length) extras.hedgehogs = hedgehogs;
   if (spiders.length) extras.spiders = spiders;
   if (bats.length) extras.bats = bats;
+  if (vines.length) extras.vines = vines;
+  if (updrafts.length) extras.updrafts = updrafts;
 
   return {
     stage: {
@@ -906,6 +1244,8 @@ export function generateStage(spec: GenSpec, worldH: number) {
         hedgehogs?: typeof hedgehogs;
         spiders?: typeof spiders;
         bats?: typeof bats;
+        vines?: typeof vines;
+        updrafts?: typeof updrafts;
       }),
       boss,
     },
