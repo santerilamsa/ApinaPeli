@@ -1,5 +1,6 @@
 /**
- * Monkey outfits, unlocked by total stars or by finding every hidden treasure of a world. The choice is saved on the device
+ * Monkey outfits, unlocked by total stars, by finding every hidden treasure of a
+ * world, or bought with bananas in the shop. The choice is saved on the device
  * (and in the cloud save when signed in) and sent along with leaderboard
  * results so others can see it.
  */
@@ -21,9 +22,16 @@ export type OutfitId =
   | 'bee'
   | 'miner'
   | 'diver'
-  | 'champion';
+  // Boss rush reward
+  | 'champion'
+  // Shop outfits, bought with bananas (see shop.ts)
+  | 'party'
+  | 'tophat'
+  | 'cowboy'
+  | 'wizard'
+  | 'angel';
 
-export type Accessory = 'leaf' | 'shades' | 'pirate' | 'crown' | 'sparkle' | 'safari' | 'frog' | 'beanie' | 'pharaoh' | 'flame' | 'earmuffs' | 'antennae' | 'lamp' | 'snorkel' | 'laurel';
+export type Accessory = 'leaf' | 'shades' | 'pirate' | 'crown' | 'sparkle' | 'safari' | 'frog' | 'beanie' | 'pharaoh' | 'flame' | 'earmuffs' | 'antennae' | 'lamp' | 'snorkel' | 'laurel' | 'partyhat' | 'tophat' | 'cowboy' | 'wizard' | 'halo';
 
 /** World (category) whose five treasures unlock an outfit. */
 export type TreasureWorld = 'easy' | 'medium' | 'hard' | 'expert' | 'legend' | 'mythic' | 'climb' | 'dark' | 'water';
@@ -36,6 +44,8 @@ export interface Outfit {
   world?: TreasureWorld;
   /** If set, unlocked by winning the boss rush instead of by stars. */
   rush?: true;
+  /** If set, bought in the shop for this many bananas instead (see shop.ts). */
+  price?: number;
   fur: string;
   furLight: string;
   band: string;
@@ -64,16 +74,32 @@ export const OUTFITS: Outfit[] = [
   { id: 'diver', stars: 0, world: 'water', fur: '#7C4425', furLight: '#F3C99F', band: '#0EA5E9', bandShade: '#0369A1', accessory: 'snorkel' },
   // Boss rush reward
   { id: 'champion', stars: 0, rush: true, fur: '#4A2511', furLight: '#F3C99F', band: '#B91C1C', bandShade: '#7F1D1D', accessory: 'laurel' },
+  // Shop outfits: bought with bananas
+  { id: 'party', stars: 0, price: 100, fur: '#7C4425', furLight: '#F3C99F', band: '#EC4899', bandShade: '#9D174D', accessory: 'partyhat' },
+  { id: 'tophat', stars: 0, price: 250, fur: '#6B3A1F', furLight: '#F3C99F', band: '#1F2937', bandShade: '#030712', accessory: 'tophat' },
+  { id: 'cowboy', stars: 0, price: 450, fur: '#8A5A2B', furLight: '#F6D7A7', band: '#B91C1C', bandShade: '#7F1D1D', accessory: 'cowboy' },
+  { id: 'wizard', stars: 0, price: 800, fur: '#57534E', furLight: '#E7E5E4', band: '#4338CA', bandShade: '#312E81', accessory: 'wizard' },
+  { id: 'angel', stars: 0, price: 1400, fur: '#F5F5F4', furLight: '#FFFBEB', band: '#FDE68A', bandShade: '#CA8A04', accessory: 'halo' },
 ];
 
 export function getOutfit(id: string | null | undefined): Outfit {
   return OUTFITS.find((o) => o.id === id) ?? OUTFITS[0];
 }
 
-/** Unlocked by stars, for treasure outfits by a finished world in `worlds`, for the rush outfit by a rush win. */
-export function isOutfitUnlocked(id: OutfitId, stars: number, worlds: readonly TreasureWorld[] = [], rushWon = false): boolean {
+/**
+ * Unlocked by stars, for treasure outfits by a finished world in `worlds`, for
+ * the rush outfit by a rush win, and for shop outfits by having bought them (`owned`).
+ */
+export function isOutfitUnlocked(
+  id: OutfitId,
+  stars: number,
+  worlds: readonly TreasureWorld[] = [],
+  rushWon = false,
+  owned: readonly OutfitId[] = []
+): boolean {
   const o = getOutfit(id);
   if (o.rush) return rushWon;
+  if (o.price !== undefined) return owned.includes(o.id);
   return o.world ? worlds.includes(o.world) : o.stars <= stars;
 }
 

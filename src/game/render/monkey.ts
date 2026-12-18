@@ -295,6 +295,101 @@ function drawAccessory(ctx: CanvasRenderingContext2D, acc: Accessory, time: numb
       ctx.closePath();
       ctx.fill();
     }
+  } else if (acc === 'partyhat') {
+    // Striped party cone, tilted, with a pompom
+    ctx.translate(4, -45);
+    ctx.rotate(0.22);
+    ctx.fillStyle = '#EC4899';
+    ctx.beginPath();
+    ctx.moveTo(-8, 0);
+    ctx.lineTo(0, -18);
+    ctx.lineTo(8, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#FDE047';
+    for (const [y, half] of [[-5, 5.8], [-11, 3.1]] as const) {
+      ctx.beginPath();
+      ctx.moveTo(-half, y);
+      ctx.lineTo(half, y);
+      ctx.lineTo(half - 1, y - 2.2);
+      ctx.lineTo(-half + 1, y - 2.2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#22D3EE';
+    ctx.beginPath();
+    ctx.arc(0, -18.5, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (acc === 'tophat') {
+    // Tall black top hat with a red band
+    ctx.fillStyle = '#111827';
+    ctx.beginPath();
+    ctx.ellipse(2, -44.5, 13, 2.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    roundRect(ctx, -6, -61, 16, 17, 1.5);
+    ctx.fill();
+    ctx.fillStyle = '#DC2626';
+    ctx.fillRect(-6, -49, 16, 3);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.fillRect(-4, -59, 2, 9);
+  } else if (acc === 'cowboy') {
+    // Wide-brimmed cowboy hat
+    ctx.fillStyle = '#92400E';
+    ctx.strokeStyle = '#5B2A06';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-15, -45);
+    ctx.quadraticCurveTo(2, -40, 19, -45);
+    ctx.quadraticCurveTo(21, -49, 16, -48);
+    ctx.quadraticCurveTo(2, -44.5, -12, -48);
+    ctx.quadraticCurveTo(-17, -49, -15, -45);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-7, -46);
+    ctx.quadraticCurveTo(-8, -57, -2, -56);
+    ctx.quadraticCurveTo(2, -53, 6, -56);
+    ctx.quadraticCurveTo(12, -57, 11, -46);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FBBF24';
+    ctx.fillRect(-7, -49, 18, 2);
+  } else if (acc === 'wizard') {
+    // Floppy starry wizard hat
+    ctx.fillStyle = '#4338CA';
+    ctx.beginPath();
+    ctx.moveTo(-11, -43);
+    ctx.quadraticCurveTo(-2, -52, 0, -62);
+    ctx.quadraticCurveTo(10, -66, 16, -60 + Math.sin(time * 3) * 1.5);
+    ctx.quadraticCurveTo(8, -60, 6, -54);
+    ctx.quadraticCurveTo(9, -48, 15, -43);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#312E81';
+    ctx.beginPath();
+    ctx.ellipse(2, -43, 14, 2.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FDE68A';
+    drawMiniStar(ctx, 1, -50, 2.4);
+    ctx.fill();
+    drawMiniStar(ctx, 6, -57, 1.6);
+    ctx.fill();
+  } else if (acc === 'halo') {
+    // Glowing halo floating above the head
+    const bob = Math.sin(time * 2.5) * 1.2;
+    ctx.shadowColor = 'rgba(253, 224, 71, 0.9)';
+    ctx.shadowBlur = 6;
+    ctx.strokeStyle = '#FDE047';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(2, -53 + bob, 9, 3, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#FFFBEB';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(2, -53 + bob, 9, 3, 0, Math.PI * 1.1, Math.PI * 1.6);
+    ctx.stroke();
   } else if (acc === 'laurel') {
     // Champion's golden laurel wreath (boss rush reward)
     const glint = 0.75 + 0.25 * Math.sin(time * 3);

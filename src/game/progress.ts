@@ -16,6 +16,11 @@ export interface StageRecord {
   bestTime: number | null;
   /** The stage's hidden treasure has been found (on a cleared run). */
   treasure: boolean;
+  /**
+   * Most bananas collected in one clear of this stage. The shop's banana
+   * wallet earns the sum of these, so replaying only pays for new bananas.
+   */
+  bestBananas: number;
 }
 
 export type Progress = Record<number, StageRecord>;
@@ -35,6 +40,7 @@ const EMPTY_RECORD: StageRecord = {
   bestScore: 0,
   bestTime: null,
   treasure: false,
+  bestBananas: 0,
 };
 
 export function getStageRecord(progress: Progress, stageIndex: number): StageRecord {
@@ -116,21 +122,37 @@ export function recordStageClear(progress: Progress, summary: StageSummary): Pro
       bestTime:
         prev.bestTime === null ? summary.elapsedSeconds : Math.min(prev.bestTime, summary.elapsedSeconds),
       treasure: prev.treasure || Boolean(summary.treasureFound),
+      bestBananas: Math.max(prev.bestBananas, clampBananas(summary.stageIndex, summary.bananasCollected)),
     },
   };
 }
 
-function sanitizeRecord(raw: unknown): StageRecord | null {
+/** Bananas a stage holds (the most one clear can collect). */
+export function stageBananaCount(stageIndex: number): number {
+  return STAGES[stageIndex]?.bananas.length ?? 0;
+}
+
+function clampBananas(stageIndex: number, n: number): number {
+  return Math.max(0, Math.min(Math.floor(n), stageBananaCount(stageIndex)));
+}
+
+function sanitizeRecord(raw: unknown, stageIndex: number): StageRecord | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
+  const allBananas = r.allBananas === true;
+  // Saves from before the shop have no banana count: a stage whose banana
+  // star is earned counts as all bananas, any other as none yet.
+  const saved = num(r.bestBananas);
+  const bestBananas = clampBananas(stageIndex, saved ?? (allBananas ? stageBananaCount(stageIndex) : 0));
   return {
     cleared: r.cleared === true,
-    allBananas: r.allBananas === true,
+    allBananas,
     noHit: r.noHit === true,
     bestScore: num(r.bestScore) ?? 0,
     bestTime: num(r.bestTime),
     treasure: r.treasure === true,
+    bestBananas,
   };
 }
 
@@ -139,7 +161,7 @@ export function sanitizeProgress(parsed: unknown): Progress {
   if (!parsed || typeof parsed !== 'object') return {};
   const out: Progress = {};
   for (let i = 0; i < STAGES.length; i++) {
-    const rec = sanitizeRecord((parsed as Record<string, unknown>)[i]);
+    const rec = sanitizeRecord((parsed as Record<string, unknown>)[i], i);
     if (rec) out[i] = rec;
   }
   return out;
@@ -163,6 +185,7 @@ export function mergeProgress(a: Progress, b: Progress): Progress {
       bestScore: Math.max(x.bestScore, y.bestScore),
       bestTime: times.length ? Math.min(...times) : null,
       treasure: x.treasure || y.treasure,
+      bestBananas: Math.max(x.bestBananas, y.bestBananas),
     };
   }
   return out;

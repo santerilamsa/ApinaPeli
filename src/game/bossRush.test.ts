@@ -14,7 +14,7 @@ import { bossLevelFor, CATEGORIES, categoryOf, STAGES } from './levels';
 import { Progress, StageRecord } from './progress';
 import { roomierArena } from './stageSetup';
 
-const cleared: StageRecord = { cleared: true, allBananas: false, noHit: false, bestScore: 1, bestTime: 1, treasure: false };
+const cleared: StageRecord = { cleared: true, allBananas: false, noHit: false, bestScore: 1, bestTime: 1, treasure: false, bestBananas: 0 };
 
 describe('boss rush order', () => {
   it('has one fight per world, in world order', () => {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Award, CalendarDays, Lock, Play, Settings, Star, Swords, Timer, Trophy, UserRound, Volume2, VolumeX } from 'lucide-react';
+import { Award, CalendarDays, Lock, Play, Settings, ShoppingBag, Star, Swords, Timer, Trophy, UserRound, Volume2, VolumeX } from 'lucide-react';
 import { isBossRushUnlocked, RUSH_FIGHTS, rushWorldsReady } from '../game/bossRush';
 import { getDaily, msUntilNextDaily } from '../game/daily';
 import type { PlayMode } from '../App';
@@ -43,6 +43,9 @@ interface TitleScreenProps {
   onOpenAchievements: () => void;
   achievementCount: number;
   onOpenWardrobe: () => void;
+  onOpenShop: () => void;
+  /** Bananas to spend in the shop. */
+  bananas: number;
   outfit: OutfitId;
   /** Today's daily best on this device, or null if not cleared today. */
   dailyBest: number | null;
@@ -78,6 +81,8 @@ export function TitleScreen({
   onOpenAchievements,
   achievementCount,
   onOpenWardrobe,
+  onOpenShop,
+  bananas,
   outfit,
   onStartRush,
   rushBestMs,
@@ -372,6 +377,15 @@ export function TitleScreen({
                 <MonkeyPreview outfit={outfit} size={30} />
               </span>
               <span className="max-w-full truncate">{t('wardrobe')}</span>
+            </button>
+            <button type="button" onClick={onOpenShop} className={dockButton} aria-label={`${t('shopTitle')}, ${t('shopBalanceLabel', { n: bananas })}`}>
+              <span className="relative">
+                <ShoppingBag className="h-6 w-6 text-[#FFD23F]" aria-hidden="true" />
+                <span className="font-mono-tabular absolute -top-1 left-5 rounded-full bg-[#5E3D28] px-1.5 text-[10px] leading-4 text-[#FEF08A]">
+                  {bananas}
+                </span>
+              </span>
+              <span className="max-w-full truncate">{t('shop')}</span>
             </button>
           </nav>
 

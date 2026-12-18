@@ -12,6 +12,7 @@ import {
   sanitizeProgress,
   StageRecord,
   totalStars,
+  stageBananaCount,
   treasureWorlds,
 } from './progress';
 import { StageSummary } from './types';
@@ -34,13 +35,13 @@ function summary(stageIndex: number, over: Partial<StageSummary> = {}): StageSum
 }
 
 function record(over: Partial<StageRecord> = {}): StageRecord {
-  return { cleared: true, allBananas: false, noHit: false, bestScore: 0, bestTime: null, treasure: false, ...over };
+  return { cleared: true, allBananas: false, noHit: false, bestScore: 0, bestTime: null, treasure: false, bestBananas: 0, ...over };
 }
 
 describe('recordStageClear', () => {
   it('gives all three stars for a perfect run', () => {
     const p = recordStageClear({}, summary(0));
-    expect(p[0]).toEqual(record({ allBananas: true, noHit: true, bestScore: 500, bestTime: 60 }));
+    expect(p[0]).toEqual(record({ allBananas: true, noHit: true, bestScore: 500, bestTime: 60, bestBananas: 10 }));
     expect(totalStars(p)).toBe(3);
   });
 
@@ -109,7 +110,15 @@ describe('sanitizeProgress (untrusted saves)', () => {
 
   it('cleans up bad values', () => {
     const p = sanitizeProgress({ 0: { cleared: 'yes', allBananas: true, bestScore: -5, bestTime: Infinity } });
-    expect(p[0]).toEqual({ cleared: false, allBananas: true, noHit: false, bestScore: 0, bestTime: null, treasure: false });
+    expect(p[0]).toEqual({
+      cleared: false,
+      allBananas: true,
+      noHit: false,
+      bestScore: 0,
+      bestTime: null,
+      treasure: false,
+      bestBananas: STAGES[0].bananas.length,
+    });
   });
 
   it('drops stages that do not exist', () => {
@@ -119,7 +128,7 @@ describe('sanitizeProgress (untrusted saves)', () => {
 
   it('reads an old save written before treasures existed', () => {
     const old = { 0: { cleared: true, allBananas: true, noHit: false, bestScore: 120, bestTime: 45.5 } };
-    expect(sanitizeProgress(old)[0]).toEqual(record({ allBananas: true, bestScore: 120, bestTime: 45.5 }));
+    expect(sanitizeProgress(old)[0]).toEqual(record({ allBananas: true, bestScore: 120, bestTime: 45.5, bestBananas: STAGES[0].bananas.length }));
   });
 
   it('survives a JSON round trip unchanged', () => {
@@ -173,5 +182,36 @@ describe('stars and treasures', () => {
     const stages = CATEGORIES[0].stages;
     const allButOne: Progress = Object.fromEntries(stages.slice(1).map((i) => [i, record({ treasure: true })]));
     expect(treasureWorlds(allButOne)).toEqual([]);
+  });
+});
+
+describe('bestBananas (the shop wallet\'s income)', () => {
+  it('keeps the most bananas of one clear, so replays only add new ones', () => {
+    let p = recordStageClear({}, summary(0, { bananasCollected: 7, bananasTotal: 21 }));
+    expect(p[0].bestBananas).toBe(7);
+    p = recordStageClear(p, summary(0, { bananasCollected: 5, bananasTotal: 21 }));
+    expect(p[0].bestBananas).toBe(7);
+    p = recordStageClear(p, summary(0, { bananasCollected: 12, bananasTotal: 21 }));
+    expect(p[0].bestBananas).toBe(12);
+  });
+
+  it('never counts more bananas than the stage holds', () => {
+    const p = recordStageClear({}, summary(0, { bananasCollected: 9999 }));
+    expect(p[0].bestBananas).toBe(stageBananaCount(0));
+    expect(sanitizeProgress({ 0: record({ bestBananas: 9999 }) })[0].bestBananas).toBe(stageBananaCount(0));
+    expect(sanitizeProgress({ 0: record({ bestBananas: -3 }) })[0].bestBananas).toBe(0);
+  });
+
+  it('migrates old saves: a banana star counts as every banana, otherwise none', () => {
+    const old = { 0: { cleared: true, allBananas: true }, 1: { cleared: true, allBananas: false } };
+    const p = sanitizeProgress(old);
+    expect(p[0].bestBananas).toBe(stageBananaCount(0));
+    expect(p[1].bestBananas).toBe(0);
+  });
+
+  it('merges two saves by the higher count', () => {
+    const merged = mergeProgress({ 0: record({ bestBananas: 4 }) }, { 0: record({ bestBananas: 9 }), 2: record({ bestBananas: 3 }) });
+    expect(merged[0].bestBananas).toBe(9);
+    expect(merged[2].bestBananas).toBe(3);
   });
 });
