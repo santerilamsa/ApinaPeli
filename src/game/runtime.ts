@@ -330,6 +330,9 @@ export interface RuntimeGorillaBoss {
     | 'snap'
     | 'surfaced'
     | 'diving'
+    | 'logSwim'
+    | 'logWindup'
+    | 'logToss'
     // Eagle
     | 'fly'
     | 'diveWindup'
@@ -351,7 +354,8 @@ export interface RuntimeGorillaBoss {
     | 'erupt'
     | 'arc'
     | 'spitWindup'
-    | 'rest';
+    | 'rest'
+    | 'flood';
   timer: number;
   attackCounter: number;
   shotsFired: number;
@@ -379,6 +383,10 @@ export interface RuntimeGorillaBoss {
   arm: { x: number; y: number; w: number; h: number } | null;
   /** Stone pillars raised by the golem: cracks first (warn), then they rise (0..1) and stand for life seconds. */
   walls: { x: number; y: number; w: number; h: number; full: number; rise: number; life: number; warn: number }[];
+  /** Logs the crocodile rolls across the pool: jump over them. */
+  logs: { x: number; vx: number; rotation: number }[];
+  /** Fire serpent's lava flood: the ledge that stays above the lava (highlighted in the warning). */
+  safeLedge: { x: number; y: number; w: number; h: number } | null;
 }
 
 /** Ground shockwave from a boss landing; jump over it. */

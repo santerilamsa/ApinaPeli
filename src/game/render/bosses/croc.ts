@@ -1,8 +1,36 @@
 /**
  * The marsh crocodile boss.
  */
+import { crocLogVolley, LOG_RADIUS } from '../../bossPaths';
 import { RuntimeGorillaBoss } from '../../runtime';
-import { applyDefeatFade } from '../draw';
+import { applyDefeatFade, dashedLine } from '../draw';
+
+/** A log seen end-on as it rolls: bark ring, growth rings and a branch stub. */
+function drawLog(ctx: CanvasRenderingContext2D, x: number, y: number, rotation: number): void {
+  const r = LOG_RADIUS;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rotation);
+  ctx.fillStyle = '#78350F';
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#D6A35C';
+  ctx.beginPath();
+  ctx.arc(0, 0, r - 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#92400E';
+  ctx.lineWidth = 1.5;
+  for (const rr of [r - 8, r - 12]) {
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(1, rr), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // Branch stub so the roll shows
+  ctx.fillStyle = '#78350F';
+  ctx.fillRect(-3, -r - 6, 6, 8);
+  ctx.restore();
+}
 
 // ---------------- Crocodile ----------------
 export function drawCrocBoss(ctx: CanvasRenderingContext2D, boss: RuntimeGorillaBoss, time: number): void {
@@ -23,7 +51,31 @@ export function drawCrocBoss(ctx: CanvasRenderingContext2D, boss: RuntimeGorilla
     ctx.fillRect(x, floor - 8 + Math.sin(time * 3 + x * 0.05) * 1.5, 18, 2);
   }
 
-  if (boss.alive && (boss.state === 'submerged' || boss.state === 'bubbles')) {
+  // Logs rolling across the pool
+  if (boss.alive) for (const log of boss.logs) drawLog(ctx, log.x, floor - LOG_RADIUS, log.rotation);
+
+  if (boss.alive && (boss.state === 'logWindup' || boss.state === 'logToss')) {
+    // Telegraph: the lane the logs will roll along, from the jaws to the far edge
+    const volley = crocLogVolley(boss.level, boss.phase2, boss.mega);
+    if (boss.shotsFired < volley.length) {
+      const from = boss.x + boss.w / 2 + boss.facing * (boss.w / 2 + 10);
+      const to = boss.facing > 0 ? boss.arenaMaxX - 20 : boss.arenaMinX + 20;
+      const y = floor - LOG_RADIUS;
+      dashedLine(ctx, from, y, to, y, `rgba(248, 113, 113, ${0.4 + pulse * 0.45})`);
+      ctx.fillStyle = `rgba(248, 113, 113, ${0.5 + pulse * 0.4})`;
+      for (let i = 1; i <= 3; i++) {
+        const ax = from + boss.facing * (60 + i * 26 + ((time * 60) % 26));
+        ctx.beginPath();
+        ctx.moveTo(ax, y - 9);
+        ctx.lineTo(ax + boss.facing * 10, y);
+        ctx.lineTo(ax, y + 9);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+  }
+
+  if (boss.alive && (boss.state === 'submerged' || boss.state === 'bubbles' || boss.state === 'logSwim')) {
     const cx = boss.x + boss.w / 2;
     const headX = cx + boss.facing * boss.w * 0.32;
     // Ripples behind the swimming croc
@@ -198,5 +250,13 @@ export function drawCrocBoss(ctx: CanvasRenderingContext2D, boss: RuntimeGorilla
   // Legs
   ctx.fillStyle = skin;
   for (const lx of [-W * 0.22, W * 0.1]) ctx.fillRect(lx, -H * 0.18, 12, H * 0.18);
+  // The next log held in the jaws, shaken while it winds up
+  if (boss.alive && (boss.state === 'logWindup' || boss.state === 'logToss')) {
+    const left = crocLogVolley(boss.level, boss.phase2, boss.mega).length - boss.shotsFired;
+    if (left > 0) {
+      const shake = boss.state === 'logWindup' ? Math.sin(time * 30) * 3 : 0;
+      drawLog(ctx, W * 0.5 + shake, -H * 0.55, time * 2);
+    }
+  }
   ctx.restore();
 }

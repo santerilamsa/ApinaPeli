@@ -45,6 +45,8 @@ export function hitBoss(g: PlatformerEngine, boss: RuntimeGorillaBoss): boolean 
     boss.defeatAnimTimer = 0.85;
     boss.arm = null;
     boss.walls = [];
+    boss.logs = [];
+    boss.safeLedge = null;
     g.shockwaves = [];
     g.rainCoconuts = [];
     g.honeyPuddles = [];
