@@ -12,6 +12,8 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { SettingsPanel } from './components/SettingsPanel';
 import { AchievementsPanel } from './components/AchievementsPanel';
 import { WardrobePanel } from './components/WardrobePanel';
+import { ShopPanel } from './components/ShopPanel';
+import { bananasEarned, buyItem, loadOwned, MAX_BANANAS, mergeOwned, saveOwned, walletBalance } from './game/shop';
 import { isOutfitUnlocked, loadOutfit, OutfitId, saveOutfit } from './game/outfits';
 import { AchievementToast } from './components/AchievementToast';
 import {
@@ -65,6 +67,7 @@ type Panel =
   | { kind: 'settings' }
   | { kind: 'achievements' }
   | { kind: 'wardrobe' }
+  | { kind: 'shop' }
   | null;
 
 export type LeaderboardBoard = 'score' | 'time' | 'daily';
@@ -187,6 +190,10 @@ export default function App() {
 
   // Outfit: chosen look, only if its star requirement is met
   const [outfit, setOutfit] = useState<OutfitId>(() => loadOutfit());
+  // Shop outfits bought with bananas
+  const [owned, setOwned] = useState<OutfitId[]>(() => loadOwned());
+  const ownedRef = useRef<OutfitId[]>(owned);
+  ownedRef.current = owned;
 
   // Experimental 2.5D look (saved on this device)
   const [depth, setDepth] = useState<boolean>(() => {
@@ -273,9 +280,9 @@ export default function App() {
   onGameEventRef.current = onGameEvent;
 
   useEffect(() => {
-    const wearable = isOutfitUnlocked(outfit, totalStars(progress), treasureWorlds(progress)) ? outfit : 'classic';
+    const wearable = isOutfitUnlocked(outfit, totalStars(progress), treasureWorlds(progress), owned) ? outfit : 'classic';
     engineRef.current?.setOutfit(wearable);
-  }, [outfit, progress]);
+  }, [outfit, progress, owned]);
 
   // Progress made before achievements existed unlocks them quietly (no toast flood).
   useEffect(() => {
@@ -363,7 +370,12 @@ export default function App() {
     engine.setDepth(depthRef.current);
     engine.setAssist(assistRef.current);
     engine.setOutfit(
-      isOutfitUnlocked(outfitRef.current, totalStars(progressRef.current), treasureWorlds(progressRef.current))
+      isOutfitUnlocked(
+        outfitRef.current,
+        totalStars(progressRef.current),
+        treasureWorlds(progressRef.current),
+        ownedRef.current
+      )
         ? outfitRef.current
         : 'classic'
     );
@@ -394,6 +406,7 @@ export default function App() {
       outfit: outfitRef.current,
       stats: statsRef.current,
       achievements: achievementsRef.current,
+      shop: ownedRef.current,
     })
       .then(() => setSyncStatus('synced'))
       .catch(() => setSyncStatus('error'));
@@ -432,6 +445,11 @@ export default function App() {
       achievementsRef.current = ach;
       saveAchievements(ach);
       setAchievements(ach);
+      // Shop: items bought on either device.
+      const bought = mergeOwned(ownedRef.current, cloud?.shop ?? []);
+      ownedRef.current = bought;
+      saveOwned(bought);
+      setOwned(bought);
       const look = cloud?.outfit ?? outfitRef.current;
       outfitRef.current = look;
       saveOutfit(look);
@@ -444,6 +462,7 @@ export default function App() {
         outfit: look,
         stats,
         achievements: ach,
+        shop: bought,
       });
       setSyncStatus('synced');
     } catch {
@@ -682,6 +701,8 @@ export default function App() {
           onOpenSettings={() => setPanel({ kind: 'settings' })}
           onOpenAchievements={() => setPanel({ kind: 'achievements' })}
           onOpenWardrobe={() => setPanel({ kind: 'wardrobe' })}
+          onOpenShop={() => setPanel({ kind: 'shop' })}
+          bananas={walletBalance(progress, owned)}
           outfit={outfit}
           achievementCount={achievements.length}
         />
@@ -739,6 +760,36 @@ export default function App() {
           stars={totalStars(progress)}
           worlds={treasureWorlds(progress)}
           current={outfit}
+          owned={owned}
+          onOpenShop={() => setPanel({ kind: 'shop' })}
+          onWear={(id) => {
+            setOutfit(id);
+            saveOutfit(id);
+            pushCloudSave();
+          }}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel?.kind === 'shop' && (
+        <ShopPanel
+          balance={walletBalance(progress, owned)}
+          earned={bananasEarned(progress)}
+          maxBananas={MAX_BANANAS}
+          owned={owned}
+          current={outfit}
+          onBuy={(id) => {
+            const r = buyItem(progressRef.current, ownedRef.current, id);
+            if (!r.ok) return;
+            ownedRef.current = r.owned;
+            saveOwned(r.owned);
+            setOwned(r.owned);
+            // A new look goes straight on.
+            outfitRef.current = id;
+            setOutfit(id);
+            saveOutfit(id);
+            soundFX.playTreasure();
+            pushCloudSave();
+          }}
           onWear={(id) => {
             setOutfit(id);
             saveOutfit(id);

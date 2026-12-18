@@ -7,12 +7,14 @@
  * the account's uid; the game then merges that device's progress into the
  * cloud save (see App.tsx).
  *
- * Cloud save: players/{uid} = { progress, bestScore, nickname, updatedAt }
+ * Cloud save: players/{uid} = { progress, bestScore, nickname, outfit, stats,
+ * achievements, shop, updatedAt }
  */
 import type { User } from 'firebase/auth';
 import { sanitizeProgress, Progress } from '../game/progress';
 import { AchievementId, sanitizeAchievements, sanitizeStats, Stats } from '../game/achievements';
 import { getOutfit, OutfitId } from '../game/outfits';
+import { sanitizeOwned } from '../game/shop';
 import { ensurePlayer, firebaseEnabled, getAuthReady, getFirebase } from './firebase';
 import { t } from '../i18n';
 import { normalizeNickname } from './leaderboard';
@@ -119,6 +121,8 @@ export interface CloudSave {
   outfit: OutfitId | null;
   stats: Stats;
   achievements: AchievementId[];
+  /** Shop items bought (saves from before the shop have none). */
+  shop: OutfitId[];
 }
 
 const savePath = (uid: string) => `players/${uid}`;
@@ -137,6 +141,7 @@ export async function loadCloudSave(uid: string): Promise<CloudSave | null> {
     outfit: typeof data.outfit === 'string' ? getOutfit(data.outfit).id : null,
     stats: sanitizeStats(data.stats),
     achievements: sanitizeAchievements(data.achievements),
+    shop: sanitizeOwned(data.shop),
   };
 }
 
@@ -155,6 +160,7 @@ export async function saveCloudSave(uid: string, save: CloudSave): Promise<void>
     outfit: save.outfit,
     stats: save.stats,
     achievements: save.achievements,
+    shop: save.shop,
     updatedAt: serverTimestamp(),
   });
 }

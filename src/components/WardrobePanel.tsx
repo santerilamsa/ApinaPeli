@@ -1,4 +1,4 @@
-import { Check, Lock, Shirt, Star, X } from 'lucide-react';
+import { Check, Lock, Shirt, ShoppingBag, Star, X } from 'lucide-react';
 import { isOutfitUnlocked, OUTFITS, OutfitId, TreasureWorld } from '../game/outfits';
 import { t, TKey, useLang } from '../i18n';
 import { MonkeyPreview } from './MonkeyPreview';
@@ -8,12 +8,16 @@ interface WardrobePanelProps {
   /** Worlds whose treasures are all found. */
   worlds: TreasureWorld[];
   current: OutfitId;
+  /** Outfits bought in the shop. */
+  owned?: OutfitId[];
+  /** Opens the shop (shown when given). */
+  onOpenShop?: () => void;
   onWear: (id: OutfitId) => void;
   onClose: () => void;
 }
 
 /** Outfits unlocked by stars; pick one to wear. */
-export function WardrobePanel({ stars, worlds, current, onWear, onClose }: WardrobePanelProps) {
+export function WardrobePanel({ stars, worlds, current, owned = [], onOpenShop, onWear, onClose }: WardrobePanelProps) {
   useLang();
   return (
     <div
@@ -43,10 +47,20 @@ export function WardrobePanel({ stars, worlds, current, onWear, onClose }: Wardr
           <Star className="h-4 w-4 fill-current" aria-hidden="true" />
           <span className="font-mono-tabular">{stars}</span>
         </div>
+        {onOpenShop && (
+          <button
+            type="button"
+            onClick={onOpenShop}
+            className="mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#FFD23F]/50 bg-[#4A2F1F] px-3 text-sm font-bold hover:bg-[#5E3D28] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFD23F]"
+          >
+            <ShoppingBag className="h-4 w-4 text-[#FFD23F]" aria-hidden="true" />
+            {t('shopTitle')}
+          </button>
+        )}
 
         <ul className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {OUTFITS.map((o) => {
-            const unlocked = isOutfitUnlocked(o.id, stars, worlds);
+            const unlocked = isOutfitUnlocked(o.id, stars, worlds, owned);
             const wearing = o.id === current;
             return (
               <li key={o.id}>
@@ -74,9 +88,11 @@ export function WardrobePanel({ stars, worlds, current, onWear, onClose }: Wardr
                     ) : (
                       <>
                         <Lock className="h-3 w-3" aria-hidden="true" />
-                        {o.world
-                          ? t('outfitLockedWorld', { world: t(`world_${o.world}` as TKey) })
-                          : t('outfitLocked', { n: o.stars })}
+                        {o.price !== undefined
+                          ? t('outfitInShop', { n: o.price })
+                          : o.world
+                            ? t('outfitLockedWorld', { world: t(`world_${o.world}` as TKey) })
+                            : t('outfitLocked', { n: o.stars })}
                       </>
                     )}
                   </span>
