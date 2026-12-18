@@ -7,13 +7,15 @@ interface WardrobePanelProps {
   stars: number;
   /** Worlds whose treasures are all found. */
   worlds: TreasureWorld[];
+  /** The boss rush has been won (unlocks its outfit). */
+  rushWon: boolean;
   current: OutfitId;
   onWear: (id: OutfitId) => void;
   onClose: () => void;
 }
 
 /** Outfits unlocked by stars; pick one to wear. */
-export function WardrobePanel({ stars, worlds, current, onWear, onClose }: WardrobePanelProps) {
+export function WardrobePanel({ stars, worlds, rushWon, current, onWear, onClose }: WardrobePanelProps) {
   useLang();
   return (
     <div
@@ -46,7 +48,7 @@ export function WardrobePanel({ stars, worlds, current, onWear, onClose }: Wardr
 
         <ul className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {OUTFITS.map((o) => {
-            const unlocked = isOutfitUnlocked(o.id, stars, worlds);
+            const unlocked = isOutfitUnlocked(o.id, stars, worlds, rushWon);
             const wearing = o.id === current;
             return (
               <li key={o.id}>
@@ -74,7 +76,9 @@ export function WardrobePanel({ stars, worlds, current, onWear, onClose }: Wardr
                     ) : (
                       <>
                         <Lock className="h-3 w-3" aria-hidden="true" />
-                        {o.world
+                        {o.rush
+                          ? t('outfitLockedRush')
+                          : o.world
                           ? t('outfitLockedWorld', { world: t(`world_${o.world}` as TKey) })
                           : t('outfitLocked', { n: o.stars })}
                       </>

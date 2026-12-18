@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, Pencil, Star, Timer, Trophy, UserRound, X } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Pencil, Star, Swords, Timer, Trophy, UserRound, X } from 'lucide-react';
 import type { LeaderboardBoard } from '../App';
 import { CATEGORIES, categoryOf, positionInCategory, STAGES } from '../game/levels';
 import { formatTrialTime } from '../game/timeTrials';
 import { categoryName, t, useLang } from '../i18n';
 import type { AccountState } from '../lib/account';
 import { getDaily } from '../game/daily';
-import { fetchDailyTop, fetchTopScores, fetchTopTimes, getMyUid, loadNickname, saveNickname } from '../lib/leaderboard';
+import { fetchDailyTop, fetchRushTimes, fetchTopScores, fetchTopTimes, getMyUid, loadNickname, saveNickname } from '../lib/leaderboard';
 import { NicknameForm } from './NicknameForm';
 import { MonkeyPreview } from './MonkeyPreview';
 import { getOutfit } from '../game/outfits';
@@ -39,8 +39,8 @@ async function loadRows(board: LeaderboardBoard, stageIndex: number): Promise<Ro
     const scores = await fetchDailyTop(getDaily().key);
     return scores.map((e) => ({ uid: e.uid, name: e.name, main: e.score.toLocaleString(), detail: `${e.time}s`, outfit: e.outfit }));
   }
-  if (board === 'time') {
-    const times = await fetchTopTimes(stageIndex);
+  if (board === 'time' || board === 'rush') {
+    const times = board === 'rush' ? await fetchRushTimes() : await fetchTopTimes(stageIndex);
     return times.map((t) => ({ uid: t.uid, name: t.name, main: formatTrialTime(t.timeMs), outfit: t.outfit }));
   }
   const scores = await fetchTopScores(stageIndex);
@@ -114,12 +114,13 @@ export function LeaderboardPanel({
         </div>
 
         {/* Board switch: best scores or fastest time trial runs */}
-        <div className="mt-4 grid grid-cols-3 gap-1 rounded-xl bg-[#24170F]/70 p-1" role="tablist" aria-label={t('leaderboardType')}>
+        <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-[#24170F]/70 p-1 sm:grid-cols-4" role="tablist" aria-label={t('leaderboardType')}>
           {(
             [
               ['score', t('scoreTab'), Star],
               ['time', t('timeTab'), Timer],
               ['daily', t('dailyTab'), CalendarDays],
+              ['rush', t('rushTab'), Swords],
             ] as const
           ).map(([b, label, Icon]) => (
             <button
@@ -139,7 +140,11 @@ export function LeaderboardPanel({
         </div>
 
         {/* Stage switcher (the daily board is just today's stage) */}
-        {board === 'daily' ? (
+        {board === 'rush' ? (
+          <div className="mt-4 text-center">
+            <div className="font-semibold text-[#FFD23F]">{t('rushTitle')}</div>
+          </div>
+        ) : board === 'daily' ? (
           <div className="mt-4 text-center">
             <div className="text-xs font-medium text-[#C4AD8B]">{t('today')}</div>
             <div className="font-semibold text-[#FFD23F]">{t('dailyChallenge')}</div>
@@ -215,7 +220,7 @@ export function LeaderboardPanel({
           )}
           {load.kind === 'ready' && load.rows.length === 0 && (
             <p className="py-8 text-center text-sm text-[#C4AD8B]">
-              {board === 'time' ? t('noTimes') : t('noScores')}
+              {board === 'time' || board === 'rush' ? t('noTimes') : t('noScores')}
             </p>
           )}
           {load.kind === 'ready' && load.rows.length > 0 && (
@@ -283,7 +288,7 @@ export function LeaderboardPanel({
             </div>
           )}
           <p className="mt-2 text-xs text-[#C4AD8B]">
-            {board === 'daily' ? t('dailyHelp') : board === 'time' ? t('timeHelp') : t('scoreHelp')}
+            {board === 'rush' ? t('rushHelp') : board === 'daily' ? t('dailyHelp') : board === 'time' ? t('timeHelp') : t('scoreHelp')}
           </p>
           {onOpenAccount && account.kind === 'guest' && (
             <button
