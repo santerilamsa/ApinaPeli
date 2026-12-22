@@ -111,6 +111,10 @@ export interface HudState {
   fight: number;
   /** Result saved for this level, if it was cleared before. */
   best: LevelRecord | null;
+  /** Exact time of the win on screen in ms, 0 before it. */
+  wonMs: number;
+  /** Day (YYYYMMDD) of the daily challenge being played. */
+  day: string;
   /** True when the clear just now was the fastest so far. */
   newBest: boolean;
   /** Boss fight: hit points left and in total, 0 when there is no boss. */
@@ -967,6 +971,8 @@ export class Engine3D {
 
   private onKeyDown = (e: KeyboardEvent): void => {
     if (e.repeat || this.menuOpen) return;
+    // The nickname form on the result screen takes its own keys
+    if (e.target instanceof Element && e.target.closest('[data-own-keys]')) return;
     soundFX.unlock();
     const k = e.code;
     if (k === 'Escape' || k === 'KeyP') {
@@ -1261,7 +1267,8 @@ export class Engine3D {
   private frame = (now: number): void => {
     if (this.disposed) return;
     this.watchSpeed(now - this.lastT);
-    const dt = Math.min(0.05, (now - this.lastT) / 1000);
+    // The first frame can be stamped before the slow loading ended; the clock must not go backwards
+    const dt = Math.max(0, Math.min(0.05, (now - this.lastT) / 1000));
     this.lastT = now;
     if (this.phase !== 'paused') {
       this.clock += dt;
@@ -1980,6 +1987,8 @@ export class Engine3D {
       name: this.entry.name,
       fight: this.fight,
       best: this.best,
+      wonMs: this.phase === 'won' ? Math.round(this.time * 1000) : 0,
+      day: this.daily.key,
       newBest: this.newBest,
       bossHp: this.boss && this.boss.active ? this.boss.state.hp : 0,
       bossMax: this.boss && this.boss.active ? this.boss.state.maxHp : 0,

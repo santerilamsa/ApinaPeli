@@ -61,13 +61,14 @@ import {
   saveCloudSave,
   watchAccount,
 } from './lib/account';
+import { syncSave3d } from './lib/cloud3d';
 import { leaderboardEnabled, loadNickname, NICKNAME_EVENT, saveNickname } from './lib/leaderboard';
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
 
 /** Overlay panel shown above the title screen or the stage clear modal. */
 type Panel =
-  | { kind: 'leaderboard'; stage: number; board: LeaderboardBoard }
+  | { kind: 'leaderboard'; level: number; board: LeaderboardBoard }
   | { kind: 'account' }
   | { kind: 'settings' }
   | { kind: 'achievements' }
@@ -75,8 +76,14 @@ type Panel =
   | { kind: 'shop' }
   | null;
 
-export type LeaderboardBoard = 'score' | 'time' | 'daily' | 'rush';
+export type LeaderboardBoard = 'level' | 'daily' | 'rush';
 export type PlayMode = 'adventure' | 'trial';
+
+/** What the 3D levels have paid so far (they are played on another page). */
+function readFound3d() {
+  const r = loadRecords();
+  return { records: r, stars: stars3d(r), bananas: bananas3d(r), worlds: bossWorlds(r) };
+}
 
 const BEST_SCORE_KEY = 'canopy_dash_best_score_v1';
 
@@ -203,11 +210,9 @@ export default function App() {
 
   // Outfit: chosen look, only if its star requirement is met
   const [outfit, setOutfit] = useState<OutfitId>(() => loadOutfit());
-  // What the 3D levels have paid so far (they are played on another page)
-  const [found3d] = useState(() => {
-    const r = loadRecords();
-    return { records: r, stars: stars3d(r), bananas: bananas3d(r), worlds: bossWorlds(r) };
-  });
+  const [found3d, setFound3d] = useState(readFound3d);
+  const found3dRef = useRef(found3d);
+  found3dRef.current = found3d;
   // The front page opens where the player was: the next level of that world
   const [selected3d, setSelected3d] = useState(() => {
     const last = LEVELS.find((l) => l.id === loadLastLevel());
@@ -512,6 +517,18 @@ export default function App() {
         shop: bought,
       });
       markOutfitChanged(false);
+
+      // 3D results: merged on both sides, then shown at once
+      if (await syncSave3d()) {
+        const before = found3dRef.current.records;
+        const found = readFound3d();
+        setFound3d(found);
+        // Move on to the next level of the world, unless the player has picked another one
+        setSelected3d((sel) => {
+          const world = LEVELS[sel].world;
+          return sel === nextInWorld(world, before) ? nextInWorld(world, found.records) : sel;
+        });
+      }
       setSyncStatus('synced');
     } catch {
       setSyncStatus('error');
@@ -707,7 +724,7 @@ export default function App() {
           muted={muted}
           onToggleMute={handleToggleMute}
           onOpenLeaderboard={
-            leaderboardEnabled ? () => setPanel({ kind: 'leaderboard', stage: selectedStage, board: 'score' }) : undefined
+            leaderboardEnabled ? () => setPanel({ kind: 'leaderboard', level: selected3d, board: 'level' }) : undefined
           }
           account={accountsEnabled ? account : undefined}
           onOpenAccount={accountsEnabled ? () => setPanel({ kind: 'account' }) : undefined}
@@ -747,24 +764,14 @@ export default function App() {
         onNextStage={handleNextStage}
         onPlayAgain={handlePlayAgain}
         onBackToTitle={handleBackToTitle}
-        onOpenLeaderboard={
-          leaderboardEnabled && summary
-            ? () =>
-                setPanel({
-                  kind: 'leaderboard',
-                  stage: summary.stageIndex,
-                  board: summary.rush ? 'rush' : summary.daily ? 'daily' : summary.timeTrial ? 'time' : 'score',
-                })
-            : undefined
-        }
       />
 
       {/* Panels sit above the title screen and the stage clear modal. */}
       {panel?.kind === 'leaderboard' && (
         <LeaderboardPanel
-          stageIndex={panel.stage}
+          levelIndex={panel.level}
           board={panel.board}
-          onStageChange={(stage) => setPanel({ ...panel, stage })}
+          onLevelChange={(level) => setPanel({ ...panel, level })}
           onBoardChange={(board) => setPanel({ ...panel, board })}
           onClose={() => setPanel(null)}
           account={account}

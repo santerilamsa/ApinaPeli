@@ -1,21 +1,23 @@
 import { useEffect, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, Pencil, Star, Swords, Timer, Trophy, UserRound, X } from 'lucide-react';
+import { CalendarDays, Pencil, Skull, Swords, Timer, Trophy, UserRound, X } from 'lucide-react';
 import type { LeaderboardBoard } from '../App';
-import { CATEGORIES, categoryOf, positionInCategory, STAGES } from '../game/levels';
 import { formatTrialTime } from '../game/timeTrials';
-import { categoryName, t, useLang } from '../i18n';
+import { getDaily3d } from '../game3d/challenges';
+import { LEVELS, LEVELS_PER_WORLD } from '../game3d/level';
+import { WORLD_NAMES, WORLD_ORDER } from '../game3d/themes3d';
+import { getLang, t, useLang } from '../i18n';
 import type { AccountState } from '../lib/account';
-import { getDaily } from '../game/daily';
-import { fetchDailyTop, fetchRushTimes, fetchTopScores, fetchTopTimes, getMyUid, loadNickname, saveNickname } from '../lib/leaderboard';
+import { fetchTimes3d, getMyUid, loadNickname, saveNickname, TrialEntry } from '../lib/leaderboard';
 import { NicknameForm } from './NicknameForm';
 import { MonkeyPreview } from './MonkeyPreview';
 import { getOutfit } from '../game/outfits';
 
 interface LeaderboardPanelProps {
-  stageIndex: number;
-  /** Which list: best scores (adventure) or fastest times (time trial). */
+  /** Index in LEVELS (3D). */
+  levelIndex: number;
+  /** Which list of fastest times: a level, today's challenge or the boss rush. */
   board: LeaderboardBoard;
-  onStageChange: (idx: number) => void;
+  onLevelChange: (idx: number) => void;
   onBoardChange: (board: LeaderboardBoard) => void;
   onClose: () => void;
   account: AccountState;
@@ -23,46 +25,24 @@ interface LeaderboardPanelProps {
   onOpenAccount?: () => void;
 }
 
-/** One row, already formatted for the chosen board. */
-interface Row {
-  uid: string;
-  name: string;
-  main: string;
-  detail?: string;
-  outfit?: string;
-}
+type Load = { kind: 'loading' } | { kind: 'ready'; rows: TrialEntry[] } | { kind: 'error' };
 
-type Load = { kind: 'loading' } | { kind: 'ready'; rows: Row[] } | { kind: 'error' };
-
-async function loadRows(board: LeaderboardBoard, stageIndex: number): Promise<Row[]> {
-  if (board === 'daily') {
-    const scores = await fetchDailyTop(getDaily().key);
-    return scores.map((e) => ({ uid: e.uid, name: e.name, main: e.score.toLocaleString(), detail: `${e.time}s`, outfit: e.outfit }));
-  }
-  if (board === 'time' || board === 'rush') {
-    const times = board === 'rush' ? await fetchRushTimes() : await fetchTopTimes(stageIndex);
-    return times.map((t) => ({ uid: t.uid, name: t.name, main: formatTrialTime(t.timeMs), outfit: t.outfit }));
-  }
-  const scores = await fetchTopScores(stageIndex);
-  return scores.map((e) => ({
-    uid: e.uid,
-    name: e.name,
-    main: e.score.toLocaleString(),
-    detail: `${e.time}s`,
-    outfit: e.outfit,
-  }));
-}
+const loadRows = (board: LeaderboardBoard, levelIndex: number): Promise<TrialEntry[]> =>
+  fetchTimes3d(
+    board === 'level' ? { kind: 'level', levelId: LEVELS[levelIndex].id } : board === 'daily' ? { kind: 'daily', day: getDaily3d().key } : { kind: 'rush' }
+  );
 
 export function LeaderboardPanel({
-  stageIndex,
+  levelIndex,
   board,
-  onStageChange,
+  onLevelChange,
   onBoardChange,
   onClose,
   account,
   onOpenAccount,
 }: LeaderboardPanelProps) {
   useLang();
+  const lang = getLang();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [myUid, setMyUid] = useState<string | null>(null);
   const [nickname, setNickname] = useState<string | null>(() => loadNickname());
@@ -79,18 +59,15 @@ export function LeaderboardPanel({
   useEffect(() => {
     let cancelled = false;
     setLoad({ kind: 'loading' });
-    loadRows(board, stageIndex)
+    loadRows(board, levelIndex)
       .then((rows) => !cancelled && setLoad({ kind: 'ready', rows }))
       .catch(() => !cancelled && setLoad({ kind: 'error' }));
     return () => {
       cancelled = true;
     };
-  }, [board, stageIndex, reloadKey]);
+  }, [board, levelIndex, reloadKey]);
 
-  const stage = STAGES[stageIndex] ?? STAGES[0];
-  // Browse by category, then stage within it
-  const cat = categoryOf(stageIndex);
-  const posInCat = Math.max(0, cat.stages.indexOf(stageIndex));
+  const level = LEVELS[levelIndex];
   const iconBtn =
     'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#FFF6D8]/20 bg-[#4A2F1F] text-[#FFF6D8] hover:bg-[#5E3D28] disabled:opacity-35 disabled:hover:bg-[#4A2F1F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFD23F]';
 
@@ -113,12 +90,11 @@ export function LeaderboardPanel({
           </button>
         </div>
 
-        {/* Board switch: best scores or fastest time trial runs */}
-        <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-[#24170F]/70 p-1 sm:grid-cols-4" role="tablist" aria-label={t('leaderboardType')}>
+        {/* Board switch */}
+        <div className="mt-4 grid grid-cols-3 gap-1 rounded-xl bg-[#24170F]/70 p-1" role="tablist" aria-label={t('leaderboardType')}>
           {(
             [
-              ['score', t('scoreTab'), Star],
-              ['time', t('timeTab'), Timer],
+              ['level', t('levelsTab'), Timer],
               ['daily', t('dailyTab'), CalendarDays],
               ['rush', t('rushTab'), Swords],
             ] as const
@@ -139,68 +115,55 @@ export function LeaderboardPanel({
           ))}
         </div>
 
-        {/* Stage switcher (the daily board is just today's stage) */}
+        {/* World and level, or what the other boards are about */}
         {board === 'rush' ? (
-          <div className="mt-4 text-center">
-            <div className="font-semibold text-[#FFD23F]">{t('rushTitle')}</div>
-          </div>
+          <div className="mt-4 text-center font-semibold text-[#FFD23F]">{t('rushTitle')}</div>
         ) : board === 'daily' ? (
           <div className="mt-4 text-center">
             <div className="text-xs font-medium text-[#C4AD8B]">{t('today')}</div>
-            <div className="font-semibold text-[#FFD23F]">{t('dailyChallenge')}</div>
+            <div className="font-semibold text-[#FFD23F]">{getDaily3d().entry.name[lang]}</div>
           </div>
         ) : (
-        <>
-        {/* Difficulty tabs, then the 5 stages of that category */}
-        <div className="mt-4 grid grid-cols-4 gap-1" role="tablist" aria-label={t('difficulty')}>
-          {CATEGORIES.map((c) => {
-            const active = c.id === cat.id;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                // Keep the same position (2nd stage stays 2nd) when switching category
-                onClick={() => onStageChange(c.stages[Math.min(posInCat, c.stages.length - 1)])}
-                className={`min-h-[40px] truncate rounded-lg border px-1 text-xs font-bold ${
-                  active
-                    ? 'border-[#FFD23F] bg-[#FFD23F]/15 text-[#FFD23F]'
-                    : 'border-[#FFF6D8]/12 text-[#E9D9B8] hover:bg-[#4A2F1F]'
-                }`}
-              >
-                {categoryName(c.id)}
-              </button>
-            );
-          })}
-        </div>
-        <div className="mt-2 flex items-center gap-2">
-          <button
-            type="button"
-            aria-label={t('previousStageNav')}
-            disabled={posInCat <= 0}
-            onClick={() => onStageChange(cat.stages[posInCat - 1])}
-            className={iconBtn}
-          >
-            <ChevronLeft className="h-5 w-5" />
-          </button>
-          <div className="min-w-0 flex-1 text-center">
-            <div className="text-xs font-medium text-[#C4AD8B]">
-              {categoryName(categoryOf(stageIndex).id)} {positionInCategory(stageIndex) + 1}/{categoryOf(stageIndex).stages.length}
+          <>
+            <div className="mt-4 grid grid-cols-3 gap-1" role="tablist" aria-label={t('worlds')}>
+              {WORLD_ORDER.map((w) => {
+                const active = w === level.world;
+                return (
+                  <button
+                    key={w}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    // Keep the same place (2nd level stays 2nd) when switching worlds
+                    onClick={() => onLevelChange(LEVELS.findIndex((l) => l.world === w && l.number === level.number))}
+                    className={`min-h-[40px] truncate rounded-lg border px-1 text-xs font-bold ${
+                      active ? 'border-[#FFD23F] bg-[#FFD23F]/15 text-[#FFD23F]' : 'border-[#FFF6D8]/12 text-[#E9D9B8] hover:bg-[#4A2F1F]'
+                    }`}
+                  >
+                    {WORLD_NAMES[w][lang]}
+                  </button>
+                );
+              })}
             </div>
-            <div className="truncate font-semibold text-[#FFD23F]">{stage.name}</div>
-          </div>
-          <button
-            type="button"
-            aria-label={t('nextStageNav')}
-            disabled={posInCat >= cat.stages.length - 1}
-            onClick={() => onStageChange(cat.stages[posInCat + 1])}
-            className={iconBtn}
-          >
-            <ChevronRight className="h-5 w-5" />
-          </button>
-        </div>
-        </>
+            <div className="mt-2 flex justify-center gap-2" role="group" aria-label={WORLD_NAMES[level.world][lang]}>
+              {LEVELS.map((l, i) =>
+                l.world !== level.world ? null : (
+                  <button
+                    key={l.id}
+                    type="button"
+                    aria-pressed={i === levelIndex}
+                    aria-label={l.name[lang]}
+                    onClick={() => onLevelChange(i)}
+                    className={`flex h-11 w-11 items-center justify-center rounded-full border-2 font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFD23F] ${
+                      i === levelIndex ? 'border-white bg-[#FFD23F] text-[#24170F]' : 'border-[#FFF6D8]/40 bg-[#4A2F1F] hover:bg-[#5E3D28]'
+                    }`}
+                  >
+                    {l.number === LEVELS_PER_WORLD - 1 ? <Skull className="h-5 w-5" aria-hidden="true" /> : l.number + 1}
+                  </button>
+                )
+              )}
+            </div>
+          </>
         )}
 
         {/* Table */}
@@ -219,9 +182,7 @@ export function LeaderboardPanel({
             </div>
           )}
           {load.kind === 'ready' && load.rows.length === 0 && (
-            <p className="py-8 text-center text-sm text-[#C4AD8B]">
-              {board === 'time' || board === 'rush' ? t('noTimes') : t('noScores')}
-            </p>
+            <p className="py-8 text-center text-sm text-[#C4AD8B]">{t('noTimes')}</p>
           )}
           {load.kind === 'ready' && load.rows.length > 0 && (
             <ol className="flex flex-col gap-1">
@@ -246,11 +207,8 @@ export function LeaderboardPanel({
                       {e.name}
                       {mine && <span className="ml-1.5 text-xs font-medium text-[#FFD23F]">{t('you')}</span>}
                     </span>
-                    {e.detail && (
-                      <span className="shrink-0 font-mono-tabular text-xs text-[#C4AD8B]">{e.detail}</span>
-                    )}
                     <span className="w-16 shrink-0 text-right font-mono-tabular font-bold text-[#FFF6D8]">
-                      {e.main}
+                      {formatTrialTime(e.timeMs)}
                     </span>
                   </li>
                 );
@@ -288,7 +246,7 @@ export function LeaderboardPanel({
             </div>
           )}
           <p className="mt-2 text-xs text-[#C4AD8B]">
-            {board === 'rush' ? t('rushHelp') : board === 'daily' ? t('dailyHelp') : board === 'time' ? t('timeHelp') : t('scoreHelp')}
+            {board === 'rush' ? t('rushHelp') : board === 'daily' ? t('dailyTimeHelp') : t('levelTimeHelp')}
           </p>
           {onOpenAccount && account.kind === 'guest' && (
             <button

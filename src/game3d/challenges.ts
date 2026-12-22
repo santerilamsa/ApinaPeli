@@ -1,6 +1,7 @@
 /**
  * The two challenges on the front page: a new level every day, the same for everyone,
- * and all nine bosses in a row. Best results are kept on the device.
+ * and all nine bosses in a row. Best results are kept on the device; the boss rush time
+ * goes to the cloud save too (src/lib/cloud3d.ts).
  */
 import { loadStats, saveStats } from '../game/achievements';
 import { dailyKey } from '../game/daily';
@@ -85,16 +86,20 @@ export function loadRushBest(): number {
   }
 }
 
+export function saveRushBest(ms: number): void {
+  try {
+    window.localStorage.setItem(RUSH_KEY, String(ms));
+  } catch {
+    // ignore
+  }
+}
+
 /** Counts the win (it unlocks an outfit) and keeps the faster time. Returns whether it is a new best. */
 export function saveRushWin(ms: number): boolean {
   const stats = loadStats();
   saveStats({ ...stats, rushClears: stats.rushClears + 1 });
   const prev = loadRushBest();
   const best = fasterRush(prev, Math.round(ms));
-  try {
-    window.localStorage.setItem(RUSH_KEY, String(best));
-  } catch {
-    // ignore
-  }
+  saveRushBest(best);
   return best !== prev;
 }
