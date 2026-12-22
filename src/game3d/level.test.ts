@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { buildLevel1, crateBox, slabBox } from './level';
+import { crateBox, LEVELS, LevelDef } from './level';
 import { Box, newPlayer, overlaps, PlayerInput, stepPlayer } from './player';
+import { isLevelUnlocked, loadRecords, saveResult } from './records';
 
 const DT = 1 / 90;
-const level = buildLevel1();
 
-/** Top of the highest slab under (x, z), or null over a pit. */
-function groundAt(x: number, z: number): number | null {
+/** Top of the highest slab or mover under (x, z), or null over a pit. */
+function groundAt(level: LevelDef, x: number, z: number): number | null {
   let top: number | null = null;
   for (const s of level.slabs) {
     if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) top = Math.max(top ?? -Infinity, s.top);
@@ -19,24 +19,30 @@ function groundAt(x: number, z: number): number | null {
   return top;
 }
 
-describe('level 1', () => {
-  it('has something to stand on under every crate, crab, banana, checkpoint and the goal', () => {
+describe.each(LEVELS)('level $id', (entry) => {
+  const level = entry.build();
+
+  it('has something to stand on under every crate, crab, crusher, banana, checkpoint and the goal', () => {
     for (const c of level.crates) {
-      const g = groundAt(c.x, c.z);
+      const g = groundAt(level, c.x, c.z);
       expect(g, `crate at z=${c.z}`).not.toBeNull();
       expect(c.y).toBeGreaterThanOrEqual(g!);
     }
     for (const c of level.crabs) {
-      expect(groundAt(c.x - c.range, c.z), `crab at z=${c.z}`).not.toBeNull();
-      expect(groundAt(c.x + c.range, c.z)).not.toBeNull();
+      expect(groundAt(level, c.x - c.range, c.z), `crab at z=${c.z}`).not.toBeNull();
+      expect(groundAt(level, c.x + c.range, c.z)).not.toBeNull();
+    }
+    for (const c of level.crushers) {
+      expect(groundAt(level, c.x - c.range, c.z), `crusher at z=${c.z}`).toBe(c.y);
+      expect(groundAt(level, c.x + c.range, c.z)).toBe(c.y);
     }
     for (const b of level.bananas) {
       // Bananas over a pit are fine (they mark the jump) as long as there is ground close by.
-      const near = [0, -3, 3].some((dz) => groundAt(b.x, b.z + dz) !== null);
+      const near = [0, -3, 3].some((dz) => groundAt(level, b.x, b.z + dz) !== null);
       expect(near, `banana at z=${b.z}`).toBe(true);
     }
     for (const c of [...level.checkpoints, level.start, level.goal]) {
-      expect(groundAt(c.x, c.z)).toBe(c.y);
+      expect(groundAt(level, c.x, c.z)).toBe(c.y);
     }
   });
 
@@ -47,8 +53,6 @@ describe('level 1', () => {
   });
 
   it('can be crossed: a running jump (with the double jump) clears the widest pit', () => {
-    const solids = level.slabs.map((s) => slabBox(s));
-    const gaps: number[] = [];
     const moverSlabs = level.movers.map((m) => ({
       x0: m.x - m.w / 2,
       x1: m.x + m.w / 2,
@@ -56,6 +60,7 @@ describe('level 1', () => {
       z1: m.z + m.d / 2,
       top: m.top,
     }));
+    const gaps: number[] = [];
     const sorted = [...level.slabs, ...moverSlabs].sort((a, b) => b.z1 - a.z1);
     for (let i = 1; i < sorted.length; i++) {
       const g = sorted[i - 1].z0 - sorted[i].z1;
@@ -81,18 +86,57 @@ describe('level 1', () => {
     }
     // The player's body is 0.8 wide, so it can reach a little past its centre.
     expect(farthest + 0.8).toBeGreaterThan(widest + 1);
-    expect(solids.length).toBeGreaterThan(0);
   });
 
   it('leaves a free lane past every spike strip', () => {
     for (const sp of level.spikes) {
-      expect(groundAt((sp.x0 + sp.x1) / 2, (sp.z0 + sp.z1) / 2), `spikes at z=${sp.z0}`).toBe(sp.y);
-      const free = 8 - (sp.x1 - sp.x0);
-      expect(free).toBeGreaterThanOrEqual(2.5);
+      expect(groundAt(level, (sp.x0 + sp.x1) / 2, (sp.z0 + sp.z1) / 2), `spikes at z=${sp.z0}`).toBe(sp.y);
+      expect(8 - (sp.x1 - sp.x0)).toBeGreaterThanOrEqual(2.5);
+    }
+  });
+
+  it('steps up by no more than a jump can manage', () => {
+    const sorted = [...level.slabs].sort((a, b) => b.z1 - a.z1);
+    for (let i = 1; i < sorted.length; i++) {
+      const adjacent = Math.abs(sorted[i - 1].z0 - sorted[i].z1) < 0.01;
+      if (adjacent) expect(sorted[i].top - sorted[i - 1].top).toBeLessThanOrEqual(1.6);
     }
   });
 
   it('has a goal at the end of the level', () => {
     expect(level.goal.z).toBeLessThan(level.checkpoints[level.checkpoints.length - 1].z);
+  });
+});
+
+describe('level list and records', () => {
+  it('has unique, ordered ids', () => {
+    expect(LEVELS.map((l) => l.id)).toEqual(LEVELS.map((_, i) => i + 1));
+  });
+
+  it('unlocks the next level only after the previous one is cleared', () => {
+    const ids = LEVELS.map((l) => l.id);
+    expect(isLevelUnlocked(0, ids, {})).toBe(true);
+    expect(isLevelUnlocked(1, ids, {})).toBe(false);
+    expect(isLevelUnlocked(1, ids, { 1: { time: 50, bananas: 1, crates: 1 } })).toBe(true);
+  });
+
+  it('keeps the fastest time and the best counts', () => {
+    const store = new Map<string, string>();
+    const fake = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+    };
+    (globalThis as unknown as { window: unknown }).window = { localStorage: fake };
+    try {
+      expect(saveResult(1, { time: 60, bananas: 10, crates: 5 }).newBest).toBe(true);
+      const r = saveResult(1, { time: 70, bananas: 20, crates: 3 });
+      expect(r.newBest).toBe(false);
+      expect(r.record).toEqual({ time: 60, bananas: 20, crates: 5 });
+      expect(loadRecords()[1]).toEqual({ time: 60, bananas: 20, crates: 5 });
+      store.set('apinarata_3d_records_v1', '{"1":{"time":"x"},"abc":{"time":1}}');
+      expect(loadRecords()).toEqual({});
+    } finally {
+      delete (globalThis as unknown as { window?: unknown }).window;
+    }
   });
 });
