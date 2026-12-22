@@ -3,7 +3,9 @@
  * the HUD (see Game3D.tsx); everything that happens in the world lives here.
  */
 import * as THREE from 'three';
-import { buildLevel1, crateBox, LevelDef, MOVER_THICK, moverBox, slabBox } from './level';
+import { crateBox, crusherBox, LEVELS, LevelDef, MOVER_THICK, moverBox, slabBox } from './level';
+import { LevelRecord, loadRecords, saveResult } from './records';
+import { Theme3D, THEMES } from './themes3d';
 import { soundFX } from '../game/audio';
 import {
   CrabRig,
@@ -12,6 +14,8 @@ import {
   makeCheckpoint,
   makeCrab,
   makeCrate,
+  makeCrusher,
+  makeTorch,
   makeGoal,
   makeMonkey,
   makeMover,
@@ -37,6 +41,11 @@ export interface HudState {
   time: number;
   /** 0..1 along the level. */
   progress: number;
+  levelIndex: number;
+  /** Result saved for this level, if it was cleared before. */
+  best: LevelRecord | null;
+  /** True when the clear just now was the fastest so far. */
+  newBest: boolean;
 }
 
 const MAX_HEARTS = 3;
@@ -66,6 +75,11 @@ interface MoverRt {
   box: Box;
 }
 
+interface CrusherRt {
+  def: LevelDef['crushers'][number];
+  group: THREE.Group;
+}
+
 interface BananaRt {
   mesh: THREE.Object3D;
   x: number;
@@ -88,6 +102,10 @@ interface Debris {
   vy: number;
   vz: number;
   life: number;
+}
+
+function loadBest(levelId: number): LevelRecord | null {
+  return loadRecords()[levelId] ?? null;
 }
 
 function mulberry32(seed: number): () => number {
@@ -117,6 +135,14 @@ export class Engine3D {
   private crabs: CrabRt[] = [];
   private bananas: BananaRt[] = [];
   private movers: MoverRt[] = [];
+  private crushers: CrusherRt[] = [];
+  private theme: Theme3D = THEMES.jungle;
+  private hemi!: THREE.HemisphereLight;
+  private fog = new THREE.Fog(0xa6dccb, 28, 85);
+  private levelIndex = 0;
+  private best: LevelRecord | null = null;
+  private newBest = false;
+  private torches: THREE.Object3D[] = [];
   private standingOn: Box | null = null;
   private checkpoints: CheckpointRt[] = [];
   private goal!: THREE.Group;
@@ -169,11 +195,11 @@ export class Engine3D {
     canvas.style.cssText = 'display:block;width:100%;height:100%;touch-action:none;';
     container.appendChild(canvas);
 
-    this.scene.background = skyTexture();
-    this.scene.fog = new THREE.Fog(0xa6dccb, 28, 85);
+    this.scene.fog = this.fog;
     this.camera = new THREE.PerspectiveCamera(62, 1, 0.1, 160);
 
-    this.scene.add(new THREE.HemisphereLight(0xd4f1e0, 0x6b5a3a, 1.25));
+    this.hemi = new THREE.HemisphereLight(0xd4f1e0, 0x6b5a3a, 1.25);
+    this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xfff0d0, 2.3);
     this.sun.castShadow = !this.coarse;
     const sh = this.sun.shadow;
@@ -224,19 +250,23 @@ export class Engine3D {
     this.crabs = [];
     this.bananas = [];
     this.movers = [];
+    this.crushers = [];
+    this.torches = [];
     this.standingOn = null;
     this.checkpoints = [];
     this.debris = [];
 
-    const level = (this.level = buildLevel1());
+    const level = (this.level = LEVELS[this.levelIndex].build());
+    const theme = (this.theme = THEMES[level.theme]);
+    this.applyTheme(theme);
     const w = this.world;
 
     for (const s of level.slabs) {
-      w.add(makeSlab(s.x0, s.x1, s.z0, s.z1, s.top));
+      w.add(makeSlab(s.x0, s.x1, s.z0, s.z1, s.top, 3, theme.ground, theme.trim));
       this.solids.push(slabBox(s));
     }
     for (const b of level.walls) {
-      const m = makeWallBlock(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0);
+      const m = makeWallBlock(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0, theme.wall);
       m.position.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2);
       w.add(m);
       this.solids.push(b);
@@ -258,6 +288,11 @@ export class Engine3D {
       this.movers.push({ def, group, box });
       this.solids.push(box);
     }
+    for (const def of level.crushers) {
+      const group = makeCrusher(def.w, def.h, def.d);
+      w.add(group);
+      this.crushers.push({ def, group });
+    }
     for (const sp of level.spikes) {
       const g = makeSpikes(sp.x1 - sp.x0, sp.z1 - sp.z0);
       g.position.set((sp.x0 + sp.x1) / 2, sp.y, (sp.z0 + sp.z1) / 2);
@@ -265,7 +300,7 @@ export class Engine3D {
     }
 
     for (const def of level.crabs) {
-      const rig = makeCrab();
+      const rig = makeCrab(theme.crab[0], theme.crab[1]);
       w.add(rig.root);
       this.crabs.push({ def, rig, alive: true, x: def.x, dir: 1 });
     }
@@ -291,10 +326,22 @@ export class Engine3D {
     this.goal.position.set(level.goal.x, level.goal.y, level.goal.z);
     w.add(this.goal);
 
-    this.decorate(w);
+    if (theme.id === 'temple') this.decorateTemple(w);
+    else this.decorate(w);
+    this.best = loadBest(level.id);
+    this.newBest = false;
 
     this.respawn = { ...level.start };
     this.player = newPlayer(level.start.x, level.start.y, level.start.z);
+    if (import.meta.env.DEV) {
+      // Dev only: /?3d&z=-80 starts further along the level, handy for testing.
+      const z = Number(new URLSearchParams(window.location.search).get('z'));
+      if (Number.isFinite(z) && z !== 0) {
+        const ground = level.slabs.find((sl) => z >= sl.z0 && z <= sl.z1);
+        this.player = newPlayer(0, (ground?.top ?? 0) + 0.2, z);
+        this.respawn = { x: 0, y: (ground?.top ?? 0) + 0.2, z };
+      }
+    }
     this.hearts = MAX_HEARTS;
     this.bananaCount = 0;
     this.cratesBroken = 0;
@@ -307,9 +354,55 @@ export class Engine3D {
     this.camZ = this.player.z + 7.5;
     this.facingShown = 0;
     this.updateMovers();
+    this.updateCrushers();
     this.updateVisuals(0);
     this.placeCamera(1);
     this.emitHud(true);
+  }
+
+  private applyTheme(t: Theme3D): void {
+    const old = this.scene.background;
+    this.scene.background = skyTexture(...t.sky);
+    if (old instanceof THREE.Texture) old.dispose();
+    this.fog.color.set(t.fog);
+    this.fog.near = t.fogNear;
+    this.fog.far = t.fogFar;
+    this.hemi.color.set(t.hemiSky);
+    this.hemi.groundColor.set(t.hemiGround);
+    this.hemi.intensity = t.hemiIntensity;
+    this.sun.color.set(t.sun);
+    this.sun.intensity = t.sunIntensity;
+  }
+
+  /** Torches along the hall, stone pillars at the end and a dark pit below. */
+  private decorateTemple(w: THREE.Group): void {
+    const half = 4;
+    const wallY = Math.min(4.2, this.level.wallHeight - 1.5);
+    for (let z = 4; z > -140; z -= 11) {
+      for (const side of [-1, 1]) {
+        const torch = makeTorch();
+        torch.position.set(side * (half - 0.12), wallY, z);
+        w.add(torch);
+        this.torches.push(torch);
+      }
+    }
+    // The end of the hall: a big stone gate behind the goal
+    const g = this.level.goal;
+    for (const side of [-1, 1]) {
+      const p = makeWallBlock(2.2, 10, 2.2, 'temple');
+      p.position.set(side * 3.2, g.y + 5, g.z - 3);
+      w.add(p);
+    }
+    const lintel = makeWallBlock(8.6, 2, 2.2, 'temple');
+    lintel.position.set(0, g.y + 9, g.z - 3);
+    w.add(lintel);
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(400, 400),
+      new THREE.MeshStandardMaterial({ color: this.theme.abyss, roughness: 1 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(0, -7, -60);
+    w.add(floor);
   }
 
   /** Trees, bushes, grass and a far-off jungle floor. */
@@ -468,7 +561,7 @@ export class Engine3D {
   begin(): void {
     if (this.phase === 'ready') {
       soundFX.unlock();
-      soundFX.setMusic('jungle');
+      soundFX.setMusic(this.theme.music);
       this.phase = 'playing';
       this.emitHud(true);
     }
@@ -480,6 +573,18 @@ export class Engine3D {
     this.respawnPlayer();
     this.phase = 'playing';
     this.emitHud(true);
+  }
+
+  /** Switches to another level and waits on the start screen. */
+  loadLevel(index: number): void {
+    if (index < 0 || index >= LEVELS.length) return;
+    this.levelIndex = index;
+    this.phase = 'ready';
+    this.buildWorld();
+  }
+
+  get levelCount(): number {
+    return LEVELS.length;
   }
 
   /** Whole level again from the start. */
@@ -534,6 +639,8 @@ export class Engine3D {
     if (this.phase === 'playing') {
       this.time += dt;
       this.updateMovers();
+      this.updateCrushers();
+      this.updateCrushers();
       const n = Math.max(1, Math.ceil(dt / (1 / 90)));
       const h = dt / n;
       for (let i = 0; i < n; i++) {
@@ -553,11 +660,23 @@ export class Engine3D {
     } else {
       this.updateCrabs(dt);
       this.updateMovers();
+      this.updateCrushers();
     }
     this.updateDebris(dt);
     this.updateVisuals(dt);
     this.placeCamera(dt);
     this.emitHud(false);
+  }
+
+  private updateCrushers(): void {
+    for (const c of this.crushers) {
+      const b = crusherBox(c.def, this.clock);
+      c.group.position.set((b.x0 + b.x1) / 2, c.def.y, (b.z0 + b.z1) / 2);
+    }
+    for (const t of this.torches) {
+      const f = t.getObjectByName('flame');
+      if (f) f.scale.set(1, 1.4 + Math.sin(this.clock * 11 + t.position.z) * 0.2, 1);
+    }
   }
 
   /** Slides the moving platforms and carries the player along if they stand on one. */
@@ -628,6 +747,14 @@ export class Engine3D {
         p.z < sp.z1 + 0.2 &&
         p.y < sp.y + 0.55
       ) {
+        this.hurt();
+      }
+    }
+
+    for (const c of this.crushers) {
+      const b = crusherBox(c.def, this.clock);
+      const r = PLAYER.radius;
+      if (p.x + r > b.x0 && p.x - r < b.x1 && p.z + r > b.z0 && p.z - r < b.z1 && p.y < b.y1 && p.y + PLAYER.height > b.y0) {
         this.hurt();
       }
     }
@@ -753,6 +880,13 @@ export class Engine3D {
     const g = this.level.goal;
     if (Math.hypot(g.x - p.x, g.z - p.z) < 2 && Math.abs(g.y - p.y) < 3) {
       this.phase = 'won';
+      const saved = saveResult(this.level.id, {
+        time: Math.round(this.time * 10) / 10,
+        bananas: this.bananaCount,
+        crates: this.cratesBroken,
+      });
+      this.best = saved.record;
+      this.newBest = saved.newBest;
       soundFX.playStageClear();
       this.emitHud(true);
     }
@@ -840,6 +974,9 @@ export class Engine3D {
       totalCrates: this.crates.length,
       time: Math.round(this.time * 10) / 10,
       progress: Math.round(progress * 100) / 100,
+      levelIndex: this.levelIndex,
+      best: this.best,
+      newBest: this.newBest,
     };
     const key = JSON.stringify(hud);
     if (force || key !== this.lastHudKey) {

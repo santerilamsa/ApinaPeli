@@ -3,6 +3,7 @@
  * The path runs from z = +10 to the goal at about z = -125.
  */
 import type { Box } from './player';
+import type { ThemeId } from './themes3d';
 
 export interface Slab {
   x0: number;
@@ -53,6 +54,19 @@ export interface SpikeDef {
   y: number;
 }
 
+/** A spiked stone block that sweeps across the corridor along x. Touching it hurts. */
+export interface CrusherDef {
+  x: number;
+  z: number;
+  y: number;
+  w: number;
+  h: number;
+  d: number;
+  range: number;
+  speed: number;
+  phase: number;
+}
+
 export interface Point3 {
   x: number;
   y: number;
@@ -60,7 +74,11 @@ export interface Point3 {
 }
 
 export interface LevelDef {
+  id: number;
   name: string;
+  theme: ThemeId;
+  /** Height of the side walls above the path. */
+  wallHeight: number;
   slabs: Slab[];
   /** Solid decoration along the path that also keeps the player on it. */
   walls: Box[];
@@ -68,6 +86,7 @@ export interface LevelDef {
   crabs: CrabDef[];
   movers: MoverDef[];
   spikes: SpikeDef[];
+  crushers: CrusherDef[];
   bananas: Point3[];
   checkpoints: Point3[];
   start: Point3;
@@ -107,12 +126,12 @@ function path(z0: number, z1: number, top: number): Slab {
   return { x0: -HALF, x1: HALF, z0: Math.min(z0, z1), z1: Math.max(z0, z1), top };
 }
 
-function wallsFor(z0: number, z1: number): Box[] {
+function wallsFor(z0: number, z1: number, height = 4): Box[] {
   const lo = Math.min(z0, z1);
   const hi = Math.max(z0, z1);
   return [
-    { x0: -HALF - 1.5, x1: -HALF, y0: -3, y1: 4, z0: lo, z1: hi },
-    { x0: HALF, x1: HALF + 1.5, y0: -3, y1: 4, z0: lo, z1: hi },
+    { x0: -HALF - 1.5, x1: -HALF, y0: -3, y1: height, z0: lo, z1: hi },
+    { x0: HALF, x1: HALF + 1.5, y0: -3, y1: height, z0: lo, z1: hi },
   ];
 }
 
@@ -207,13 +226,17 @@ export function buildLevel1(): LevelDef {
   ];
 
   return {
+    id: 1,
     name: 'Jungle Path',
+    theme: 'jungle',
+    wallHeight: 4,
     slabs,
     walls,
     crates,
     crabs,
     movers,
     spikes,
+    crushers: [],
     bananas,
     checkpoints: [{ x: 0, y: 0, z: -52 }, { x: 0, y: 0, z: -94 }],
     start: { x: 0, y: 0, z: 6 },
@@ -221,3 +244,116 @@ export function buildLevel1(): LevelDef {
     deathY: -10,
   };
 }
+
+export function crusherBox(c: CrusherDef, t: number): Box {
+  const cx = c.x + Math.sin(t * c.speed + c.phase) * c.range;
+  return { x0: cx - c.w / 2, x1: cx + c.w / 2, y0: c.y, y1: c.y + c.h, z0: c.z - c.d / 2, z1: c.z + c.d / 2 };
+}
+
+/** Level 2: an Egyptian-style temple hall with sweeping blocks, slalom spikes and moving stones. */
+export function buildLevel2(): LevelDef {
+  const H = 7;
+  const slabs: Slab[] = [
+    path(10, -32, 0), // A
+    path(-37.5, -62, 0), // B
+    path(-84.5, -110, 0), // C
+    path(-110, -122, 1.5), // D, steps up
+    path(-122, -140, 3), // E, the top
+  ];
+  const movers: MoverDef[] = [
+    { x: 0, z: -66.5, top: 0.5, w: 3, d: 3, axis: 'x', range: 1.5, speed: 1.2, phase: 0 },
+    { x: 0, z: -73, top: 1, w: 3, d: 3, axis: 'x', range: 1.5, speed: 1.5, phase: 2 },
+    { x: 0, z: -79.5, top: 0.5, w: 3, d: 3, axis: 'x', range: 1.5, speed: 1.3, phase: 4 },
+  ];
+  const spikes: SpikeDef[] = [
+    { x0: -4, x1: 1, z0: -28.5, z1: -27, y: 0 },
+    { x0: -1, x1: 4, z0: -50.5, z1: -49, y: 0 },
+    { x0: -4, x1: 0, z0: -94.5, z1: -93, y: 0 },
+    { x0: 0, x1: 4, z0: -99.5, z1: -98, y: 0 },
+    { x0: -4, x1: 0, z0: -104.5, z1: -103, y: 0 },
+    { x0: -4, x1: 0.5, z0: -128.5, z1: -127, y: 3 },
+  ];
+  const crushers: CrusherDef[] = [
+    { x: 0, z: -18, y: 0, w: 1.4, h: 1.2, d: 1.4, range: 2.4, speed: 1.8, phase: 0 },
+    { x: 0, z: -56, y: 0, w: 1.4, h: 1.2, d: 1.4, range: 2.4, speed: 2.0, phase: 0 },
+    { x: 0, z: -58.5, y: 0, w: 1.4, h: 1.2, d: 1.4, range: 2.4, speed: 2.0, phase: Math.PI },
+    { x: 0, z: -114, y: 1.5, w: 1.4, h: 1.2, d: 1.4, range: 2.4, speed: 2.2, phase: 1 },
+  ];
+  const crates: CrateDef[] = [
+    { x: -2, y: 0, z: -6, kind: 'wood' },
+    { x: 2, y: 0, z: -6, kind: 'wood' },
+    { x: 0, y: 0, z: -9, kind: 'banana' },
+    { x: 2.5, y: 0, z: -24, kind: 'wood' },
+    { x: -2.5, y: 0, z: -24, kind: 'wood' },
+    { x: -1, y: 0, z: -44, kind: 'wood' },
+    { x: 0, y: 0, z: -44, kind: 'wood' },
+    { x: 1, y: 0, z: -44, kind: 'wood' },
+    { x: 0, y: 1, z: -44, kind: 'banana' },
+    { x: 2.5, y: 0, z: -54, kind: 'wood' },
+    { x: -2.5, y: 0, z: -90, kind: 'wood' },
+    { x: 2, y: 0, z: -96, kind: 'banana' },
+    { x: -2, y: 0, z: -101, kind: 'wood' },
+    { x: 2.5, y: 0, z: -107, kind: 'wood' },
+    { x: 0, y: 1.5, z: -118, kind: 'banana' },
+    { x: -2.5, y: 3, z: -124, kind: 'wood' },
+    { x: 2.5, y: 3, z: -124, kind: 'wood' },
+    { x: 0, y: 3, z: -132, kind: 'banana' },
+  ];
+  const crabs: CrabDef[] = [
+    { x: 0, y: 0, z: -13, range: 2.8, speed: 1.9, phase: 0.5 },
+    { x: 0, y: 0, z: -22, range: 3, speed: 2.3, phase: 2 },
+    { x: 0, y: 0, z: -46, range: 2.8, speed: 2.0, phase: 1 },
+    { x: 0, y: 0, z: -90, range: 3, speed: 2.4, phase: 0 },
+    { x: 0, y: 0, z: -108, range: 3, speed: 2.6, phase: 2.5 },
+    { x: 0, y: 3, z: -134, range: 3, speed: 2.8, phase: 1.5 },
+  ];
+  const bananas: Point3[] = [
+    ...line(0, 0.7, 4, -3),
+    ...arc(0, -12, 6, 1.6),
+    ...line(-2, 0.7, -26, -30),
+    ...arc(0, -31, 6, 2.4, 6),
+    ...line(0, 0.7, -40, -43),
+    ...line(-2.5, 0.7, -50, -56),
+    { x: 0, y: 1.6, z: -66.5 },
+    { x: 0, y: 2.1, z: -73 },
+    { x: 0, y: 1.6, z: -79.5 },
+    ...line(2, 0.7, -86, -92),
+    ...line(-2, 0.7, -96, -102),
+    ...line(0, 2.2, -111, -121, 2),
+    ...line(0, 3.7, -126, -138, 2),
+  ];
+  return {
+    id: 2,
+    name: 'Temple Hall',
+    theme: 'temple',
+    wallHeight: H,
+    slabs,
+    walls: [
+      ...wallsFor(10, -32, H),
+      ...wallsFor(-37.5, -62, H),
+      ...wallsFor(-62, -84.5, H),
+      ...wallsFor(-84.5, -140, H),
+    ],
+    crates,
+    crabs,
+    movers,
+    spikes,
+    crushers,
+    bananas,
+    checkpoints: [{ x: 0, y: 0, z: -41 }, { x: 0, y: 0, z: -88 }],
+    start: { x: 0, y: 0, z: 6 },
+    goal: { x: 0, y: 3, z: -136 },
+    deathY: -10,
+  };
+}
+
+export interface LevelEntry {
+  id: number;
+  name: { fi: string; en: string };
+  build: () => LevelDef;
+}
+
+export const LEVELS: LevelEntry[] = [
+  { id: 1, name: { fi: 'Viidakkopolku', en: 'Jungle Path' }, build: buildLevel1 },
+  { id: 2, name: { fi: 'Temppelisali', en: 'Temple Hall' }, build: buildLevel2 },
+];

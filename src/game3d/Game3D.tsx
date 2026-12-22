@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Engine3D, HudState } from './engine3d';
 import { getLang } from '../i18n';
 import { soundFX } from '../game/audio';
+import { LEVELS } from './level';
+import { isLevelUnlocked, loadRecords } from './records';
 
 const TEXT = {
   fi: {
@@ -19,6 +21,10 @@ const TEXT = {
     crates: 'Laatikot',
     time: 'Aika',
     prototype: 'Prototyyppi',
+    locked: 'Lukittu: läpäise edellinen',
+    best: 'Paras',
+    newBest: 'Uusi ennätys!',
+    next: 'Seuraava kenttä',
   },
   en: {
     title: 'Apinarata 3D',
@@ -35,6 +41,10 @@ const TEXT = {
     crates: 'Crates',
     time: 'Time',
     prototype: 'Prototype',
+    locked: 'Locked: clear the previous one',
+    best: 'Best',
+    newBest: 'New record!',
+    next: 'Next stage',
   },
 } as const;
 
@@ -47,6 +57,9 @@ const INITIAL: HudState = {
   totalCrates: 0,
   time: 0,
   progress: 0,
+  levelIndex: 0,
+  best: null,
+  newBest: false,
 };
 
 const isTouch = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -57,7 +70,11 @@ export default function Game3D() {
   const [hud, setHud] = useState<HudState>(INITIAL);
   const [failed, setFailed] = useState(false);
   const [muted, setMuted] = useState(() => soundFX.isMuted());
-  const s = TEXT[getLang()];
+  const lang = getLang();
+  const s = TEXT[lang];
+  const records = useMemo(() => loadRecords(), [hud.phase]);
+  const ids = LEVELS.map((l) => l.id);
+  const nextIndex = hud.levelIndex + 1 < LEVELS.length ? hud.levelIndex + 1 : null;
   const touch = isTouch();
 
   useEffect(() => {
@@ -126,7 +143,33 @@ export default function Game3D() {
         <Overlay>
           <div className="text-xs font-bold uppercase tracking-widest text-[#FDE047]">{s.prototype}</div>
           <h1 className="font-['Lilita_One'] text-5xl">{s.title}</h1>
-          <div className="mb-2 text-xl text-[#C4AD8B]">{s.subtitle}</div>
+          <div className="my-2 flex flex-wrap justify-center gap-2">
+            {LEVELS.map((l, i) => {
+              const open = isLevelUnlocked(i, ids, records);
+              const rec = records[l.id];
+              const active = i === hud.levelIndex;
+              return (
+                <button
+                  key={l.id}
+                  type="button"
+                  disabled={!open}
+                  title={open ? undefined : s.locked}
+                  onClick={() => engine.current?.loadLevel(i)}
+                  className={`min-w-36 rounded-2xl border-2 px-3 py-2 text-left disabled:opacity-40 ${
+                    active ? 'border-[#FDE047] bg-[#FDE047]/15' : 'border-[#8A5A33]/70 bg-black/30'
+                  }`}
+                >
+                  <div className="text-xs text-[#C4AD8B]">{open ? i + 1 : '🔒'}</div>
+                  <div className="font-bold">{l.name[lang]}</div>
+                  {rec && (
+                    <div className="text-xs text-[#C4AD8B]">
+                      {s.best}: {rec.time.toFixed(1)} s
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
           <button className="btn" onClick={() => engine.current?.begin()}>
             {s.start}
           </button>
@@ -149,6 +192,7 @@ export default function Game3D() {
       {hud.phase === 'won' && (
         <Overlay>
           <h2 className="font-['Lilita_One'] text-4xl">{s.won}</h2>
+          {hud.newBest && <div className="font-bold text-[#FDE047]">{s.newBest}</div>}
           <div className="my-2 space-y-1 text-lg">
             <div>
               🍌 {s.bananas}: {hud.bananas}/{hud.totalBananas}
@@ -160,6 +204,17 @@ export default function Game3D() {
               ⏱ {s.time}: {timeText}
             </div>
           </div>
+          {nextIndex !== null && (
+            <button
+              className="btn"
+              onClick={() => {
+                engine.current?.loadLevel(nextIndex);
+                engine.current?.begin();
+              }}
+            >
+              {s.next}
+            </button>
+          )}
           <button className="btn" onClick={() => engine.current?.restart()}>
             {s.again}
           </button>
