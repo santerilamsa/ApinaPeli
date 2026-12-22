@@ -1,5 +1,6 @@
 /** Sky, liquid pit floors, drifting particles, puffs and the blob shadow of the 3D worlds. */
 import * as THREE from 'three';
+import { BEND_GLSL, bendLine, bendUniform } from './bend';
 import type { Theme3D, ThemeId } from './themes3d';
 
 const NOISE = /* glsl */ `
@@ -125,6 +126,7 @@ export function makeLiquid(t: Theme3D): THREE.Mesh<THREE.PlaneGeometry, THREE.Sh
   const l = LIQUIDS[t.id];
   const material = new THREE.ShaderMaterial({
     uniforms: {
+      ...bendUniform,
       uTime: { value: 0 },
       uDeep: { value: new THREE.Color(l.deep) },
       uLight: { value: new THREE.Color(l.light) },
@@ -136,13 +138,14 @@ export function makeLiquid(t: Theme3D): THREE.Mesh<THREE.PlaneGeometry, THREE.Sh
       uFar: { value: t.fogFar },
     },
     vertexShader: /* glsl */ `
+      ${BEND_GLSL}
       varying vec3 vWorld; varying float vDist;
       void main() {
         vec4 w = modelMatrix * vec4(position, 1.0);
         vWorld = w.xyz;
         vec4 v = viewMatrix * w;
         vDist = -v.z;
-        gl_Position = projectionMatrix * v;
+        ${bendLine('v')}
       }
     `,
     fragmentShader: /* glsl */ `
@@ -165,7 +168,7 @@ export function makeLiquid(t: Theme3D): THREE.Mesh<THREE.PlaneGeometry, THREE.Sh
       }
     `,
   });
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(260, 480), material);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(260, 560, 24, 140), material);
   m.rotation.x = -Math.PI / 2;
   m.renderOrder = 999; // after everything that may cover it
   return m;

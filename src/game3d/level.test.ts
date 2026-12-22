@@ -16,8 +16,15 @@ function groundAt(level: LevelDef, x: number, z: number): number | null {
     const reachZ = m.axis === 'z' ? m.range : 0;
     if (Math.abs(x - m.x) <= m.w / 2 + reach && Math.abs(z - m.z) <= m.d / 2 + reachZ) top = Math.max(top ?? -Infinity, m.top);
   }
+  for (const c of level.gadgets.crumbles) {
+    if (Math.abs(x - c.x) <= c.w / 2 && Math.abs(z - c.z) <= c.d / 2) top = Math.max(top ?? -Infinity, c.top);
+  }
   return top;
 }
+
+/** Is there a vine or a bounce pad between these two points of the path? */
+const helped = (level: LevelDef, from: number, to: number) =>
+  level.gadgets.vines.some((v) => v.z < from && v.z > to) || level.gadgets.pads.some((p) => p.z < from + 5 && p.z > to - 5);
 
 describe.each(LEVELS)('level $id', (entry) => {
   const level = entry.build();
@@ -38,7 +45,7 @@ describe.each(LEVELS)('level $id', (entry) => {
     }
     for (const b of level.bananas) {
       // Bananas over a pit are fine (they mark the jump) as long as there is ground close by.
-      const near = [0, -3, 3].some((dz) => groundAt(level, b.x, b.z + dz) !== null);
+      const near = [0, -3, 3].some((dz) => groundAt(level, b.x, b.z + dz) !== null) || level.gadgets.vines.some((v) => Math.abs(v.z - b.z) < 5);
       expect(near, `banana at z=${b.z}`).toBe(true);
     }
     for (const c of [...level.checkpoints, level.start, level.goal]) {
@@ -60,13 +67,15 @@ describe.each(LEVELS)('level $id', (entry) => {
       z1: m.z + m.d / 2,
       top: m.top,
     }));
+    const falling = level.gadgets.crumbles.map((c) => ({ z0: c.z - c.d / 2, z1: c.z + c.d / 2 }));
     const gaps: number[] = [];
-    const sorted = [...level.slabs, ...moverSlabs].sort((a, b) => b.z1 - a.z1);
+    const sorted = [...level.slabs, ...moverSlabs, ...falling].sort((a, b) => b.z1 - a.z1);
     for (let i = 1; i < sorted.length; i++) {
       const g = sorted[i - 1].z0 - sorted[i].z1;
-      if (g > 0.5) gaps.push(g);
+      // Vines and pads carry further than a jump: the autopilot tests those
+      if (g > 0.5 && !helped(level, sorted[i - 1].z0, sorted[i].z1)) gaps.push(g);
     }
-    const widest = Math.max(...gaps);
+    const widest = Math.max(0, ...gaps);
 
     // Run to the edge of a long slab at full speed, jump there, double jump at the top.
     const slab: Box = { x0: -4, x1: 4, y0: -3, y1: 0, z0: -200, z1: 0 };
@@ -99,7 +108,18 @@ describe.each(LEVELS)('level $id', (entry) => {
     const sorted = [...level.slabs].sort((a, b) => b.z1 - a.z1);
     for (let i = 1; i < sorted.length; i++) {
       const adjacent = Math.abs(sorted[i - 1].z0 - sorted[i].z1) < 0.01;
-      if (adjacent) expect(sorted[i].top - sorted[i - 1].top).toBeLessThanOrEqual(1.6);
+      if (adjacent && !helped(level, sorted[i - 1].z0, sorted[i].z1)) expect(sorted[i].top - sorted[i - 1].top).toBeLessThanOrEqual(1.6);
+    }
+  });
+
+  it('has its gadgets where they can be used', () => {
+    const g = level.gadgets;
+    for (const p of [...g.pads, ...g.jets, ...g.icicles]) expect(groundAt(level, p.x, p.z), `gadget at z=${p.z}`).toBe(p.y);
+    for (const m of g.maces) expect(groundAt(level, 0, m.z)! + 0.7).toBeLessThan(m.y - m.len);
+    for (const b of g.boulders) for (const x of b.lanes) for (const z of [b.zFrom, b.zTo]) expect(groundAt(level, x, z)).toBe(b.y);
+    // Nobody is sent back to a spot where something hits at once
+    for (const c of level.checkpoints) {
+      for (const b of g.boulders) expect(c.z > b.zTo + 1.5 || c.z < b.zFrom - 1.5).toBe(true);
     }
   });
 
@@ -113,6 +133,17 @@ describe('level list and records', () => {
     expect(LEVELS.map((l) => l.id)).toEqual(LEVELS.map((_, i) => i + 1));
     expect(LEVELS).toHaveLength(45);
     for (const w of new Set(LEVELS.map((l) => l.world))) expect(LEVELS.filter((l) => l.world === w)).toHaveLength(5);
+  });
+
+  it('makes the levels of a world different from each other', () => {
+    for (const w of new Set(LEVELS.map((l) => l.world))) {
+      const looks = LEVELS.filter((l) => l.world === w).map((l) => {
+        const d = l.build();
+        const g = d.gadgets;
+        return JSON.stringify([g.vines.length, g.pads.length, g.crumbles.length, g.boulders.length, d.slabs.filter((s) => s.beam).length, d.spikes.length]);
+      });
+      expect(new Set(looks).size, `${w}: ${looks.join(' ')}`).toBe(5);
+    }
   });
 
   it('builds the same level every time', () => {

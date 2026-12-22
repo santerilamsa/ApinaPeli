@@ -1,5 +1,6 @@
 /** Shader additions to the standard materials: worn ground, dappled leaf shade, wind and fur. */
 import * as THREE from 'three';
+import { bendShader } from './bend';
 
 /** Seconds, shared by every material that moves in the wind. The engine advances it. */
 export const windTime = { value: 0 };
@@ -75,6 +76,7 @@ export function weathered<T extends Lit>(mat: T, o: { cx?: number; half?: number
            }
          }`
       );
+    bendShader(shader);
   };
   mat.customProgramCacheKey = () => 'weathered';
   return mat;
@@ -96,6 +98,7 @@ export function swaying<T extends Lit>(mat: T, amount: number): T {
            transformed.z += cos(uWind * 1.3 + ph) * uSway * 0.6 * position.y;
          #endif`
       );
+    bendShader(shader);
   };
   mat.customProgramCacheKey = () => 'swaying';
   return mat;
