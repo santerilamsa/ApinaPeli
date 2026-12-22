@@ -189,6 +189,19 @@ export function poseMonkey(rig: MonkeyRig, run: number, phase: number, airborne:
   rig.body.position.y = Math.abs(Math.sin(phase)) * 0.06 * run;
 }
 
+/** Throws one arm straight forward, on top of poseMonkey. `k` runs 0..1, `hand` is 1 for the right one. */
+export function posePunch(rig: MonkeyRig, k: number, hand: number): void {
+  const out = k <= 0 ? 0 : k < 0.35 ? Math.sin((k / 0.35) * (Math.PI / 2)) : Math.cos(((k - 0.35) / 0.65) * (Math.PI / 2));
+  const arm = hand > 0 ? rig.armR : rig.armL;
+  const other = hand > 0 ? rig.armL : rig.armR;
+  arm.scale.setScalar(1 + out * 0.45);
+  other.scale.setScalar(1);
+  if (k <= 0) return;
+  arm.rotation.set(Math.PI / 2 * out + arm.rotation.x * (1 - out), 0, 0);
+  other.rotation.x = -0.6 * out;
+  rig.body.rotation.y = hand * 0.5 * out;
+}
+
 // --- Crates ---
 
 const crateTextures = new Map<string, THREE.CanvasTexture>();

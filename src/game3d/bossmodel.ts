@@ -8,10 +8,10 @@ import * as THREE from 'three';
 import type { BossSpecies } from './boss';
 import { addFur } from './surface';
 
-const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+export const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 /** A tube along a curve that gets thinner (or thicker) towards its end. */
-function taper(points: THREE.Vector3[], r0: number, r1: number, mat: THREE.Material, segs = 28): THREE.Mesh {
+export function taper(points: THREE.Vector3[], r0: number, r1: number, mat: THREE.Material, segs = 28): THREE.Mesh {
   const curve = new THREE.CatmullRomCurve3(points);
   const geo = new THREE.TubeGeometry(curve, segs, 1, 12);
   const pos = geo.getAttribute('position');
@@ -27,17 +27,17 @@ function taper(points: THREE.Vector3[], r0: number, r1: number, mat: THREE.Mater
 }
 
 /** A thin wing from an outline in the x-z plane, `side` mirrors it. */
-function outline(points: [number, number][], side: number, mat: THREE.Material, thick = 0.05): THREE.Mesh {
+export function outline(points: [number, number][], side: number, mat: THREE.Material, thick = 0.05): THREE.Mesh {
   const shape = new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x * side, z)));
   const m = mesh(new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false }), mat);
   m.rotation.x = Math.PI / 2;
   return m;
 }
 
-const std = (color: number, opts: THREE.MeshStandardMaterialParameters = {}) =>
+export const std = (color: number, opts: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.8, metalness: 0, ...opts });
 
-function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
+export function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);
   m.castShadow = true;

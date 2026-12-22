@@ -47,6 +47,14 @@ test('the first stage starts, runs and pauses', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('the title screen leads to the 3D game', async ({ page }) => {
+  test.slow();
+  await page.goto('/');
+  await page.locator('a[href="/?3d"]').click();
+  // Without a graphics card the first 3D picture takes a while
+  await expect(page.getByRole('heading', { level: 1, name: 'Apinarata 3D' })).toBeVisible({ timeout: 120_000 });
+});
+
 test('the app can be installed (PWA manifest)', async ({ request }) => {
   const res = await request.get('/manifest.webmanifest');
   expect(res.ok()).toBe(true);

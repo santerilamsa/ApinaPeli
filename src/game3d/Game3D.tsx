@@ -12,8 +12,8 @@ const TEXT = {
     title: 'Apinarata 3D',
     subtitle: 'Viidakkopolku',
     start: 'Aloita',
-    controls: 'Nuolet / WASD: liiku · Väli: hyppy (kaksoishyppy ilmassa) · X / Shift: pyörähdys',
-    touchControls: 'Vasen peukalo: liiku · A: hyppy · B: pyörähdys',
+    controls: 'Nuolet / WASD: liiku · Väli: hyppy (kaksoishyppy ilmassa) · F tai hiiren painike: lyönti · X / Shift: pyörähdys',
+    touchControls: 'Vasen peukalo: liiku · A: hyppy · 👊: lyönti · B: pyörähdys',
     dead: 'Apina väsyi',
     retry: 'Yritä uudelleen',
     won: 'Kenttä läpi!',
@@ -22,7 +22,6 @@ const TEXT = {
     bananas: 'Banaanit',
     crates: 'Laatikot',
     time: 'Aika',
-    prototype: 'Prototyyppi',
     locked: 'Lukittu: läpäise edellinen',
     best: 'Paras',
     newBest: 'Uusi ennätys!',
@@ -32,8 +31,8 @@ const TEXT = {
     title: 'Apinarata 3D',
     subtitle: 'Jungle Path',
     start: 'Start',
-    controls: 'Arrows / WASD: move · Space: jump (double jump in the air) · X / Shift: spin',
-    touchControls: 'Left thumb: move · A: jump · B: spin',
+    controls: 'Arrows / WASD: move · Space: jump (double jump in the air) · F or mouse button: punch · X / Shift: spin',
+    touchControls: 'Left thumb: move · A: jump · 👊: punch · B: spin',
     dead: 'The monkey is out of hearts',
     retry: 'Try again',
     won: 'Stage clear!',
@@ -42,7 +41,6 @@ const TEXT = {
     bananas: 'Bananas',
     crates: 'Crates',
     time: 'Time',
-    prototype: 'Prototype',
     locked: 'Locked: clear the previous one',
     best: 'Best',
     newBest: 'New record!',
@@ -160,7 +158,6 @@ export default function Game3D() {
 
       {hud.phase === 'ready' && (
         <Overlay>
-          <div className="text-xs font-bold uppercase tracking-widest text-[#FDE047]">{s.prototype}</div>
           <h1 className="font-['Lilita_One'] text-5xl">{s.title}</h1>
           <div className="mt-1 flex max-w-xl flex-wrap justify-center gap-1.5">
             {WORLD_ORDER.map((wd) => (
@@ -271,7 +268,7 @@ function Overlay({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Thumb stick on the left half, jump and spin buttons on the right. */
+/** Thumb stick on the left half, jump, punch and spin buttons on the right. */
 function TouchControls({ engine }: { engine: React.RefObject<Engine3D | null> }) {
   const [knob, setKnob] = useState<{ ox: number; oy: number; x: number; y: number } | null>(null);
   const RADIUS = 56;
@@ -332,6 +329,13 @@ function TouchControls({ engine }: { engine: React.RefObject<Engine3D | null> })
         onPointerDown={() => engine.current?.pressSpin()}
       >
         B
+      </button>
+      <button
+        aria-label={getLang() === 'fi' ? 'Lyönti' : 'Punch'}
+        className="absolute bottom-6 right-[7.75rem] z-[6] h-16 w-16 touch-none select-none rounded-full bg-[#3B82F6]/80 text-3xl"
+        onPointerDown={() => engine.current?.pressPunch()}
+      >
+        👊
       </button>
     </>
   );

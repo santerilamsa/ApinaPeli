@@ -13,17 +13,18 @@ import { Air, makeBlobShadow, makeLiquid, makeSky, Puffs } from './fx';
 import { crateBox, crusherBox, LEVELS, LevelDef, MOVER_THICK, moverBox, slabBox } from './level';
 import { LevelRecord, loadRecords, saveResult } from './records';
 import { makeDecor } from './decor';
+import { makeAnimal, poseAnimal, AnimalRig } from './animalmodels';
+import { Animal, animalFor, contact, newAnimal, stepAnimal } from './animals';
+import { PUNCH_HIT_UNTIL, PUNCH_TIME, punchReaches } from './punch';
 import { BOSS_SPECS, BossEvents, BossState, bodyHurts, canSpinHit, hitBoss, isStomp, newBoss, stepBoss, touchesBoss, BossSpecies } from './boss';
 import { BossRig, makeBoss, poseBoss } from './bossmodel';
 import { NO_MODS } from './player';
 import { Theme3D, THEMES, ThemeId } from './themes3d';
 import { soundFX } from '../game/audio';
 import {
-  CrabRig,
   makeBanana,
   makeBush,
   makeCheckpoint,
-  makeCrab,
   makeCrate,
   makeCrusher,
   makeTorch,
@@ -36,6 +37,7 @@ import {
   makeWallBlock,
   MonkeyRig,
   poseMonkey,
+  posePunch,
 } from './models';
 import { Box, newPlayer, PLAYER, PlayerInput, PlayerState, stepPlayer } from './player';
 
@@ -113,12 +115,10 @@ interface CrateRt {
   alive: boolean;
 }
 
-interface CrabRt {
-  def: LevelDef['crabs'][number];
-  rig: CrabRig;
+interface AnimalRt {
+  a: Animal;
+  rig: AnimalRig;
   alive: boolean;
-  x: number;
-  dir: number;
 }
 
 interface MoverRt {
@@ -181,10 +181,15 @@ export class Engine3D {
 
   private monkey: MonkeyRig;
   private spinRing: THREE.Mesh;
+  /** Flash of air in front of the fist. */
+  private fist = new THREE.Mesh(
+    new THREE.TorusGeometry(0.32, 0.05, 6, 24),
+    new THREE.MeshBasicMaterial({ color: 0xfff2b0, transparent: true, opacity: 0.8 })
+  );
   private player!: PlayerState;
   private solids: Box[] = [];
   private crates: CrateRt[] = [];
-  private crabs: CrabRt[] = [];
+  private animals: AnimalRt[] = [];
   private boss: BossRt | null = null;
   private shots: ShotRt[] = [];
   private waves: WaveRt[] = [];
@@ -238,6 +243,9 @@ export class Engine3D {
   private invuln = 0;
   private spinTimer = 0;
   private spinCooldown = 0;
+  private punchTimer = 0;
+  /** 1 right hand, -1 left: they take turns. */
+  private punchHand = 1;
   private respawn = { x: 0, y: 0, z: 0 };
   private clock = 0;
   private runPhase = 0;
@@ -254,6 +262,7 @@ export class Engine3D {
   private stickZ = 0;
   private padJump = false;
   private padSpin = false;
+  private padPunch = false;
 
   private raf = 0;
   private lastT = 0;
@@ -304,13 +313,15 @@ export class Engine3D {
     );
     this.spinRing.rotation.x = Math.PI / 2;
     this.spinRing.visible = false;
-    this.scene.add(this.spinRing);
+    this.fist.visible = false;
+    this.scene.add(this.spinRing, this.fist);
     this.scene.add(this.puffs.points, this.blob);
 
     this.scene.add(this.world);
     this.buildWorld();
 
     window.addEventListener('keydown', this.onKeyDown);
+    this.renderer.domElement.addEventListener('pointerdown', this.onMouseDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
     this.resizeObs = new ResizeObserver(() => this.resize());
@@ -414,7 +425,7 @@ export class Engine3D {
     this.scene.add(this.world);
     this.solids = [];
     this.crates = [];
-    this.crabs = [];
+    this.animals = [];
     this.boss = null;
     this.shots = [];
     this.waves = [];
@@ -470,11 +481,13 @@ export class Engine3D {
       w.add(g);
     }
 
-    for (const def of level.crabs) {
-      const rig = makeCrab(theme.crab[0], theme.crab[1]);
+    level.crabs.forEach((def, i) => {
+      const a = newAnimal(animalFor(level.theme, i), def);
+      const rig = makeAnimal(a);
       w.add(rig.root);
-      this.crabs.push({ def, rig, alive: true, x: def.x, dir: 1 });
-    }
+      if (rig.shadow) w.add(rig.shadow);
+      this.animals.push({ a, rig, alive: true });
+    });
 
     for (const b of level.bananas) {
       const m = makeBanana();
@@ -529,6 +542,7 @@ export class Engine3D {
     this.time = 0;
     this.invuln = 0;
     this.spinTimer = 0;
+    this.punchTimer = 0;
     this.throwTime = 0;
     this.spinCooldown = 0;
     this.focusY = 0;
@@ -756,6 +770,7 @@ export class Engine3D {
     if (k === 'Space' || k === 'KeyZ' || k === 'KeyK') this.pressJump();
     if (k === 'KeyM') soundFX.toggleMute();
     if (k === 'KeyX' || k === 'KeyJ' || k === 'ShiftLeft' || k === 'ShiftRight') this.pressSpin();
+    if (k === 'KeyF' || k === 'KeyC') this.pressPunch();
   };
 
   private onKeyUp = (e: KeyboardEvent): void => {
@@ -781,6 +796,15 @@ export class Engine3D {
   releaseJump(): void {
     this.jumpHeld = this.anyJumpKey();
   }
+  pressPunch(): void {
+    if (this.phase !== 'playing' || this.punchTimer > 0 || this.spinTimer > 0) return;
+    this.punchTimer = PUNCH_TIME;
+    this.punchHand = -this.punchHand;
+    soundFX.playBananaThrow();
+  }
+  private onMouseDown = (e: PointerEvent): void => {
+    if (e.pointerType === 'mouse' && e.button === 0) this.pressPunch();
+  };
   pressSpin(): void {
     if (this.phase !== 'playing' || this.spinTimer > 0 || this.spinCooldown > 0) return;
     this.spinTimer = SPIN_TIME;
@@ -813,14 +837,17 @@ export class Engine3D {
       mx += ax;
       mz -= az;
       const j = !!pad.buttons[0]?.pressed;
-      const s = !!pad.buttons[2]?.pressed || !!pad.buttons[1]?.pressed;
+      const s = !!pad.buttons[1]?.pressed;
+      const f = !!pad.buttons[2]?.pressed;
       if (j && !this.padJump) this.pressJump();
       if (!j && this.padJump) this.releaseJump();
       if (j) this.jumpHeld = true;
       if (s && !this.padSpin) this.pressSpin();
+      if (f && !this.padPunch) this.pressPunch();
       if (this.phase === 'ready' && pad.buttons[9]?.pressed) this.begin();
       this.padJump = j;
       this.padSpin = s;
+      this.padPunch = f;
     }
     const input: PlayerInput = {
       moveX: Math.max(-1, Math.min(1, mx)),
@@ -931,12 +958,16 @@ export class Engine3D {
         if (this.spinTimer <= 0) this.spinCooldown = SPIN_COOLDOWN;
         this.spinAttack();
       }
-      this.updateCrabs(dt);
+      if (this.punchTimer > 0) {
+        if (PUNCH_TIME - this.punchTimer < PUNCH_HIT_UNTIL) this.punchAttack();
+        this.punchTimer -= dt;
+      }
+      this.updateAnimals(dt);
       this.updateBoss(dt);
       this.collect();
       this.checkpointsAndGoal();
     } else {
-      this.updateCrabs(dt);
+      this.updateAnimals(dt);
       this.updateMovers();
       this.updateCrushers();
     }
@@ -1007,23 +1038,19 @@ export class Engine3D {
       if (crate) this.breakCrate(crate);
     }
 
-    // Crabs
-    for (const c of this.crabs) {
+    for (const c of this.animals) {
       if (!c.alive) continue;
-      const cy = c.def.y;
-      const dx = p.x - c.x;
-      const dz = p.z - c.def.z;
-      if (Math.hypot(dx, dz) > PLAYER.radius + 0.6) continue;
-      if (p.y > cy + 0.7 || p.y + PLAYER.height < cy) continue;
-      if (p.vy < -1 && p.y > cy + 0.3) {
-        this.killCrab(c);
-        soundFX.playStomp();
+      const hit = contact(c.a, p, this.spinTimer > 0, PLAYER.radius, PLAYER.height);
+      if (hit === 'stomp') {
+        this.beatAnimal(c);
         p.vy = this.jumpHeld ? 14 : 10;
         p.jumpsLeft = PLAYER.maxJumps;
-      } else if (this.spinTimer > 0) {
-        this.killCrab(c);
-      } else {
+      } else if (hit === 'spin') {
+        this.beatAnimal(c);
+      } else if (hit === 'hurt') {
         this.hurt();
+        // Off the hedgehog's spikes
+        if (c.a.spec.spiky && p.vy < -1) p.vy = 9;
       }
     }
 
@@ -1068,9 +1095,38 @@ export class Engine3D {
         this.breakCrate(c);
       }
     }
-    for (const c of this.crabs) {
-      if (c.alive && Math.hypot(c.x - p.x, c.def.z - p.z) < 1.7 && Math.abs(c.def.y - p.y) < 1.2) this.killCrab(c);
+    for (const c of this.animals) {
+      if (c.alive && Math.hypot(c.a.x - p.x, c.a.z - p.z) < 1.7 && this.levelWith(c.a)) this.beatAnimal(c);
     }
+  }
+
+  /** Is the animal at the height of the monkey's arms? */
+  private levelWith(a: Animal): boolean {
+    return a.y < this.player.y + PLAYER.height + 0.2 && a.y + a.spec.height > this.player.y - 0.2;
+  }
+
+  private punchAttack(): void {
+    const p = this.player;
+    const facing = p.facing;
+    for (const c of this.crates) {
+      if (!c.alive || c.box.y1 <= p.y + 0.05 || c.box.y0 >= p.y + PLAYER.height) continue;
+      if (punchReaches(p, facing, (c.box.x0 + c.box.x1) / 2, (c.box.z0 + c.box.z1) / 2, 0.5)) this.breakCrate(c);
+    }
+    for (const c of this.animals) {
+      if (c.alive && this.levelWith(c.a) && punchReaches(p, facing, c.a.x, c.a.z, c.a.spec.radius)) this.beatAnimal(c);
+    }
+    const b = this.boss;
+    if (b?.active && canSpinHit(b.state) && p.y - b.top < b.state.spec.height && punchReaches(p, facing, b.state.x, b.state.z, b.state.spec.radius)) {
+      this.strikeBoss(b);
+    }
+  }
+
+  /** A spin or a punch that lands on a stunned boss. */
+  private strikeBoss(b: BossRt): void {
+    if (!hitBoss(b.state)) return;
+    b.flash = 1;
+    soundFX.playStomp();
+    if (b.state.phase === 'dead') this.bossDefeated(b);
   }
 
   private breakCrate(c: CrateRt): void {
@@ -1084,10 +1140,12 @@ export class Engine3D {
     this.burst(c.mesh.position, 10);
   }
 
-  private killCrab(c: CrabRt): void {
+  private beatAnimal(c: AnimalRt): void {
     c.alive = false;
     c.rig.root.visible = false;
-    this.burst(new THREE.Vector3(c.x, c.def.y + 0.4, c.def.z), 8, 0xd8372a);
+    if (c.rig.shadow) c.rig.shadow.visible = false;
+    soundFX.playStomp();
+    this.burst(new THREE.Vector3(c.a.x, c.a.y + 0.4, c.a.z), 8, c.a.spec.color);
   }
 
   private burst(at: THREE.Vector3, count: number, color = 0xb07a30): void {
@@ -1295,11 +1353,7 @@ export class Engine3D {
           p.vy = 11;
           p.jumpsLeft = PLAYER.maxJumps;
         } else if (this.spinTimer > 0 && canSpinHit(st)) {
-          if (hitBoss(st)) {
-            b.flash = 1;
-            soundFX.playStomp();
-            if ((st.phase as string) === 'dead') this.bossDefeated(b);
-          }
+          this.strikeBoss(b);
         } else if (bodyHurts(st)) {
           this.hurt();
         }
@@ -1315,21 +1369,13 @@ export class Engine3D {
     for (let i = 0; i < 4; i++) this.burst(new THREE.Vector3(b.state.x + (i - 1.5) * 0.8, b.top + 1.5, b.state.z), 10, 0xfff2b0);
   }
 
-  private updateCrabs(dt: number): void {
-    for (const c of this.crabs) {
+  private updateAnimals(dt: number): void {
+    const target = this.phase === 'playing' ? this.player : null;
+    for (const c of this.animals) {
       if (!c.alive) continue;
-      const nx = c.def.x + Math.sin(this.clock * c.def.speed + c.def.phase) * c.def.range;
-      c.dir = nx >= c.x ? 1 : -1;
-      c.x = nx;
-      c.rig.root.position.set(c.x, c.def.y, c.def.z);
-      // Crabs watch the player and scuttle sideways
-      c.rig.root.rotation.y = Math.PI + c.dir * 0.2;
-      const snap = Math.sin(this.clock * 7 + c.def.phase) * 0.35;
-      c.rig.clawL.rotation.z = snap;
-      c.rig.clawR.rotation.z = -snap;
-      c.rig.root.position.y += Math.abs(Math.sin(this.clock * 10 + c.def.phase)) * 0.04;
+      stepAnimal(c.a, this.clock, dt, target);
+      poseAnimal(c.rig, c.a, this.clock);
     }
-    void dt;
   }
 
   private collect(): void {
@@ -1386,9 +1432,22 @@ export class Engine3D {
     let diff = p.facing - this.facingShown;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
     this.facingShown += diff * Math.min(1, dt * 14);
+    // A punch goes where the monkey is heading, so it turns there at once
+    if (this.punchTimer > 0) this.facingShown = p.facing;
     this.monkey.root.rotation.y = this.facingShown;
     this.monkey.body.position.y = 0;
     poseMonkey(this.monkey, run, this.runPhase, !p.onGround, p.vy);
+
+    const punch = this.punchTimer > 0 ? 1 - this.punchTimer / PUNCH_TIME : 0;
+    posePunch(this.monkey, punch, this.punchHand);
+    this.fist.visible = punch > 0 && punch < 0.6;
+    if (this.fist.visible) {
+      const reach = 0.75 + Math.sin(Math.min(1, punch * 2.2) * (Math.PI / 2)) * 0.6;
+      this.fist.position.set(p.x - Math.sin(p.facing) * reach, p.y + 0.85, p.z - Math.cos(p.facing) * reach);
+      this.fist.rotation.y = p.facing;
+      this.fist.scale.setScalar(0.5 + punch * 1.4);
+      this.fist.material.opacity = 0.85 * (1 - punch / 0.6);
+    }
 
     if (this.spinTimer > 0) {
       this.monkey.body.rotation.y = (1 - this.spinTimer / SPIN_TIME) * Math.PI * 4;
@@ -1397,7 +1456,7 @@ export class Engine3D {
       const k = 1 + (1 - this.spinTimer / SPIN_TIME) * 0.5;
       this.spinRing.scale.set(k, k, k);
     } else {
-      this.monkey.body.rotation.y = 0;
+      if (punch === 0) this.monkey.body.rotation.y = 0;
       this.spinRing.visible = false;
     }
     // Squash on landing, stretch while rising

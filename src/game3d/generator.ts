@@ -71,6 +71,8 @@ interface Ctx {
   checkpoints: Point3[];
   sinceCheckpoint: number;
   nextSide: number;
+  /** Slots that got only bananas: room for more animals. */
+  quiet: Point3[];
 }
 
 function slab(c: Ctx, len: number): { zFrom: number; zTo: number } {
@@ -104,6 +106,7 @@ function run(c: Ctx, len: number, endMargin = 3.5): void {
   for (let sz = zFrom - 4; sz > zTo + endMargin; sz -= 5) {
     if (c.rand() > chance) {
       for (let i = 0; i < 3; i++) c.bananas.push({ x: 0, y: c.top + 0.7, z: sz + 1.6 - i * 1.6 });
+      c.quiet.push({ x: 0, y: c.top, z: sz });
       continue;
     }
     const kind = pick(c.rand, hz);
@@ -224,6 +227,19 @@ function steps(c: Ctx, endMargin: number): void {
   run(c, 14, endMargin);
 }
 
+const MIN_ANIMALS = 3;
+
+/** Chance can leave a level without animals; then some move into its quiet slots. */
+function fillAnimals(c: Ctx, seed: number): void {
+  // Its own random numbers, so the rest of the level stays as it was
+  const rand = mulberry32(seed ^ 0x5eed);
+  while (c.crabs.length < MIN_ANIMALS && c.quiet.length > 0) {
+    const [at] = c.quiet.splice(Math.floor(rand() * c.quiet.length), 1);
+    c.crabs.push({ ...at, range: 2.4 + rand() * 0.7, speed: 1.6 + rand() * 0.5 + c.n * 0.25, phase: rand() * 6.28 });
+  }
+  c.crabs.sort((a, b) => b.z - a.z);
+}
+
 /** Level `n` (0-4) of a world; the last one ends in a boss fight. */
 export function generateLevel(world: ThemeId, n: number, id: number): LevelDef {
   const theme = THEMES[world];
@@ -245,6 +261,7 @@ export function generateLevel(world: ThemeId, n: number, id: number): LevelDef {
     checkpoints: [],
     sinceCheckpoint: 0,
     nextSide: rand() < 0.5 ? -1 : 1,
+    quiet: [],
   };
 
   // Start: a plain, safe stretch
@@ -279,6 +296,8 @@ export function generateLevel(world: ThemeId, n: number, id: number): LevelDef {
         break;
     }
   }
+
+  fillAnimals(c, seed);
 
   // Finish: a clear stretch with the goal at its end; the last level of a world is a boss arena
   const isBoss = n === LAST_LEVEL;
