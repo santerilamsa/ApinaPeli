@@ -3,7 +3,8 @@
  * The path runs from z = +10 to the goal at about z = -125.
  */
 import type { Box } from './player';
-import type { ThemeId } from './themes3d';
+import { generateLevel } from './generator';
+import { ThemeId, WORLD_NAMES, WORLD_ORDER } from './themes3d';
 
 export interface Slab {
   x0: number;
@@ -349,11 +350,34 @@ export function buildLevel2(): LevelDef {
 
 export interface LevelEntry {
   id: number;
+  world: ThemeId;
+  /** 0-4 inside the world. */
+  number: number;
   name: { fi: string; en: string };
   build: () => LevelDef;
 }
 
-export const LEVELS: LevelEntry[] = [
-  { id: 1, name: { fi: 'Viidakkopolku', en: 'Jungle Path' }, build: buildLevel1 },
-  { id: 2, name: { fi: 'Temppelisali', en: 'Temple Hall' }, build: buildLevel2 },
-];
+/** Hand-made levels take the first slot of their world; the rest are generated. */
+const HANDMADE: Partial<Record<ThemeId, () => LevelDef>> = {
+  jungle: buildLevel1,
+  temple: buildLevel2,
+};
+
+export const LEVELS_PER_WORLD = 5;
+
+export const LEVELS: LevelEntry[] = WORLD_ORDER.flatMap((world, w) =>
+  Array.from({ length: LEVELS_PER_WORLD }, (_, number): LevelEntry => {
+    const id = w * LEVELS_PER_WORLD + number + 1;
+    const handmade = number === 0 ? HANDMADE[world] : undefined;
+    const names = WORLD_NAMES[world];
+    return {
+      id,
+      world,
+      number,
+      name: { fi: `${names.fi} ${number + 1}`, en: `${names.en} ${number + 1}` },
+      build: handmade
+        ? () => ({ ...handmade(), id })
+        : () => ({ ...generateLevel(world, number, id) }),
+    };
+  })
+);

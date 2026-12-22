@@ -302,7 +302,130 @@ export function makeBush(rand: () => number): THREE.Group {
   return g;
 }
 
-export type WallStyle = 'jungle' | 'temple';
+export type WallStyle = 'jungle' | 'temple' | 'swamp' | 'rock' | 'lava' | 'ice' | 'garden' | 'dark' | 'reef';
+
+/** Base colour, line colour and the kind of marking for the plainer wall styles. */
+const WALL_PALETTES: Record<
+  Exclude<WallStyle, 'jungle' | 'temple'>,
+  { base: string; line: string; mark: string; kind: 'moss' | 'cracks' | 'glow' | 'frost' | 'vine' | 'rune' | 'polyp' }
+> = {
+  swamp: { base: '#5d6b45', line: '#2f3a22', mark: '#7fa04a', kind: 'moss' },
+  rock: { base: '#8d8478', line: '#4d463c', mark: '#6a6258', kind: 'cracks' },
+  lava: { base: '#3a2a2a', line: '#150c0c', mark: '#ff6a1a', kind: 'glow' },
+  ice: { base: '#b9dff0', line: '#6aa8c8', mark: '#ffffff', kind: 'frost' },
+  garden: { base: '#e9e4d2', line: '#a69f86', mark: '#4caf50', kind: 'vine' },
+  dark: { base: '#2c3342', line: '#12151e', mark: '#6f86c8', kind: 'rune' },
+  reef: { base: '#d97a9a', line: '#8f3a5a', mark: '#ffd1dc', kind: 'polyp' },
+};
+
+function plainWallTexture(style: Exclude<WallStyle, 'jungle' | 'temple'>): THREE.CanvasTexture {
+  const pal = WALL_PALETTES[style];
+  return canvasTexture(256, (g, s) => {
+    g.fillStyle = pal.base;
+    g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 500; i++) {
+      g.fillStyle = `rgba(0,0,0,${Math.random() * 0.08})`;
+      g.fillRect(Math.random() * s, Math.random() * s, 3, 3);
+    }
+    // stone blocks
+    g.strokeStyle = pal.line;
+    g.lineWidth = 4;
+    g.strokeRect(2, 2, s - 4, s - 4);
+    g.beginPath();
+    g.moveTo(0, s / 2);
+    g.lineTo(s, s / 2);
+    g.moveTo(s / 2, 0);
+    g.lineTo(s / 2, s / 2);
+    g.moveTo(s / 4, s / 2);
+    g.lineTo(s / 4, s);
+    g.moveTo((s * 3) / 4, s / 2);
+    g.lineTo((s * 3) / 4, s);
+    g.stroke();
+    g.strokeStyle = pal.mark;
+    g.fillStyle = pal.mark;
+    g.lineWidth = 3;
+    const n = (a: number) => Math.random() * a;
+    switch (pal.kind) {
+      case 'moss':
+        for (let i = 0; i < 14; i++) {
+          g.globalAlpha = 0.5;
+          g.beginPath();
+          g.arc(n(s), n(s), 6 + n(18), 0, Math.PI * 2);
+          g.fill();
+        }
+        g.globalAlpha = 1;
+        break;
+      case 'cracks':
+        for (let i = 0; i < 6; i++) {
+          g.beginPath();
+          let x = n(s);
+          let y = n(s);
+          g.moveTo(x, y);
+          for (let k = 0; k < 5; k++) g.lineTo((x += n(40) - 20), (y += n(40) - 10));
+          g.stroke();
+        }
+        break;
+      case 'glow':
+        g.lineWidth = 4;
+        for (let i = 0; i < 5; i++) {
+          g.beginPath();
+          let x = n(s);
+          let y = n(s);
+          g.moveTo(x, y);
+          for (let k = 0; k < 5; k++) g.lineTo((x += n(44) - 22), (y += n(44) - 12));
+          g.stroke();
+        }
+        break;
+      case 'frost':
+        g.globalAlpha = 0.7;
+        for (let i = 0; i < 9; i++) {
+          g.beginPath();
+          const x = n(s);
+          const y = n(s);
+          g.moveTo(x, y);
+          g.lineTo(x + n(60) - 30, y + n(60) - 30);
+          g.stroke();
+        }
+        g.globalAlpha = 1;
+        break;
+      case 'vine':
+        g.lineWidth = 5;
+        for (let i = 0; i < 3; i++) {
+          g.beginPath();
+          const x = 30 + i * 90;
+          g.moveTo(x, 0);
+          for (let y = 0; y < s; y += 20) g.lineTo(x + Math.sin(y / 14) * 12, y);
+          g.stroke();
+          for (let y = 20; y < s; y += 40) {
+            g.beginPath();
+            g.ellipse(x + 10, y, 9, 5, 0.5, 0, Math.PI * 2);
+            g.fill();
+          }
+        }
+        break;
+      case 'rune':
+        g.lineWidth = 4;
+        for (let i = 0; i < 4; i++) {
+          const x = 30 + n(190);
+          const y = 30 + n(190);
+          g.beginPath();
+          g.moveTo(x, y - 14);
+          g.lineTo(x + 12, y + 10);
+          g.lineTo(x - 12, y + 10);
+          g.closePath();
+          g.stroke();
+        }
+        break;
+      case 'polyp':
+        for (let i = 0; i < 18; i++) {
+          g.beginPath();
+          g.arc(n(s), n(s), 4 + n(8), 0, Math.PI * 2);
+          g.fill();
+        }
+        break;
+    }
+  });
+}
 
 const wallTexCache = new Map<WallStyle, THREE.CanvasTexture>();
 
@@ -310,7 +433,9 @@ function wallTex(style: WallStyle): THREE.CanvasTexture {
   const hit = wallTexCache.get(style);
   if (hit) return hit;
   const tex =
-    style === 'jungle'
+    style !== 'jungle' && style !== 'temple'
+      ? plainWallTexture(style)
+      : style === 'jungle'
       ? canvasTexture(256, (g, s) => {
           g.fillStyle = '#b98a4e';
           g.fillRect(0, 0, s, s);
@@ -396,14 +521,28 @@ export function makeWallBlock(w: number, h: number, d: number, style: WallStyle 
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(Math.max(1, Math.round(d / 2.5)), Math.max(1, Math.round(h / 2.5)));
   const face = () => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 });
-  const cap = () => new THREE.MeshStandardMaterial({ color: style === 'jungle' ? 0x9a7240 : 0xb98a4a, roughness: 0.9 });
+  const cap = () =>
+    new THREE.MeshStandardMaterial({
+      color: style === 'jungle' ? 0x9a7240 : style === 'temple' ? 0xb98a4a : WALL_PALETTES[style].line,
+      roughness: 0.9,
+    });
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [face(), face(), cap(), cap(), face(), face()]);
   m.castShadow = true;
   m.receiveShadow = true;
   return m;
 }
 
-export type GroundStyle = 'sand' | 'tile';
+export type GroundStyle = 'sand' | 'tile' | 'mud' | 'rock' | 'lava' | 'ice' | 'grass' | 'dark' | 'coral';
+
+const GROUND_PALETTES: Record<Exclude<GroundStyle, 'sand' | 'tile'>, { base: string; speck: string; line?: string; side: number }> = {
+  mud: { base: '#6f6a3e', speck: '80,90,40', side: 0x4a4a28 },
+  rock: { base: '#a39a8c', speck: '60,55,50', line: 'rgba(70,64,56,0.5)', side: 0x6d665c },
+  lava: { base: '#4a3838', speck: '255,110,30', line: 'rgba(255,110,30,0.55)', side: 0x2a1c1c },
+  ice: { base: '#cfeaf6', speck: '255,255,255', line: 'rgba(110,170,200,0.5)', side: 0x8fc0da },
+  grass: { base: '#86c25a', speck: '40,110,40', side: 0x7b5a34 },
+  dark: { base: '#3d4458', speck: '20,24,36', line: 'rgba(120,140,200,0.25)', side: 0x232836 },
+  coral: { base: '#e8c9a0', speck: '200,120,140', side: 0xb87a8a },
+};
 
 const groundTexCache = new Map<GroundStyle, THREE.CanvasTexture>();
 
@@ -411,7 +550,23 @@ function groundTex(style: GroundStyle): THREE.CanvasTexture {
   const hit = groundTexCache.get(style);
   if (hit) return hit;
   const tex = canvasTexture(256, (g, s) => {
-    if (style === 'sand') {
+    if (style !== 'sand' && style !== 'tile') {
+      const pal = GROUND_PALETTES[style];
+      g.fillStyle = pal.base;
+      g.fillRect(0, 0, s, s);
+      for (let i = 0; i < 700; i++) {
+        g.fillStyle = `rgba(${pal.speck},${Math.random() * 0.25})`;
+        g.fillRect(Math.random() * s, Math.random() * s, 2 + Math.random() * 4, 2 + Math.random() * 4);
+      }
+      if (pal.line) {
+        g.strokeStyle = pal.line;
+        g.lineWidth = 3;
+        g.strokeRect(2, 2, s / 2 - 4, s / 2 - 4);
+        g.strokeRect(s / 2 + 2, s / 2 + 2, s / 2 - 4, s / 2 - 4);
+        g.strokeRect(s / 2 + 2, 2, s / 2 - 4, s / 2 - 4);
+        g.strokeRect(2, s / 2 + 2, s / 2 - 4, s / 2 - 4);
+      }
+    } else if (style === 'sand') {
       g.fillStyle = '#d9b46c';
       g.fillRect(0, 0, s, s);
       for (let i = 0; i < 900; i++) {
@@ -463,7 +618,10 @@ export function makeSlab(
   tex.needsUpdate = true;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(Math.max(1, w / 4), Math.max(1, d / 4));
-  const side = new THREE.MeshStandardMaterial({ color: ground === 'sand' ? 0x7b5a34 : 0x9a7a48, roughness: 1 });
+  const side = new THREE.MeshStandardMaterial({
+    color: ground === 'sand' ? 0x7b5a34 : ground === 'tile' ? 0x9a7a48 : GROUND_PALETTES[ground].side,
+    roughness: 1,
+  });
   const topMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 });
   const block = new THREE.Mesh(new THREE.BoxGeometry(w, thick, d), [side, side, topMat, side, side, side]);
   block.position.set((x0 + x1) / 2, top - thick / 2, (z0 + z1) / 2);
@@ -533,9 +691,9 @@ export function skyTexture(top: string, mid: string, bottom: string): THREE.Canv
 }
 
 /** A stone block that sweeps across the corridor; jump over it or time it. Origin at its base centre. */
-export function makeCrusher(w: number, h: number, d: number): THREE.Group {
+export function makeCrusher(w: number, h: number, d: number, style: WallStyle = 'temple'): THREE.Group {
   const g = new THREE.Group();
-  const block = makeWallBlock(w, h, d, 'temple');
+  const block = makeWallBlock(w, h, d, style);
   block.position.y = h / 2;
   g.add(block);
   const spike = new THREE.ConeGeometry(0.14, 0.5, 6);
@@ -576,12 +734,12 @@ export function makeTorch(): THREE.Group {
 }
 
 /** A strip of stone spikes. Origin at the centre of its base, standing on y = 0. */
-export function makeSpikes(w: number, d: number): THREE.Group {
+export function makeSpikes(w: number, d: number, palette: [number, number, number] = [0x4a4036, 0xcfc8b8, 0xc0392b]): THREE.Group {
   const g = new THREE.Group();
-  g.add(mesh(new THREE.BoxGeometry(w, 0.12, d), std(0x4a4036), 0, 0.06, 0));
+  g.add(mesh(new THREE.BoxGeometry(w, 0.12, d), std(palette[0]), 0, 0.06, 0));
   const spike = new THREE.ConeGeometry(0.17, 0.75, 6);
-  const mat = std(0xcfc8b8, { roughness: 0.5 });
-  const tip = std(0xc0392b, { roughness: 0.5 });
+  const mat = std(palette[1], { roughness: 0.5 });
+  const tip = std(palette[2], { roughness: 0.5, emissive: palette[2], emissiveIntensity: 0.15 });
   const cols = Math.max(1, Math.floor(w / 0.55));
   const rows = Math.max(1, Math.floor(d / 0.55));
   for (let i = 0; i < cols; i++) {

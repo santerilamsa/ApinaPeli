@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { crateBox, crusherBox, LEVELS, LevelDef, MOVER_THICK, moverBox, slabBox } from './level';
 import { LevelRecord, loadRecords, saveResult } from './records';
+import { makeDecor } from './decor';
+import { NO_MODS } from './player';
 import { Theme3D, THEMES } from './themes3d';
 import { soundFX } from '../game/audio';
 import {
@@ -138,6 +140,8 @@ export class Engine3D {
   private crushers: CrusherRt[] = [];
   private theme: Theme3D = THEMES.jungle;
   private hemi!: THREE.HemisphereLight;
+  /** A small light that travels with the monkey in the dark cave. */
+  private lantern = new THREE.PointLight(0xffd9a0, 0, 18, 1.4);
   private fog = new THREE.Fog(0xa6dccb, 28, 85);
   private levelIndex = 0;
   private best: LevelRecord | null = null;
@@ -199,7 +203,7 @@ export class Engine3D {
     this.camera = new THREE.PerspectiveCamera(62, 1, 0.1, 160);
 
     this.hemi = new THREE.HemisphereLight(0xd4f1e0, 0x6b5a3a, 1.25);
-    this.scene.add(this.hemi);
+    this.scene.add(this.hemi, this.lantern);
     this.sun = new THREE.DirectionalLight(0xfff0d0, 2.3);
     this.sun.castShadow = !this.coarse;
     const sh = this.sun.shadow;
@@ -289,12 +293,12 @@ export class Engine3D {
       this.solids.push(box);
     }
     for (const def of level.crushers) {
-      const group = makeCrusher(def.w, def.h, def.d);
+      const group = makeCrusher(def.w, def.h, def.d, theme.wall);
       w.add(group);
       this.crushers.push({ def, group });
     }
     for (const sp of level.spikes) {
-      const g = makeSpikes(sp.x1 - sp.x0, sp.z1 - sp.z0);
+      const g = makeSpikes(sp.x1 - sp.x0, sp.z1 - sp.z0, theme.spike);
       g.position.set((sp.x0 + sp.x1) / 2, sp.y, (sp.z0 + sp.z1) / 2);
       w.add(g);
     }
@@ -326,8 +330,7 @@ export class Engine3D {
     this.goal.position.set(level.goal.x, level.goal.y, level.goal.z);
     w.add(this.goal);
 
-    if (theme.id === 'temple') this.decorateTemple(w);
-    else this.decorate(w);
+    this.decorate(w);
     this.best = loadBest(level.id);
     this.newBest = false;
 
@@ -372,89 +375,112 @@ export class Engine3D {
     this.hemi.intensity = t.hemiIntensity;
     this.sun.color.set(t.sun);
     this.sun.intensity = t.sunIntensity;
+    this.lantern.intensity = t.id === 'dark' ? 30 : 0;
   }
 
-  /** Torches along the hall, stone pillars at the end and a dark pit below. */
-  private decorateTemple(w: THREE.Group): void {
-    const half = 4;
-    const wallY = Math.min(4.2, this.level.wallHeight - 1.5);
-    for (let z = 4; z > -140; z -= 11) {
-      for (const side of [-1, 1]) {
-        const torch = makeTorch();
-        torch.position.set(side * (half - 0.12), wallY, z);
-        w.add(torch);
-        this.torches.push(torch);
-      }
-    }
-    // The end of the hall: a big stone gate behind the goal
-    const g = this.level.goal;
-    for (const side of [-1, 1]) {
-      const p = makeWallBlock(2.2, 10, 2.2, 'temple');
-      p.position.set(side * 3.2, g.y + 5, g.z - 3);
-      w.add(p);
-    }
-    const lintel = makeWallBlock(8.6, 2, 2.2, 'temple');
-    lintel.position.set(0, g.y + 9, g.z - 3);
-    w.add(lintel);
-    const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(400, 400),
-      new THREE.MeshStandardMaterial({ color: this.theme.abyss, roughness: 1 })
-    );
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.set(0, -7, -60);
-    w.add(floor);
-  }
-
-  /** Trees, bushes, grass and a far-off jungle floor. */
+  /** Scenery for the current world: trees, rocks, torches, clouds..., plus the pit floor. */
   private decorate(w: THREE.Group): void {
-    const rand = mulberry32(7);
-    for (let z = 16; z > -150; z -= 4.5 + rand() * 3) {
-      for (const side of [-1, 1]) {
-        const x = side * (7.5 + rand() * 9);
-        if (rand() < 0.65) {
-          const t = makeTree(rand);
-          t.position.set(x, -0.2, z);
-          t.rotation.y = rand() * 6;
-          w.add(t);
-        } else {
-          const b = makeBush(rand);
-          b.position.set(side * (6.4 + rand() * 4), 0, z);
-          w.add(b);
+    const t = this.theme;
+    const level = this.level;
+    const rand = mulberry32(7 + level.id * 31);
+    const endZ = Math.min(...level.slabs.map((s) => s.z0), ...level.movers.map((m) => m.z - m.d / 2));
+    const walled = t.wallHeight > 0;
+
+    // Torches on the inner faces of the walls
+    if (t.decor.includes('torches') && walled) {
+      const wallY = Math.min(4.2, level.wallHeight - 1.5);
+      for (let z = 4; z > endZ; z -= 11) {
+        for (const side of [-1, 1]) {
+          const torch = makeTorch();
+          torch.position.set(side * 3.88, wallY, z);
+          w.add(torch);
+          this.torches.push(torch);
         }
       }
     }
-    // Stone pillars frame the last stretch
-    for (let z = -102; z > -136; z -= 8) {
-      for (const side of [-1, 1]) {
-        const p = makeWallBlock(2.6, 9, 2.6);
-        p.position.set(side * 7.6, 3.5, z);
-        w.add(p);
+
+    // Open worlds: scenery on both sides of the path
+    if (!walled) {
+      const kinds = t.decor.filter((k) => k !== 'torches');
+      for (let z = 16; z > endZ - 8; z -= 4 + rand() * 3) {
+        for (const side of [-1, 1]) {
+          const kind = kinds[Math.floor(rand() * kinds.length)];
+          let obj: THREE.Object3D | null = null;
+          let x = side * (7.5 + rand() * 9);
+          if (kind === 'trees') {
+            obj = rand() < 0.65 ? makeTree(rand) : makeBush(rand);
+            if (!(obj.children.length > 6)) x = side * (6.4 + rand() * 4);
+          } else if (kind === 'bushes') {
+            obj = makeBush(rand);
+            x = side * (6 + rand() * 6);
+          } else if (kind) {
+            obj = makeDecor(kind, rand, t.accent, side);
+            if (kind === 'clouds') x = side * (9 + rand() * 12);
+            if (kind === 'coral' || kind === 'crystals' || kind === 'rocks') x = side * (5.6 + rand() * 7);
+          }
+          if (!obj) continue;
+          obj.position.x = x;
+          obj.position.z = z;
+          if (kind !== 'clouds') obj.position.y = -0.2;
+          obj.rotation.y = rand() * 6;
+          w.add(obj);
+        }
       }
     }
-    // Grass tufts
-    const tuft = new THREE.InstancedMesh(
-      new THREE.ConeGeometry(0.12, 0.7, 4),
-      new THREE.MeshStandardMaterial({ color: 0x3f9a3c, roughness: 1 }),
-      500
-    );
-    const m = new THREE.Matrix4();
-    for (let i = 0; i < 500; i++) {
-      const side = rand() < 0.5 ? -1 : 1;
-      m.compose(
-        new THREE.Vector3(side * (4.6 + rand() * 9), 0.25, 14 - rand() * 160),
-        new THREE.Quaternion().setFromEuler(new THREE.Euler((rand() - 0.5) * 0.4, rand() * 3, (rand() - 0.5) * 0.4)),
-        new THREE.Vector3(1, 0.7 + rand(), 1)
+
+    // Jungle grass tufts
+    if (t.id === 'jungle') {
+      const tuft = new THREE.InstancedMesh(
+        new THREE.ConeGeometry(0.12, 0.7, 4),
+        new THREE.MeshStandardMaterial({ color: 0x3f9a3c, roughness: 1 }),
+        500
       );
-      tuft.setMatrixAt(i, m);
+      const m = new THREE.Matrix4();
+      for (let i = 0; i < 500; i++) {
+        const side = rand() < 0.5 ? -1 : 1;
+        m.compose(
+          new THREE.Vector3(side * (4.6 + rand() * 9), 0.25, 14 - rand() * (14 - endZ)),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler((rand() - 0.5) * 0.4, rand() * 3, (rand() - 0.5) * 0.4)),
+          new THREE.Vector3(1, 0.7 + rand(), 1)
+        );
+        tuft.setMatrixAt(i, m);
+      }
+      w.add(tuft);
     }
-    w.add(tuft);
-    // Dark jungle floor far below, so pits do not show the sky
+
+    // A stone gate behind the goal
+    const g = level.goal;
+    if (walled) {
+      for (const side of [-1, 1]) {
+        const p = makeWallBlock(2.2, 10, 2.2, t.wall);
+        p.position.set(side * 3.2, g.y + 5, g.z - 3);
+        w.add(p);
+      }
+      const lintel = makeWallBlock(8.6, 2, 2.2, t.wall);
+      lintel.position.set(0, g.y + 9, g.z - 3);
+      w.add(lintel);
+    } else if (level.id === 1) {
+      for (let z = -102; z > -136; z -= 8) {
+        for (const side of [-1, 1]) {
+          const p = makeWallBlock(2.6, 9, 2.6, t.wall);
+          p.position.set(side * 7.6, 3.5, z);
+          w.add(p);
+        }
+      }
+    }
+
+    // The floor far below, so pits do not show the sky (lava glows)
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(400, 400),
-      new THREE.MeshStandardMaterial({ color: 0x1f4d2b, roughness: 1 })
+      new THREE.MeshStandardMaterial({
+        color: t.abyss,
+        roughness: 1,
+        emissive: t.abyssGlow,
+        emissiveIntensity: t.abyssGlow ? 0.9 : 0,
+      })
     );
     floor.rotation.x = -Math.PI / 2;
-    floor.position.set(0, -7, -60);
+    floor.position.set(0, -7, endZ / 2);
     w.add(floor);
   }
 
@@ -698,7 +724,7 @@ export class Engine3D {
     const p = this.player;
     const wasGround = p.onGround;
     const fallSpeed = p.vy;
-    const r = stepPlayer(p, input, this.solids, dt);
+    const r = stepPlayer(p, input, this.solids, dt, this.theme.mods ?? NO_MODS);
     this.standingOn = p.onGround ? r.landedOn : null;
     if (r.jumped) soundFX.playJump(false);
     if (r.doubleJumped) soundFX.playJump(true);
@@ -878,7 +904,8 @@ export class Engine3D {
       }
     }
     const g = this.level.goal;
-    if (Math.hypot(g.x - p.x, g.z - p.z) < 2 && Math.abs(g.y - p.y) < 3) {
+    // The goal is a finish line across the whole path, so it cannot be missed on the side
+    if (p.z < g.z + 1.5 && p.z > g.z - 8 && Math.abs(p.x) < 4.5 && Math.abs(g.y - p.y) < 3) {
       this.phase = 'won';
       const saved = saveResult(this.level.id, {
         time: Math.round(this.time * 10) / 10,
@@ -947,6 +974,7 @@ export class Engine3D {
     this.camera.position.set(this.camX, this.focusY + 4.3, this.camZ);
     this.camera.lookAt(this.camX * 0.9 + p.x * 0.1, this.focusY + 1.3, p.z - 5);
 
+    this.lantern.position.set(p.x, p.y + 2.2, p.z + 0.5);
     this.sun.position.set(p.x + 9, p.y + 18, p.z + 7);
     this.sun.target.position.set(p.x, p.y, p.z - 3);
   }

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Engine3D, HudState } from './engine3d';
 import { getLang } from '../i18n';
 import { soundFX } from '../game/audio';
-import { LEVELS } from './level';
+import { LEVELS, LEVELS_PER_WORLD } from './level';
+import { WORLD_NAMES, WORLD_ORDER } from './themes3d';
 import { isLevelUnlocked, loadRecords } from './records';
 
 const TEXT = {
@@ -73,7 +74,8 @@ export default function Game3D() {
   const lang = getLang();
   const s = TEXT[lang];
   const records = useMemo(() => loadRecords(), [hud.phase]);
-  const ids = LEVELS.map((l) => l.id);
+  const world = LEVELS[hud.levelIndex].world;
+  const worldLevels = LEVELS.filter((l) => l.world === world);
   const nextIndex = hud.levelIndex + 1 < LEVELS.length ? hud.levelIndex + 1 : null;
   const touch = isTouch();
 
@@ -143,33 +145,44 @@ export default function Game3D() {
         <Overlay>
           <div className="text-xs font-bold uppercase tracking-widest text-[#FDE047]">{s.prototype}</div>
           <h1 className="font-['Lilita_One'] text-5xl">{s.title}</h1>
+          <div className="mt-1 flex max-w-xl flex-wrap justify-center gap-1.5">
+            {WORLD_ORDER.map((wd) => (
+              <button
+                key={wd}
+                type="button"
+                onClick={() => engine.current?.loadLevel(LEVELS.findIndex((l) => l.world === wd))}
+                className={`rounded-full border-2 px-3 py-1 text-sm font-bold ${
+                  wd === world ? 'border-[#FDE047] bg-[#FDE047]/20' : 'border-[#8A5A33]/70 bg-black/30'
+                }`}
+              >
+                {WORLD_NAMES[wd][lang]}
+              </button>
+            ))}
+          </div>
           <div className="my-2 flex flex-wrap justify-center gap-2">
-            {LEVELS.map((l, i) => {
-              const open = isLevelUnlocked(i, ids, records);
+            {worldLevels.map((l) => {
+              const index = LEVELS.indexOf(l);
+              const open = isLevelUnlocked(l.number, LEVELS[index - 1]?.id, records);
               const rec = records[l.id];
-              const active = i === hud.levelIndex;
+              const active = index === hud.levelIndex;
               return (
                 <button
                   key={l.id}
                   type="button"
                   disabled={!open}
                   title={open ? undefined : s.locked}
-                  onClick={() => engine.current?.loadLevel(i)}
-                  className={`min-w-36 rounded-2xl border-2 px-3 py-2 text-left disabled:opacity-40 ${
+                  onClick={() => engine.current?.loadLevel(index)}
+                  className={`min-w-20 rounded-2xl border-2 px-3 py-2 text-center disabled:opacity-40 ${
                     active ? 'border-[#FDE047] bg-[#FDE047]/15' : 'border-[#8A5A33]/70 bg-black/30'
                   }`}
                 >
-                  <div className="text-xs text-[#C4AD8B]">{open ? i + 1 : '🔒'}</div>
-                  <div className="font-bold">{l.name[lang]}</div>
-                  {rec && (
-                    <div className="text-xs text-[#C4AD8B]">
-                      {s.best}: {rec.time.toFixed(1)} s
-                    </div>
-                  )}
+                  <div className="text-xl font-extrabold">{open ? l.number + 1 : '🔒'}</div>
+                  <div className="text-xs text-[#C4AD8B]">{rec ? `${rec.time.toFixed(1)} s` : '–'}</div>
                 </button>
               );
             })}
           </div>
+          <div className="text-lg text-[#C4AD8B]">{LEVELS[hud.levelIndex].name[lang]}</div>
           <button className="btn" onClick={() => engine.current?.begin()}>
             {s.start}
           </button>

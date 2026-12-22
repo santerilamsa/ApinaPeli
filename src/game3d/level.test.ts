@@ -109,15 +109,22 @@ describe.each(LEVELS)('level $id', (entry) => {
 });
 
 describe('level list and records', () => {
-  it('has unique, ordered ids', () => {
+  it('has unique, ordered ids and 5 levels in each of the 9 worlds', () => {
     expect(LEVELS.map((l) => l.id)).toEqual(LEVELS.map((_, i) => i + 1));
+    expect(LEVELS).toHaveLength(45);
+    for (const w of new Set(LEVELS.map((l) => l.world))) expect(LEVELS.filter((l) => l.world === w)).toHaveLength(5);
   });
 
-  it('unlocks the next level only after the previous one is cleared', () => {
-    const ids = LEVELS.map((l) => l.id);
-    expect(isLevelUnlocked(0, ids, {})).toBe(true);
-    expect(isLevelUnlocked(1, ids, {})).toBe(false);
-    expect(isLevelUnlocked(1, ids, { 1: { time: 50, bananas: 1, crates: 1 } })).toBe(true);
+  it('builds the same level every time', () => {
+    for (const l of LEVELS) expect(JSON.stringify(l.build())).toBe(JSON.stringify(l.build()));
+  });
+
+  it('unlocks levels one by one inside a world, and every world starts open', () => {
+    expect(isLevelUnlocked(0, undefined, {})).toBe(true);
+    expect(isLevelUnlocked(1, 1, {})).toBe(false);
+    expect(isLevelUnlocked(1, 1, { 1: { time: 50, bananas: 1, crates: 1 } })).toBe(true);
+    // The first level of every world needs nothing
+    for (const l of LEVELS.filter((x) => x.number === 0)) expect(isLevelUnlocked(l.number, undefined, {})).toBe(true);
   });
 
   it('keeps the fastest time and the best counts', () => {
