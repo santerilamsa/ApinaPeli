@@ -9,6 +9,10 @@ import { WORLD_NAMES, WORLD_ORDER } from './themes3d';
 import { isLevelUnlocked, loadRecords } from './records';
 import { levelStars, levelTotals } from './rewards';
 import { useCloset } from './useCloset';
+import { SubmitTime } from './SubmitTime';
+import { accountsEnabled } from '../lib/account';
+import { syncSave3d } from '../lib/cloud3d';
+import type { Board3D } from '../lib/leaderboard';
 import { ShopPanel } from '../components/ShopPanel';
 import { WardrobePanel } from '../components/WardrobePanel';
 
@@ -99,6 +103,8 @@ const INITIAL: HudState = {
   name: LEVELS[0].name,
   fight: 0,
   best: null,
+  wonMs: 0,
+  day: '',
   bossHp: 0,
   bossMax: 0,
   bossSpecies: null,
@@ -165,6 +171,11 @@ export default function Game3D() {
     engine.current?.setOutfit(closet.outfit);
   }, [closet.outfit]);
 
+  // A win goes to the cloud save at once. If that fails, the front page sends it when it opens.
+  useEffect(() => {
+    if (accountsEnabled && hud.phase === 'won') syncSave3d().catch(() => {});
+  }, [hud.phase]);
+
   // While a panel is open the keys belong to it
   useEffect(() => {
     if (engine.current) engine.current.menuOpen = panel !== null;
@@ -187,6 +198,8 @@ export default function Game3D() {
   const minutes = Math.floor(hud.time / 60);
   const seconds = (hud.time % 60).toFixed(1).padStart(4, '0');
   const timeText = `${minutes}:${seconds}`;
+  const board: Board3D =
+    mode === 'rush' ? { kind: 'rush' } : mode === 'daily' ? { kind: 'daily', day: hud.day } : { kind: 'level', levelId: LEVELS[hud.levelIndex].id };
 
   return (
     <div className="relative h-dvh w-screen overflow-hidden bg-[#24170F] font-sans text-[#FFF6D8]">
@@ -372,6 +385,7 @@ export default function Game3D() {
               ⏱ {s.time}: {timeText}
             </div>
           </div>
+          <SubmitTime board={board} timeMs={hud.wonMs} />
           {nextIndex !== null && (
             <button
               className="btn"

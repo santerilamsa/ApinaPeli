@@ -188,6 +188,43 @@ async function fetchTopTimesAt(path: string, max: number): Promise<TrialEntry[]>
   });
 }
 
+// --- 3D leaderboards ---
+// times3d/{board}/scores/{uid} = { name, timeMs, outfit?, updatedAt }; lower is better.
+// Boards are apart from the 2D ones above. Raise the version when the levels change so
+// much that old times are no longer comparable (firestore.rules must allow the new one).
+
+export type Board3D =
+  | { kind: 'level'; levelId: number }
+  /** `day` is YYYYMMDD in UTC. */
+  | { kind: 'daily'; day: string }
+  | { kind: 'rush' };
+
+const BOARDS_VERSION = 'v1';
+
+export function boardId3d(board: Board3D): string {
+  const id = board.kind === 'level' ? `level-${board.levelId}` : board.kind === 'daily' ? `daily-${board.day}` : 'rush';
+  return `${BOARDS_VERSION}-${id}`;
+}
+
+/** Shortest believable times, the same as in firestore.rules (a straight run takes 25 s in the shortest level). */
+export const MIN_MS_3D = { level: 15_000, daily: 15_000, rush: 30_000 } as const;
+export const MAX_MS_3D = 3_600_000;
+
+/** Whether the rules accept this time. */
+export const isRankable3d = (board: Board3D, timeMs: number): boolean =>
+  Number.isInteger(timeMs) && timeMs >= MIN_MS_3D[board.kind] && timeMs <= MAX_MS_3D;
+
+const path3d = (board: Board3D) => `times3d/${boardId3d(board)}/scores`;
+
+/** Saves a 3D result, keeping the player's fastest time. */
+export async function submitTime3d(board: Board3D, name: string, timeMs: number): Promise<TrialSubmitResult> {
+  return submitBestTime(path3d(board), name, timeMs);
+}
+
+export async function fetchTimes3d(board: Board3D, max = 10): Promise<TrialEntry[]> {
+  return fetchTopTimesAt(path3d(board), max);
+}
+
 // --- Nickname (kept on this device) ---
 
 const NICKNAME_KEY = 'canopy_dash_nickname_v1';

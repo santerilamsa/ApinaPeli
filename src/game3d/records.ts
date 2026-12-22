@@ -1,4 +1,6 @@
-/** Saved results of the 3D levels, kept on this device. */
+/** Saved results of the 3D levels, kept on this device (and in the cloud save, see src/lib/cloud3d.ts). */
+import { LEVELS } from './level';
+
 const KEY = 'apinarata_3d_records_v1';
 
 export interface LevelRecord {
@@ -10,24 +12,47 @@ export interface LevelRecord {
 
 export type Records = Record<number, LevelRecord>;
 
+/** Turns untrusted data (localStorage, cloud save) into valid records of the levels there are. */
+export function sanitizeRecords(raw: unknown): Records {
+  const out: Records = {};
+  if (!raw || typeof raw !== 'object') return out;
+  const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+  for (const { id } of LEVELS) {
+    const r = (raw as Record<string, unknown>)[id] as Partial<Record<keyof LevelRecord, unknown>> | null | undefined;
+    if (!r || typeof r !== 'object') continue;
+    // Without a time the level has not been cleared
+    if (typeof r.time !== 'number' || !Number.isFinite(r.time) || r.time <= 0) continue;
+    out[id] = { time: r.time, bananas: count(r.bananas), crates: count(r.crates) };
+  }
+  return out;
+}
+
+const better = (a: LevelRecord, b: LevelRecord): LevelRecord => ({
+  time: Math.min(a.time, b.time),
+  bananas: Math.max(a.bananas, b.bananas),
+  crates: Math.max(a.crates, b.crates),
+});
+
+/** Combines two saves (this device and the cloud) without losing anything. */
+export function mergeRecords(a: Records, b: Records): Records {
+  const out: Records = { ...a };
+  for (const { id } of LEVELS) if (b[id]) out[id] = a[id] ? better(a[id], b[id]) : b[id];
+  return out;
+}
+
 export function loadRecords(): Records {
   try {
-    const raw = window.localStorage.getItem(KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, Partial<LevelRecord>>;
-    const out: Records = {};
-    for (const [id, r] of Object.entries(parsed ?? {})) {
-      const n = Number(id);
-      if (!Number.isInteger(n) || !r) continue;
-      const time = Number(r.time);
-      const bananas = Number(r.bananas);
-      const crates = Number(r.crates);
-      if (![time, bananas, crates].every(Number.isFinite) || time <= 0) continue;
-      out[n] = { time, bananas: Math.max(0, bananas), crates: Math.max(0, crates) };
-    }
-    return out;
+    return sanitizeRecords(JSON.parse(window.localStorage.getItem(KEY) ?? 'null'));
   } catch {
     return {};
+  }
+}
+
+export function saveRecords(records: Records): void {
+  try {
+    window.localStorage.setItem(KEY, JSON.stringify(records));
+  } catch {
+    // storage full or blocked: the result just is not kept
   }
 }
 
@@ -36,17 +61,8 @@ export function saveResult(id: number, result: LevelRecord): { record: LevelReco
   const all = loadRecords();
   const prev = all[id];
   const newBest = !prev || result.time < prev.time;
-  const record: LevelRecord = {
-    time: prev ? Math.min(prev.time, result.time) : result.time,
-    bananas: Math.max(prev?.bananas ?? 0, result.bananas),
-    crates: Math.max(prev?.crates ?? 0, result.crates),
-  };
-  all[id] = record;
-  try {
-    window.localStorage.setItem(KEY, JSON.stringify(all));
-  } catch {
-    // storage full or blocked: the result just is not kept
-  }
+  const record = prev ? better(prev, result) : result;
+  saveRecords({ ...all, [id]: record });
   return { record, newBest };
 }
 
