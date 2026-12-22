@@ -32,6 +32,9 @@ function canvasTexture(size: number, draw: (g: CanvasRenderingContext2D, s: numb
   return tex;
 }
 
+/** Long things need joints along their length, or they cannot follow the bends of the path. */
+const longBox = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d, 1, 1, Math.max(1, Math.ceil(d / 2.5)));
+
 // --- Monkey ---
 
 export interface MonkeyRig {
@@ -789,7 +792,7 @@ export function makeWallBlock(w: number, h: number, d: number, style: WallStyle 
       color: style === 'jungle' ? 0x5f7058 : style === 'temple' ? 0xb98a4a : WALL_PALETTES[style].line,
       roughness: 0.9,
     });
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [sideX, sideX, cap(), cap(), sideZ, sideZ]);
+  const m = new THREE.Mesh(longBox(w, h, d), [sideX, sideX, cap(), cap(), sideZ, sideZ]);
   m.castShadow = true;
   m.receiveShadow = true;
   return m;
@@ -978,7 +981,7 @@ export function makeSlab(
     shade: ground === 'sand' ? 0.75 : ground === 'mud' ? 0.55 : ground === 'coral' ? 0.35 : 0,
     blotch: ground === 'ice' || ground === 'dark' ? 0.12 : 0.28,
   });
-  const block = new THREE.Mesh(new THREE.BoxGeometry(w, thick, d), [sideX, sideX, topMat, under, sideZ, sideZ]);
+  const block = new THREE.Mesh(longBox(w, thick, d), [sideX, sideX, topMat, under, sideZ, sideZ]);
   block.position.set((x0 + x1) / 2, top - thick / 2, (z0 + z1) / 2);
   block.receiveShadow = true;
   block.castShadow = true;
@@ -989,7 +992,7 @@ export function makeSlab(
     // Painted mouldings stepping up the foot of the wall
     [[0.62, 0.12, 0x2f7a4c], [0.42, 0.26, 0xd8a83a], [0.22, 0.42, 0x8a2f1c]].forEach(([wide, high, color]) => {
       for (const [edge, s] of [[x0, 1], [x1, -1]]) {
-        const band = mesh(new RoundedBoxGeometry(wide, high, d, 2, 0.04), std(color, { roughness: 0.55 }), edge + (s * wide) / 2, top + high / 2 - 0.02, (z0 + z1) / 2);
+        const band = mesh(longBox(wide, high, d), std(color, { roughness: 0.55 }), edge + (s * wide) / 2, top + high / 2 - 0.02, (z0 + z1) / 2);
         band.receiveShadow = true;
         g.add(band);
       }
@@ -997,7 +1000,7 @@ export function makeSlab(
     return g;
   }
   for (const gx of [x0 + 0.2, x1 - 0.2]) {
-    const strip = new THREE.Mesh(new RoundedBoxGeometry(0.5, 0.3, d, 2, 0.12), trim);
+    const strip = new THREE.Mesh(longBox(0.5, 0.3, d), trim);
     strip.position.set(gx, top - 0.06, (z0 + z1) / 2);
     strip.receiveShadow = true;
     strip.castShadow = true;

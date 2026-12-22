@@ -15,11 +15,18 @@ import { LevelRecord, loadRecords, saveResult } from './records';
 import { makeDecor } from './decor';
 import { makeAnimal, poseAnimal, AnimalRig } from './animalmodels';
 import { Animal, animalFor, contact, newAnimal, stepAnimal } from './animals';
+import { bendAt, installBend, setBend, widenBounds } from './bend';
+import {
+  boulderCount, boulderHits, bouldersAt, bounce, canGrab, CRUMBLE_HOLD, crumbleBox, crumbleSolid, hangOn, icicleHits, icicleLook, IcicleDef, CrumbleDef,
+  JET_HEIGHT, jetHits, jetState, letGo, maceBall, maceHits, onPad, stepCrumble, stepIcicle, vineAngle, VineDef,
+} from './gadgets';
+import { makeBeam, makeBoulder, makeCrumble, makeIcicle, makeJet, makeMace, makeMark, makePad, makeVine, Rain } from './gadgetmodels';
+import { moodOf, RAINY, withMood } from './moods';
 import { PUNCH_HIT_UNTIL, PUNCH_TIME, punchReaches } from './punch';
 import { BOSS_SPECS, BossEvents, BossState, bodyHurts, canSpinHit, hitBoss, isStomp, newBoss, stepBoss, touchesBoss, BossSpecies } from './boss';
 import { BossRig, makeBoss, poseBoss } from './bossmodel';
 import { NO_MODS } from './player';
-import { Theme3D, THEMES, ThemeId } from './themes3d';
+import { Theme3D, THEMES, ThemeId, WORLD_ORDER } from './themes3d';
 import { soundFX } from '../game/audio';
 import {
   makeBanana,
@@ -41,7 +48,7 @@ import {
 } from './models';
 import { Box, newPlayer, PLAYER, PlayerInput, PlayerState, stepPlayer } from './player';
 
-export type Phase = 'ready' | 'playing' | 'won' | 'dead';
+export type Phase = 'ready' | 'playing' | 'paused' | 'won' | 'dead';
 
 interface BossRt {
   state: BossState;
@@ -100,6 +107,8 @@ export interface HudState {
   bossHp: number;
   bossMax: number;
   bossSpecies: BossSpecies | null;
+  /** Show how the boss is beaten: at the start, until the first hit. */
+  bossHint: boolean;
 }
 
 const MAX_HEARTS = 3;
@@ -119,6 +128,20 @@ interface AnimalRt {
   a: Animal;
   rig: AnimalRig;
   alive: boolean;
+}
+
+interface CrumbleRt {
+  def: CrumbleDef;
+  box: Box;
+  mesh: THREE.Group;
+  timer: number;
+}
+
+interface IcicleRt {
+  def: IcicleDef;
+  mesh: THREE.Group;
+  mark: THREE.Mesh;
+  timer: number;
 }
 
 interface MoverRt {
@@ -198,6 +221,20 @@ export class Engine3D {
   private bananas: BananaRt[] = [];
   private movers: MoverRt[] = [];
   private crushers: CrusherRt[] = [];
+  private vines: { def: VineDef; swing: THREE.Group }[] = [];
+  /** The vine the monkey hangs from. */
+  private vine: VineDef | null = null;
+  private vineRest = 0;
+  private pads: { mesh: THREE.Group; squash: number }[] = [];
+  private crumbles: CrumbleRt[] = [];
+  private boulders: THREE.Mesh[][] = [];
+  private jets: ReturnType<typeof makeJet>[] = [];
+  private maces: THREE.Group[] = [];
+  private icicles: IcicleRt[] = [];
+  private rain: Rain | null = null;
+  /** Hearts are filled once when a boss fight begins and once when the boss is half beaten. */
+  private bossHeal = 0;
+  private bossTime = 0;
   private theme: Theme3D = THEMES.jungle;
   private hemi!: THREE.HemisphereLight;
   /** A small light that travels with the monkey in the dark cave. */
@@ -263,6 +300,7 @@ export class Engine3D {
   private padJump = false;
   private padSpin = false;
   private padPunch = false;
+  private padStart = false;
 
   private raf = 0;
   private lastT = 0;
@@ -274,6 +312,7 @@ export class Engine3D {
     private container: HTMLElement,
     private onHud: (h: HudState) => void
   ) {
+    installBend();
     this.coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
     this.renderer = new THREE.WebGLRenderer({ antialias: !this.coarse, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.coarse ? 1.5 : 2));
@@ -324,6 +363,7 @@ export class Engine3D {
     this.renderer.domElement.addEventListener('pointerdown', this.onMouseDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
+    document.addEventListener('visibilitychange', this.onHide);
     this.resizeObs = new ResizeObserver(() => this.resize());
     this.resizeObs.observe(container);
     this.resize();
@@ -433,17 +473,37 @@ export class Engine3D {
     this.bananas = [];
     this.movers = [];
     this.crushers = [];
+    this.vines = [];
+    this.vine = null;
+    this.vineRest = 0;
+    this.pads = [];
+    this.crumbles = [];
+    this.boulders = [];
+    this.jets = [];
+    this.maces = [];
+    this.icicles = [];
+    this.rain = null;
+    this.bossHeal = 0;
+    this.bossTime = 0;
     this.torches = [];
     this.standingOn = null;
     this.checkpoints = [];
     this.debris = [];
 
     const level = (this.level = LEVELS[this.levelIndex].build());
-    const theme = (this.theme = THEMES[level.theme]);
+    const mood = moodOf(LEVELS[this.levelIndex].number);
+    const theme = (this.theme = withMood(THEMES[level.theme], mood));
     this.applyTheme(theme);
     const w = this.world;
 
     for (const s of level.slabs) {
+      if (s.beam) {
+        const g = makeBeam(s.x1 - s.x0, s.z1 - s.z0, theme.id);
+        g.position.set((s.x0 + s.x1) / 2, s.top, (s.z0 + s.z1) / 2);
+        w.add(g);
+        this.solids.push(slabBox(s, 1.2));
+        continue;
+      }
       w.add(makeSlab(s.x0, s.x1, s.z0, s.z1, s.top, 3, theme.ground, theme.trim, !BANKS[theme.id]));
       this.solids.push(slabBox(s));
     }
@@ -520,7 +580,13 @@ export class Engine3D {
       this.goal.visible = false; // opens when the boss is beaten
     }
 
+    this.buildGadgets(w);
     this.decorate(w);
+    if (mood === 'storm' && RAINY.includes(theme.id)) {
+      this.rain = new Rain(this.coarse ? 160 : 420);
+      w.add(this.rain.lines);
+    }
+    widenBounds(w);
     this.best = loadBest(level.id);
     this.newBest = false;
 
@@ -556,6 +622,128 @@ export class Engine3D {
     this.emitHud(true);
   }
 
+  private buildGadgets(w: THREE.Group): void {
+    const g = this.level.gadgets;
+    const id = this.theme.id;
+    const walled = this.theme.wallHeight > 0;
+    const put = (o: THREE.Object3D, x: number, y: number, z: number) => {
+      o.position.set(x, y, z);
+      w.add(o);
+    };
+    for (const def of g.vines) {
+      const v = makeVine(def, id, walled);
+      w.add(v.root);
+      this.vines.push({ def, swing: v.swing });
+    }
+    for (const def of g.pads) {
+      const m = makePad(id, def.r);
+      put(m, def.x, def.y, def.z);
+      this.pads.push({ mesh: m, squash: 0 });
+    }
+    for (const def of g.crumbles) {
+      const m = makeCrumble(def.w, def.d, id);
+      put(m, def.x, def.top, def.z);
+      const box = crumbleBox(def);
+      this.solids.push(box);
+      this.crumbles.push({ def, box, mesh: m, timer: -1 });
+    }
+    for (const def of g.boulders) {
+      this.boulders.push(
+        Array.from({ length: boulderCount(def) }, () => {
+          const m = makeBoulder(id, def.r);
+          w.add(m);
+          return m;
+        })
+      );
+    }
+    for (const def of g.jets) {
+      const j = makeJet(id, JET_HEIGHT);
+      put(j.root, def.x, def.y, def.z);
+      this.jets.push(j);
+    }
+    for (const def of g.maces) {
+      const m = makeMace(def, walled);
+      w.add(m.root);
+      this.maces.push(m.swing);
+    }
+    for (const def of g.icicles) {
+      const m = makeIcicle(id);
+      const mark = makeMark(0.85);
+      put(m, def.x, def.y, def.z);
+      put(mark, def.x, def.y + 0.06, def.z);
+      this.icicles.push({ def, mesh: m, mark, timer: -1 });
+    }
+    this.updateGadgets(0);
+  }
+
+  /** Moves the vines, boulders, jets and the rest, and checks what hits the monkey. */
+  private updateGadgets(dt: number): void {
+    const g = this.level.gadgets;
+    const t = this.clock;
+    const p = this.player;
+    const live = this.phase === 'playing';
+    for (const v of this.vines) v.swing.rotation.x = -vineAngle(v.def, t);
+    for (const q of this.pads) {
+      q.squash = Math.max(0, q.squash - dt * 3.5);
+      const s = Math.sin(q.squash * 9) * q.squash * 0.45;
+      q.mesh.scale.set(1 + s * 0.5, 1 - s, 1 + s * 0.5);
+    }
+    for (const c of this.crumbles) {
+      const was = crumbleSolid(c.timer);
+      const fresh = c.timer < 0;
+      c.timer = stepCrumble(c.timer, live && this.standingOn === c.box, dt);
+      const solid = crumbleSolid(c.timer);
+      if (fresh && c.timer >= 0) soundFX.playCrumble();
+      if (was && !solid) this.solids.splice(this.solids.indexOf(c.box), 1);
+      if (!was && solid) this.solids.push(c.box);
+      const fall = Math.max(0, c.timer - CRUMBLE_HOLD);
+      c.mesh.position.y = c.def.top - 15 * fall * fall;
+      c.mesh.visible = fall < 1.1;
+      const shake = c.timer > 0 && solid ? 0.05 : 0;
+      c.mesh.position.x = c.def.x + Math.sin(t * 60) * shake;
+      c.mesh.rotation.z = fall * 0.5;
+    }
+    g.boulders.forEach((d, i) => {
+      const at = bouldersAt(d, t);
+      this.boulders[i].forEach((m, k) => {
+        const b = at[k];
+        m.visible = !!b;
+        if (!b) return;
+        m.position.set(b.x, d.y + d.r * Math.max(0.1, b.size), b.z);
+        m.scale.setScalar(Math.max(0.05, b.size));
+        m.rotation.x = b.z / d.r;
+      });
+      if (live && boulderHits(d, t, p)) this.hurt();
+    });
+    g.jets.forEach((d, i) => {
+      const s = jetState(d, t);
+      const j = this.jets[i];
+      j.flame.visible = s === 'on';
+      const flick = 1 + Math.sin(t * 31 + i) * 0.08;
+      j.flame.scale.set(flick, 1 + Math.sin(t * 23 + i * 2) * 0.06, flick);
+      j.flame.rotation.y = t * 5;
+      j.glow.scale.setScalar(s === 'off' ? 0.6 : s === 'warn' ? 1.3 + Math.sin(t * 28) * 0.4 : 3);
+      if (live && jetHits(d, t, p)) this.hurt();
+    });
+    g.maces.forEach((d, i) => {
+      this.maces[i].rotation.z = maceBall(d, t).angle;
+      if (live && maceHits(d, t, p)) this.hurt();
+    });
+    for (const c of this.icicles) {
+      const before = icicleLook(c.def, c.timer);
+      c.timer = live || c.timer >= 0 ? stepIcicle(c.def, c.timer, p.z, dt) : -1;
+      const l = icicleLook(c.def, c.timer);
+      c.mesh.visible = !l.gone;
+      c.mark.visible = c.timer >= 0 && !l.gone;
+      c.mesh.position.set(c.def.x + (l.shaking ? Math.sin(t * 55) * 0.06 : 0), c.def.y + l.up, c.def.z);
+      if (l.gone && !before.gone) {
+        soundFX.playCrumble();
+        this.burst(new THREE.Vector3(c.def.x, c.def.y + 0.3, c.def.z), 5, this.theme.id === 'ice' ? 0xbfe8ff : 0x77706a);
+      }
+      if (live && icicleHits(c.def, c.timer, p)) this.hurt();
+    }
+  }
+
   private applyTheme(t: Theme3D): void {
     if (this.sky) {
       this.scene.remove(this.sky);
@@ -582,7 +770,7 @@ export class Engine3D {
     this.hemi.intensity = t.hemiIntensity * 0.8;
     this.sun.color.set(t.sun);
     this.sun.intensity = t.sunIntensity * 1.15;
-    this.lantern.intensity = t.id === 'dark' ? 26 : 0;
+    this.lantern.intensity = t.id === 'dark' ? 26 : moodOf(LEVELS[this.levelIndex].number) === 'night' ? 9 : 0;
   }
 
   /** Scenery for the current world: trees, rocks, torches, clouds..., plus the pit floor. */
@@ -671,19 +859,11 @@ export class Engine3D {
       const lintel = makeWallBlock(8.6, 2, 2.2, t.wall);
       lintel.position.set(0, g.y + 9, g.z - 3);
       w.add(lintel);
-    } else if (level.id === 1) {
-      for (let z = -102; z > -136; z -= 8) {
-        for (const side of [-1, 1]) {
-          const p = makeWallBlock(2.6, 9, 2.6, t.wall);
-          p.position.set(side * 7.6, 3.5, z);
-          w.add(p);
-        }
-      }
     }
 
     // Water, lava or mist far below, so pits have a bottom
     this.liquid = makeLiquid(t);
-    this.liquid.position.set(0, -5.5, endZ / 2);
+    this.liquid.position.set(0, -5.5, endZ / 2 - 30);
     w.add(this.liquid);
 
     this.air = new Air(t.id, this.coarse ? 0.5 : 1);
@@ -753,6 +933,13 @@ export class Engine3D {
   private onKeyDown = (e: KeyboardEvent): void => {
     if (e.repeat) return;
     const k = e.code;
+    if (k === 'Escape' || k === 'KeyP') {
+      e.preventDefault();
+      if (this.phase === 'dead' || this.phase === 'won') this.toMenu();
+      else this.togglePause();
+      return;
+    }
+    if (this.phase === 'paused') return; // the buttons of the pause menu use the keys
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault();
     this.keys.add(k);
     if (this.phase === 'ready' && (k === 'Space' || k === 'Enter')) {
@@ -777,6 +964,26 @@ export class Engine3D {
     this.keys.delete(e.code);
     if (e.code === 'Space' || e.code === 'KeyZ' || e.code === 'KeyK') this.jumpHeld = this.anyJumpKey();
   };
+
+  /** Leaving the tab pauses the game. */
+  private onHide = (): void => {
+    if (document.hidden && this.phase === 'playing') this.togglePause();
+  };
+
+  togglePause(): void {
+    if (this.phase === 'playing') this.phase = 'paused';
+    else if (this.phase === 'paused') this.phase = 'playing';
+    else return;
+    this.keys.clear();
+    this.jumpHeld = this.jumpQueued = false;
+    this.stickX = this.stickZ = 0;
+    this.emitHud(true);
+  }
+
+  /** Back to the level menu, with the current level selected. */
+  toMenu(): void {
+    this.loadLevel(this.levelIndex);
+  }
 
   private onBlur = (): void => {
     this.keys.clear();
@@ -844,7 +1051,12 @@ export class Engine3D {
       if (j) this.jumpHeld = true;
       if (s && !this.padSpin) this.pressSpin();
       if (f && !this.padPunch) this.pressPunch();
-      if (this.phase === 'ready' && pad.buttons[9]?.pressed) this.begin();
+      const start = !!pad.buttons[9]?.pressed;
+      if (start && !this.padStart) {
+        if (this.phase === 'ready') this.begin();
+        else this.togglePause();
+      }
+      this.padStart = start;
       this.padJump = j;
       this.padSpin = s;
       this.padPunch = f;
@@ -905,6 +1117,7 @@ export class Engine3D {
   private respawnPlayer(): void {
     const r = this.respawn;
     this.player = newPlayer(r.x, r.y, r.z);
+    this.vine = null;
     this.invuln = 1.5;
     this.clearBossShots();
     this.focusY = r.y;
@@ -914,8 +1127,9 @@ export class Engine3D {
 
   private hurt(): void {
     if (this.invuln > 0 || this.phase !== 'playing') return;
+    this.vine = null;
     this.hearts -= 1;
-    this.invuln = 1.6;
+    this.invuln = this.boss?.active ? 2.3 : 1.6;
     if (this.hearts <= 0) {
       this.die();
       return;
@@ -933,8 +1147,12 @@ export class Engine3D {
     this.watchSpeed(now - this.lastT);
     const dt = Math.min(0.05, (now - this.lastT) / 1000);
     this.lastT = now;
-    this.clock += dt;
-    this.update(dt);
+    if (this.phase !== 'paused') {
+      this.clock += dt;
+      this.update(dt);
+    } else {
+      this.readInput(); // a gamepad can continue the game
+    }
     this.draw(dt);
     this.raf = requestAnimationFrame(this.frame);
   };
@@ -963,11 +1181,13 @@ export class Engine3D {
         this.punchTimer -= dt;
       }
       this.updateAnimals(dt);
+      this.updateGadgets(dt);
       this.updateBoss(dt);
       this.collect();
       this.checkpointsAndGoal();
     } else {
       this.updateAnimals(dt);
+      this.updateGadgets(dt);
       this.updateMovers();
       this.updateCrushers();
     }
@@ -1005,6 +1225,25 @@ export class Engine3D {
 
   private physicsStep(input: PlayerInput, dt: number): void {
     const p = this.player;
+    this.vineRest = Math.max(0, this.vineRest - dt);
+    if (this.vine) {
+      hangOn(this.vine, this.clock, p);
+      if (!input.jumpPressed) return;
+      letGo(p, input.moveZ < -0.3);
+      this.vine = null;
+      this.vineRest = 0.45;
+      soundFX.playJump(false);
+      return;
+    }
+    if (this.vineRest === 0) {
+      const v = this.vines.find((o) => canGrab(o.def, this.clock, p));
+      if (v) {
+        this.vine = v.def;
+        this.standingOn = null;
+        soundFX.playBounce();
+        return;
+      }
+    }
     const wasGround = p.onGround;
     const fallSpeed = p.vy;
     if (this.throwTime > 0) {
@@ -1022,6 +1261,16 @@ export class Engine3D {
       this.puffs.emit('dust', p.x, p.y, p.z, this.dustColor, 9);
     }
     if (r.doubleJumped) this.puffs.emit('dust', p.x, p.y, p.z, this.dustColor, 6, 0.7);
+
+    const pad = this.level.gadgets.pads.findIndex((d) => onPad(d, p));
+    if (pad >= 0) {
+      const d = this.level.gadgets.pads[pad];
+      bounce(d, p, this.theme.mods);
+      this.pads[pad].squash = 1;
+      this.standingOn = null;
+      this.puffs.emit('dust', d.x, d.y + 0.4, d.z, this.dustColor, 8);
+      soundFX.playBounce();
+    }
 
     if (r.landedOn) {
       const crate = this.crates.find((c) => c.alive && c.box === r.landedOn);
@@ -1244,16 +1493,32 @@ export class Engine3D {
     }
   }
 
+  /** The first bosses are slower: from 70 % in the jungle to full speed in the last world. */
+  private get bossPace(): number {
+    return 0.7 + 0.3 * (WORLD_ORDER.indexOf(this.theme.id) / (WORLD_ORDER.length - 1));
+  }
+
   private updateBoss(dt: number): void {
     const b = this.boss;
     if (!b) return;
     const p = this.player;
     const st = b.state;
-    if (!b.active && p.z < b.arena.z1 - 3) b.active = true;
+    if (!b.active && p.z < b.arena.z1 - 3) {
+      b.active = true;
+      this.hearts = MAX_HEARTS;
+    }
+    if (b.active) this.bossTime += dt;
+    if (this.bossHeal === 0 && st.hp <= st.maxHp / 2 && st.phase !== 'dead') {
+      this.bossHeal = 1;
+      this.hearts = Math.min(MAX_HEARTS, this.hearts + 1);
+      this.puffs.emit('spark', p.x, p.y + 1, p.z, this.sparkColor, 12);
+    }
 
-    if (b.active && st.phase !== 'dead') {
+    // It waits while the monkey is on its way back, and for a moment at the start
+    const here = p.z < b.arena.z1 + 1 && this.bossTime > 2;
+    if (b.active && here && st.phase !== 'dead') {
       const target = { x: p.x, z: p.z };
-      const ev = stepBoss(st, target, dt, b.arena, this.bossRand);
+      const ev = stepBoss(st, target, dt * this.bossPace, b.arena, this.bossRand);
       this.spawnBossEvents(ev, b);
     }
     b.flash = Math.max(0, b.flash - dt * 3);
@@ -1277,8 +1542,8 @@ export class Engine3D {
     for (let i = this.shots.length - 1; i >= 0; i--) {
       const s = this.shots[i];
       s.life -= dt;
-      s.x += s.vx * dt;
-      s.z += s.vz * dt;
+      s.x += s.vx * dt * this.bossPace;
+      s.z += s.vz * dt * this.bossPace;
       s.mesh.position.set(s.x, s.y, s.z);
       let gone = s.life <= 0 || s.x < b.arena.x0 || s.x > b.arena.x1 || s.z < b.arena.z0 || s.z > b.arena.z1;
       if (!gone && Math.hypot(s.x - p.x, s.z - p.z) < 0.75 && s.y > p.y - 0.4 && s.y < p.y + PLAYER.height + 0.2) {
@@ -1294,7 +1559,7 @@ export class Engine3D {
     // Shockwaves: jump over the ring
     for (let i = this.waves.length - 1; i >= 0; i--) {
       const w = this.waves[i];
-      w.r += w.speed * dt;
+      w.r += w.speed * dt * this.bossPace;
       w.mesh.scale.setScalar(w.r);
       (w.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.85 * (1 - w.r / w.max));
       const d = Math.hypot(p.x - w.x, p.z - w.z);
@@ -1438,6 +1703,14 @@ export class Engine3D {
     this.monkey.body.position.y = 0;
     poseMonkey(this.monkey, run, this.runPhase, !p.onGround, p.vy);
 
+    this.monkey.root.rotation.x = 0;
+    if (this.vine) {
+      this.monkey.armL.rotation.set(-3, 0, -0.12);
+      this.monkey.armR.rotation.set(-3, 0, 0.12);
+      this.monkey.legL.rotation.x = 0.35 + Math.sin(this.clock * 5) * 0.2;
+      this.monkey.legR.rotation.x = -0.25 - Math.sin(this.clock * 5) * 0.2;
+      this.monkey.root.rotation.x = -vineAngle(this.vine, this.clock) * 0.8;
+    }
     const punch = this.punchTimer > 0 ? 1 - this.punchTimer / PUNCH_TIME : 0;
     posePunch(this.monkey, punch, this.punchHand);
     this.fist.visible = punch > 0 && punch < 0.6;
@@ -1519,6 +1792,9 @@ export class Engine3D {
     this.camera.lookAt(this.camX * 0.9 + p.x * 0.1, this.focusY + 1.3, p.z - 5);
 
     this.sky?.position.copy(this.camera.position);
+    this.rain?.update(this.clock, this.camX, this.focusY, this.camZ);
+    const curve = bendAt(this.level.id, p.z, this.level.boss?.arena.z1 ?? null);
+    setBend(curve.x, curve.y);
     this.air?.update(this.clock, this.camX, this.focusY, this.camZ);
     this.lantern.position.set(p.x, p.y + 3.2, p.z - 1);
     // A boss fight needs a view of the whole arena, also in the dark
@@ -1560,6 +1836,7 @@ export class Engine3D {
       newBest: this.newBest,
       bossHp: this.boss && this.boss.active ? this.boss.state.hp : 0,
       bossMax: this.boss && this.boss.active ? this.boss.state.maxHp : 0,
+      bossHint: !!this.boss?.active && this.boss.state.hp === this.boss.state.maxHp && this.bossTime < 14,
       bossSpecies: this.boss ? this.boss.state.spec.species : null,
     };
     const key = JSON.stringify(hud);
@@ -1576,6 +1853,7 @@ export class Engine3D {
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
+    document.removeEventListener('visibilitychange', this.onHide);
     this.resizeObs.disconnect();
     this.disposeWorld();
     this.composer?.dispose();

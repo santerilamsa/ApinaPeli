@@ -12,9 +12,17 @@ const TEXT = {
     title: 'Apinarata 3D',
     subtitle: 'Viidakkopolku',
     start: 'Aloita',
-    controls: 'Nuolet / WASD: liiku · Väli: hyppy (kaksoishyppy ilmassa) · F tai hiiren painike: lyönti · X / Shift: pyörähdys',
+    controls: 'Nuolet / WASD: liiku · Väli: hyppy (kaksoishyppy ilmassa) · F tai hiiren painike: lyönti · X / Shift: pyörähdys · Esc: tauko',
     touchControls: 'Vasen peukalo: liiku · A: hyppy · 👊: lyönti · B: pyörähdys',
-    dead: 'Apina väsyi',
+    dead: 'Sydämet loppuivat',
+    deadInfo: 'Pääset takaisin viimeiselle lipulle kolmella sydämellä.',
+    deadBoss: 'Pääset heti uudestaan pomon luo kolmella sydämellä. Pomon menettämät sydämet pysyvät poissa.',
+    bossHint: 'Väistä hyökkäys ja hyppää pomon päähän!',
+    paused: 'Tauko',
+    resume: 'Jatka',
+    restart: 'Aloita kenttä alusta',
+    menu: 'Kenttävalikko',
+    pause: 'Tauko',
     retry: 'Yritä uudelleen',
     won: 'Kenttä läpi!',
     again: 'Pelaa uudelleen',
@@ -31,9 +39,17 @@ const TEXT = {
     title: 'Apinarata 3D',
     subtitle: 'Jungle Path',
     start: 'Start',
-    controls: 'Arrows / WASD: move · Space: jump (double jump in the air) · F or mouse button: punch · X / Shift: spin',
+    controls: 'Arrows / WASD: move · Space: jump (double jump in the air) · F or mouse button: punch · X / Shift: spin · Esc: pause',
     touchControls: 'Left thumb: move · A: jump · 👊: punch · B: spin',
-    dead: 'The monkey is out of hearts',
+    dead: 'Out of hearts',
+    deadInfo: 'You go back to the last flag with three hearts.',
+    deadBoss: 'You go straight back to the boss with three hearts. The hearts it has lost stay lost.',
+    bossHint: 'Dodge the attack, then jump on its head!',
+    paused: 'Paused',
+    resume: 'Resume',
+    restart: 'Restart stage',
+    menu: 'Stage menu',
+    pause: 'Pause',
     retry: 'Try again',
     won: 'Stage clear!',
     again: 'Play again',
@@ -62,6 +78,7 @@ const INITIAL: HudState = {
   bossHp: 0,
   bossMax: 0,
   bossSpecies: null,
+  bossHint: false,
   newBest: false,
 };
 
@@ -126,6 +143,19 @@ export default function Game3D() {
         </div>
         <div className="flex flex-col items-end gap-1">
           <div>{timeText}</div>
+          {(hud.phase === 'playing' || hud.phase === 'paused') && (
+            <button
+              type="button"
+              aria-label={s.pause}
+              className="pointer-events-auto z-[7] flex h-11 w-11 items-center justify-center rounded-full bg-black/35 text-xl"
+              onClick={(e) => {
+                e.currentTarget.blur(); // so that space jumps instead of pressing this again
+                engine.current?.togglePause();
+              }}
+            >
+              ⏸
+            </button>
+          )}
           <button
             type="button"
             aria-label={muted ? 'Unmute' : 'Mute'}
@@ -151,7 +181,27 @@ export default function Game3D() {
               </span>
             ))}
           </div>
+          {hud.bossHint && <div className="mt-2 rounded-xl bg-black/55 px-3 py-1.5 text-base font-bold">{s.bossHint}</div>}
         </div>
+      )}
+
+      {hud.phase === 'paused' && (
+        <Overlay>
+          <h2 className="font-['Lilita_One'] text-5xl">{s.paused}</h2>
+          <div className="mb-2 text-lg text-[#C4AD8B]">{LEVELS[hud.levelIndex].name[lang]}</div>
+          <button className="btn" autoFocus onClick={() => engine.current?.togglePause()}>
+            {s.resume}
+          </button>
+          <button className="btn btn2" onClick={() => engine.current?.restart()}>
+            {s.restart}
+          </button>
+          <button className="btn btn2" onClick={() => engine.current?.toMenu()}>
+            {s.menu}
+          </button>
+          <a href="/" className="mt-4 text-sm underline">
+            {s.back}
+          </a>
+        </Overlay>
       )}
 
       {touch && hud.phase === 'playing' && <TouchControls engine={engine} />}
@@ -210,8 +260,12 @@ export default function Game3D() {
       {hud.phase === 'dead' && (
         <Overlay>
           <h2 className="font-['Lilita_One'] text-4xl">{s.dead}</h2>
+          <p className="max-w-sm text-[#E9D9B8]">{hud.bossMax > 0 ? s.deadBoss : s.deadInfo}</p>
           <button className="btn" onClick={() => engine.current?.retry()}>
             {s.retry}
+          </button>
+          <button className="btn btn2" onClick={() => engine.current?.toMenu()}>
+            {s.menu}
           </button>
         </Overlay>
       )}
@@ -242,8 +296,11 @@ export default function Game3D() {
               {s.next}
             </button>
           )}
-          <button className="btn" onClick={() => engine.current?.restart()}>
+          <button className="btn btn2" onClick={() => engine.current?.restart()}>
             {s.again}
+          </button>
+          <button className="btn btn2" onClick={() => engine.current?.toMenu()}>
+            {s.menu}
           </button>
           <a href="/" className="mt-4 text-sm underline">
             {s.back}
@@ -254,6 +311,8 @@ export default function Game3D() {
       <style>{`
         .btn { background:#FDE047; color:#3b2a10; font-weight:800; padding:.7rem 2rem; border-radius:999px;
                font-size:1.15rem; box-shadow:0 4px 0 #b88f10; }
+        .btn2 { background:#4A2F1F; color:#FFF6D8; font-size:1rem; padding:.55rem 1.6rem; box-shadow:0 4px 0 #24170F; }
+        .btn:focus-visible { outline:3px solid #FFF6D8; outline-offset:3px; }
         .btn:active { transform: translateY(2px); box-shadow:0 2px 0 #b88f10; }
       `}</style>
     </div>

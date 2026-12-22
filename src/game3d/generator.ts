@@ -1,38 +1,46 @@
 /**
- * Builds the 3D levels of every world from a seed, the same idea as the 2D game's
- * stage generator: a list of segments (runs with hazards, pits, stepping stones,
- * steps) whose size and mix depend on the world and on the level number 1-5.
+ * Builds the 3D levels of every world from a seed. A level is a chain: a stretch of path
+ * with hazards, then a feature (vines, falling platforms, boulders...), and so on. Every
+ * world has three features of its own, and every level number arranges them differently.
  * The same world and number always give the same level.
  *
- * Distances stay inside what the player physics can do: pits up to 5.2 wide,
- * stone gaps up to 3.4, steps up to 1.5, and a hazard-free landing after every jump.
+ * Distances stay inside what the player physics can do: pits up to 5.2 wide, stone gaps
+ * up to 3.4, steps up to 1.5, and a hazard-free landing after every jump. Wider pits and
+ * higher cliffs always come with a vine or a bounce pad.
  */
 import { BOSS_OF_WORLD } from './boss';
 import type { BossDef, CrabDef, CrateDef, CrusherDef, LevelDef, MoverDef, Point3, Slab, SpikeDef } from './level';
 import { THEMES, ThemeId } from './themes3d';
+import { Gadgets, noGadgets } from './gadgets';
 import type { Box } from './player';
 
 const HALF = 4;
 
-type SegKind = 'run' | 'pit' | 'stones' | 'steps';
-type HazardKind = 'crab' | 'spikes' | 'crusher' | 'crates';
+type Basic = 'pit' | 'stones' | 'steps';
+type Feature = Basic | 'vine' | 'beam' | 'bounce' | 'hop' | 'crumble' | 'split' | 'boulders';
+type HazardKind = 'crab' | 'spikes' | 'crusher' | 'crates' | 'jets' | 'mace' | 'icicles';
 
 interface Profile {
-  seg: Record<SegKind, number>;
-  hazard: Record<HazardKind, number>;
+  /** What this world is known for: A, B and C in ORDERS. */
+  own: [Feature, Feature, Feature];
+  basic: Record<Basic, number>;
+  hazard: Partial<Record<HazardKind, number>>;
 }
 
 const PROFILES: Record<ThemeId, Profile> = {
-  jungle: { seg: { run: 5, pit: 2, stones: 1, steps: 1 }, hazard: { crab: 3, spikes: 1, crusher: 0, crates: 3 } },
-  swamp: { seg: { run: 4, pit: 1, stones: 3, steps: 0 }, hazard: { crab: 4, spikes: 1, crusher: 0, crates: 2 } },
-  mountain: { seg: { run: 4, pit: 3, stones: 1, steps: 3 }, hazard: { crab: 2, spikes: 2, crusher: 1, crates: 2 } },
-  temple: { seg: { run: 5, pit: 2, stones: 2, steps: 1 }, hazard: { crab: 2, spikes: 3, crusher: 3, crates: 2 } },
-  volcano: { seg: { run: 4, pit: 3, stones: 2, steps: 1 }, hazard: { crab: 2, spikes: 3, crusher: 3, crates: 1 } },
-  ice: { seg: { run: 4, pit: 2, stones: 2, steps: 2 }, hazard: { crab: 3, spikes: 3, crusher: 1, crates: 2 } },
-  garden: { seg: { run: 3, pit: 2, stones: 3, steps: 3 }, hazard: { crab: 3, spikes: 2, crusher: 0, crates: 3 } },
-  dark: { seg: { run: 5, pit: 2, stones: 1, steps: 1 }, hazard: { crab: 4, spikes: 3, crusher: 2, crates: 2 } },
-  reef: { seg: { run: 4, pit: 1, stones: 4, steps: 2 }, hazard: { crab: 3, spikes: 2, crusher: 0, crates: 3 } },
+  jungle: { own: ['vine', 'beam', 'bounce'], basic: { pit: 1, stones: 2, steps: 2 }, hazard: { crab: 4, spikes: 1, crates: 3 } },
+  swamp: { own: ['crumble', 'vine', 'beam'], basic: { pit: 1, stones: 3, steps: 0 }, hazard: { crab: 4, spikes: 1, crates: 2 } },
+  mountain: { own: ['boulders', 'beam', 'bounce'], basic: { pit: 2, stones: 1, steps: 3 }, hazard: { crab: 4, spikes: 1, crates: 2, icicles: 1 } },
+  temple: { own: ['split', 'boulders', 'crumble'], basic: { pit: 2, stones: 2, steps: 1 }, hazard: { crab: 3, spikes: 2, crusher: 2, crates: 1, mace: 3 } },
+  volcano: { own: ['crumble', 'boulders', 'split'], basic: { pit: 3, stones: 2, steps: 1 }, hazard: { crab: 3, spikes: 1, crusher: 1, crates: 1, jets: 4 } },
+  ice: { own: ['beam', 'boulders', 'split'], basic: { pit: 2, stones: 2, steps: 2 }, hazard: { crab: 4, spikes: 1, crates: 2, icicles: 4 } },
+  garden: { own: ['bounce', 'hop', 'vine'], basic: { pit: 1, stones: 3, steps: 2 }, hazard: { crab: 4, spikes: 1, crates: 3 } },
+  dark: { own: ['vine', 'crumble', 'split'], basic: { pit: 2, stones: 1, steps: 1 }, hazard: { crab: 4, spikes: 2, crates: 1, mace: 2, icicles: 2 } },
+  reef: { own: ['hop', 'split', 'bounce'], basic: { pit: 1, stones: 3, steps: 2 }, hazard: { crab: 4, spikes: 1, crates: 3, jets: 2 } },
 };
+
+/** Order of the features per level number; x is one of the basic jumps. */
+const ORDERS = ['AxAxA', 'BABxBA', 'CBCACxC', 'ABCxACBA', 'CABxCAB'];
 
 export function mulberry32(seed: number): () => number {
   let a = seed;
@@ -45,7 +53,7 @@ export function mulberry32(seed: number): () => number {
   };
 }
 
-function pick<T extends string>(rand: () => number, weights: Record<T, number>): T {
+function pick<T extends string>(rand: () => number, weights: Partial<Record<T, number>>): T {
   const entries = Object.entries(weights) as [T, number][];
   const total = entries.reduce((n, [, w]) => n + w, 0);
   let r = rand() * total;
@@ -61,6 +69,10 @@ interface Ctx {
   profile: Profile;
   z: number; // front edge of the built path (goes negative)
   top: number;
+  /** Highest floor so far: the walls must reach above it. */
+  maxTop: number;
+  gadgets: Gadgets;
+  cliffs: Box[];
   slabs: Slab[];
   crates: CrateDef[];
   crabs: CrabDef[];
@@ -79,6 +91,7 @@ function slab(c: Ctx, len: number): { zFrom: number; zTo: number } {
   const zFrom = c.z;
   const zTo = c.z - len;
   c.slabs.push({ x0: -HALF, x1: HALF, z0: zTo, z1: zFrom, top: c.top });
+  c.maxTop = Math.max(c.maxTop, c.top);
   c.z = zTo;
   return { zFrom, zTo };
 }
@@ -93,6 +106,8 @@ function arc(c: Ctx, x: number, zCenter: number, length: number, peak: number, y
 
 /** A stretch of path with hazards in slots 5 apart, a free zone at both ends. */
 function run(c: Ctx, len: number, endMargin = 3.5): void {
+  // After a climb the path drops back down
+  if (c.top >= 4.5) c.top -= 4;
   const { zFrom, zTo } = slab(c, len);
   const hz = c.profile.hazard;
   const chance = Math.min(0.92, 0.4 + 0.12 * c.n + 0.05 * c.sinceCheckpoint);
@@ -148,6 +163,19 @@ function run(c: Ctx, len: number, endMargin = 3.5): void {
           phase: c.rand() * 6.28,
         });
         arc(c, 0, sz, 4.5, 1.5, c.top);
+        break;
+      case 'jets':
+        // Three across the path, taking turns: there is always a cold one
+        [-2.6, 0, 2.6].forEach((x, i) => c.gadgets.jets.push({ x, y: c.top, z: sz, period: 3 - 0.15 * c.n, phase: i + c.rand() * 0.3 }));
+        for (const x of [-2.6, 2.6]) c.bananas.push({ x, y: c.top + 0.7, z: sz - 1.6 });
+        break;
+      case 'mace':
+        c.gadgets.maces.push({ x: 0, y: c.top + 6, z: sz, len: 5.2, amp: 0.75, speed: 1.8 + 0.12 * c.n + c.rand() * 0.3, phase: c.rand() * 6.28 });
+        for (let i = 0; i < 3; i++) c.bananas.push({ x: 0, y: c.top + 0.7, z: sz + 1.2 - i * 1.2 });
+        break;
+      case 'icicles':
+        [-2.4, 0, 2.4].forEach((x) => c.gadgets.icicles.push({ x, y: c.top, z: sz + (c.rand() - 0.5) * 2, delay: c.rand() * 0.5 }));
+        for (const x of [-2.4, 2.4]) c.bananas.push({ x, y: c.top + 0.7, z: sz });
         break;
       case 'crates': {
         const pattern = Math.floor(c.rand() * 3);
@@ -227,6 +255,126 @@ function steps(c: Ctx, endMargin: number): void {
   run(c, 14, endMargin);
 }
 
+/** A pit too wide to jump: swing across on one or two vines. */
+function vine(c: Ctx): void {
+  const two = c.n >= 2 && c.rand() < 0.5;
+  const width = two ? 19 : 11;
+  const speed = 1.75 + c.rand() * 0.15;
+  const phase = c.rand() * 6.28;
+  for (let i = 0; i < (two ? 2 : 1); i++) {
+    const z = c.z - 5.5 - i * 8;
+    c.gadgets.vines.push({ x: 0, y: c.top + 8.2, z, len: 6, amp: 0.58, speed, phase: phase + i * Math.PI });
+    for (const dz of [-3, 0, 3]) c.bananas.push({ x: 0, y: c.top + 2.2 + Math.abs(dz) * 0.25, z: z + dz });
+  }
+  c.z -= width;
+  c.sinceCheckpoint += 1;
+  slab(c, 7);
+}
+
+/** Fallen trunks to balance on, with a gap between them. */
+function beam(c: Ctx): void {
+  const count = 2 + (c.n >= 2 ? 1 : 0);
+  let side = c.rand() < 0.5 ? -1 : 1;
+  for (let i = 0; i < count; i++) {
+    if (i > 0) c.z -= 2.2;
+    const len = 7 + Math.floor(c.rand() * 3);
+    const x = side * (0.9 + c.rand() * 0.9);
+    c.slabs.push({ x0: x - 0.8, x1: x + 0.8, z0: c.z - len, z1: c.z, top: c.top, beam: true });
+    for (let k = 0; k < 3; k++) c.bananas.push({ x, y: c.top + 0.7, z: c.z - 1.5 - (k * (len - 3)) / 2 });
+    c.z -= len;
+    side = -side;
+  }
+  c.sinceCheckpoint += 1;
+  slab(c, 7);
+}
+
+/** A cliff no jump can reach, with a bounce pad at its foot. */
+function cliff(c: Ctx): void {
+  slab(c, 9);
+  c.gadgets.pads.push({ x: 0, y: c.top, z: c.z + 3.2, r: 1.1, power: 21 });
+  for (let i = 0; i < 4; i++) c.bananas.push({ x: 0, y: c.top + 2 + i * 1.4, z: c.z + 3 - i * 0.5 });
+  const low = c.top;
+  c.top += 4.6;
+  c.cliffs.push({ x0: -HALF, x1: HALF, y0: low - 3, y1: c.top - 0.02, z0: c.z - 1, z1: c.z });
+  c.sinceCheckpoint += 1;
+  slab(c, 9);
+}
+
+/** Bounce pads on pillars far apart. */
+function hop(c: Ctx): void {
+  const count = 2 + (c.n >= 1 ? 1 : 0) + (c.n >= 3 ? 1 : 0);
+  c.z -= 3;
+  let x = 0;
+  for (let i = 0; i < count; i++) {
+    const zMid = c.z - 1.4;
+    c.slabs.push({ x0: x - 1.4, x1: x + 1.4, z0: c.z - 2.8, z1: c.z, top: c.top });
+    c.gadgets.pads.push({ x, y: c.top, z: zMid, r: 1.2, power: 17 });
+    for (let k = 0; k < 3; k++) c.bananas.push({ x, y: c.top + 2.5 + (k === 1 ? 1 : 0.4), z: zMid + 1 - k });
+    c.z -= 2.8 + (i < count - 1 ? 3.8 : 3);
+    x = x === 0 ? (c.rand() < 0.5 ? -1.5 : 1.5) : 0;
+  }
+  c.sinceCheckpoint += 1;
+  slab(c, 8);
+}
+
+/** Platforms that fall soon after someone lands on them. */
+function crumble(c: Ctx): void {
+  const count = 3 + Math.min(3, c.n);
+  let x = 0;
+  for (let i = 0; i < count; i++) {
+    c.z -= 1.7;
+    c.gadgets.crumbles.push({ x, z: c.z - 1.4, top: c.top, w: 2.8, d: 2.8 });
+    c.bananas.push({ x, y: c.top + 0.8, z: c.z - 1.4 });
+    c.z -= 2.8;
+    x = Math.max(-1.5, Math.min(1.5, x + (c.rand() < 0.5 ? -1.5 : 1.5)));
+  }
+  c.z -= 1.7;
+  c.sinceCheckpoint += 1;
+  slab(c, 7);
+}
+
+/** The path splits in two: spikes to jump on one side, crates and more bananas on the other. */
+function split(c: Ctx): void {
+  const len = 16;
+  const side = c.rand() < 0.5 ? -1 : 1;
+  const t = c.top;
+  const lane = (s: number) => (s < 0 ? { x0: -HALF, x1: -1.2 } : { x0: 1.2, x1: HALF });
+  for (const s of [-1, 1]) c.slabs.push({ ...lane(s), z0: c.z - len, z1: c.z, top: t });
+  for (const dz of [4.5, 10.5]) c.spikes.push({ ...lane(side), z0: c.z - dz - 0.6, z1: c.z - dz + 0.6, y: t });
+  const cx = -side * 2.6;
+  for (const dz of [4, 9]) {
+    c.crates.push({ x: cx - 0.5, y: t, z: c.z - dz, kind: 'wood' }, { x: cx + 0.5, y: t, z: c.z - dz, kind: 'wood' });
+  }
+  c.crates.push({ x: cx, y: t, z: c.z - 13, kind: 'banana' });
+  for (const dz of [4.5, 10.5]) arc(c, side * 2.6, c.z - dz, 4, 1.5, t);
+  for (let i = 0; i < 3; i++) c.bananas.push({ x: cx, y: t + 0.7, z: c.z - 5.5 - i * 1.2 });
+  c.z -= len;
+  c.sinceCheckpoint += 1;
+  slab(c, 6);
+}
+
+/** A long stretch with boulders rolling towards the player. */
+function boulders(c: Ctx): void {
+  const { zFrom, zTo } = slab(c, 28);
+  c.gadgets.boulders.push({
+    zFrom: zTo + 1.5,
+    zTo: zFrom - 3.5,
+    y: c.top,
+    r: 1.05,
+    lanes: [-2.6, 0, 2.6],
+    speed: 6 + 0.4 * c.n,
+    every: 1.5 - 0.1 * c.n,
+    phase: c.rand() * 5,
+  });
+  for (let i = 0; i < 9; i++) c.bananas.push({ x: [-2.6, 0, 2.6][Math.floor(i / 3) % 3], y: c.top + 0.7, z: zFrom - 5 - i * 2.2 });
+  c.sinceCheckpoint += 1;
+  slab(c, 6);
+}
+
+const FEATURES: Record<Exclude<Feature, 'steps'>, (c: Ctx) => void> = { pit, stones, vine, beam, bounce: cliff, hop, crumble, split, boulders };
+/** Features that begin with a jump need room for a run-up. */
+const JUMPS: Feature[] = ['pit', 'stones', 'vine', 'hop', 'crumble'];
+
 const MIN_ANIMALS = 3;
 
 /** Chance can leave a level without animals; then some move into its quiet slots. */
@@ -251,6 +399,9 @@ export function generateLevel(world: ThemeId, n: number, id: number): LevelDef {
     profile: PROFILES[world],
     z: 10,
     top: 0,
+    maxTop: 0,
+    gadgets: noGadgets(),
+    cliffs: [],
     slabs: [],
     crates: [],
     crabs: [],
@@ -268,33 +419,12 @@ export function generateLevel(world: ThemeId, n: number, id: number): LevelDef {
   slab(c, 16);
   for (let i = 0; i < 4; i++) c.bananas.push({ x: 0, y: 0.7, z: 2 - i * 1.8 });
 
-  const count = 6 + n * 2;
-  // Decide the order first, so a run knows if a jump follows and leaves room for a run-up
-  const kinds: SegKind[] = [];
-  for (let i = 0; i < count; i++) {
-    let kind = pick(rand, c.profile.seg);
-    // Not the same jump twice in a row, and no steps right at the start
-    if (kind !== 'run' && kind === kinds[i - 1]) kind = 'run';
-    if (kind === 'steps' && i === 0) kind = 'run';
-    kinds.push(kind);
-  }
-  for (let i = 0; i < count; i++) {
-    const next = kinds[i + 1];
-    const margin = next === 'pit' || next === 'stones' ? 6.5 : 3.5;
-    switch (kinds[i]) {
-      case 'run':
-        run(c, 14 + Math.floor(rand() * 3) * 3, margin);
-        break;
-      case 'pit':
-        pit(c);
-        break;
-      case 'stones':
-        stones(c);
-        break;
-      case 'steps':
-        steps(c, margin);
-        break;
-    }
+  const own = { A: c.profile.own[0], B: c.profile.own[1], C: c.profile.own[2] };
+  const features = [...ORDERS[n]].map((k): Feature => (k === 'x' ? pick(rand, c.profile.basic) : own[k as 'A' | 'B' | 'C']));
+  for (const f of features) {
+    run(c, 14 + Math.floor(rand() * 2) * 5, JUMPS.includes(f) ? 6.5 : 3.5);
+    if (f === 'steps') steps(c, 3.5);
+    else FEATURES[f](c);
   }
 
   fillAnimals(c, seed);
@@ -329,9 +459,9 @@ export function generateLevel(world: ThemeId, n: number, id: number): LevelDef {
   }
 
   // Walls along the whole level for the closed worlds
-  const walls: Box[] = [];
+  const walls: Box[] = [...c.cliffs];
   if (theme.wallHeight > 0) {
-    const h = theme.wallHeight + c.top;
+    const h = theme.wallHeight + c.maxTop;
     const zEnd = isBoss ? fin.zFrom : c.z;
     walls.push(
       { x0: -HALF - 1.5, x1: -HALF, y0: -3, y1: h, z0: zEnd, z1: 10 },
@@ -355,7 +485,7 @@ export function generateLevel(world: ThemeId, n: number, id: number): LevelDef {
     id,
     name: `${world} ${n + 1}`,
     theme: world,
-    wallHeight: theme.wallHeight,
+    wallHeight: theme.wallHeight + (theme.wallHeight > 0 ? c.maxTop : 0),
     slabs: c.slabs,
     walls,
     crates: c.crates,
@@ -368,6 +498,7 @@ export function generateLevel(world: ThemeId, n: number, id: number): LevelDef {
     start: { x: 0, y: 0, z: 6 },
     goal: { x: 0, y: c.top, z: goalZ },
     deathY: -10,
+    gadgets: c.gadgets,
     boss,
   };
 }
