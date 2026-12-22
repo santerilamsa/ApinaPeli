@@ -345,6 +345,12 @@ export function TitleScreen({
               {trial ? <Timer className="h-6 w-6" aria-hidden="true" /> : <Play className="h-6 w-6 fill-current" aria-hidden="true" />}
               {trial ? t('startTimeTrial') : t('startGame')}
             </button>
+            <a
+              href="/?3d"
+              className="mt-2 block text-center text-sm font-bold text-[#FDE047] underline underline-offset-2 hover:text-[#FFF6D8]"
+            >
+              {t('play3d')}
+            </a>
           </div>
 
           </div>
