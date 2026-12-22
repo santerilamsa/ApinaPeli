@@ -20,6 +20,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { MonkeyPreview } from './MonkeyPreview';
 import type { OutfitId } from '../game/outfits';
 import { WorldMap } from './WorldMap';
+import play3dImage from '../assets/images/play_3d.jpg';
 
 interface TitleScreenProps {
   bestScore: number;
@@ -200,6 +201,25 @@ export function TitleScreen({
             </div>
           </header>
 
+          {/* The 3D game comes first, the 2D game is below it */}
+          <a
+            href="/?3d"
+            className="group relative block overflow-hidden rounded-2xl border-2 border-[#FFD23F] bg-[#2E1D14] shadow-[0_6px_0_#9a5f12] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFF6D8]"
+          >
+            <img src={play3dImage} alt="" className="aspect-[12/5] w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+            <span className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 bg-gradient-to-t from-[#140C07]/95 to-transparent px-3 pt-10 pb-2.5">
+              <span className="min-w-0">
+                <span className="font-display block text-2xl leading-tight text-[#FFD23F]">{t('play3dTitle')}</span>
+                <span className="block text-xs font-bold text-[#FFF6D8]">{t('play3dInfo')}</span>
+              </span>
+              <span className="font-display flex shrink-0 items-center gap-1.5 rounded-xl bg-[#FFD23F] px-4 py-2 text-lg text-[#24170F]">
+                <Play className="h-4 w-4 fill-current" aria-hidden="true" />
+                {t('play3d')}
+              </span>
+            </span>
+          </a>
+          <h2 className="text-sm font-extrabold text-[#FFF6D8] [text-shadow:0_1px_4px_rgba(0,0,0,0.9)]">{t('game2d')}</h2>
+
           {/* Mode switch: Adventure (stars, unlocks) or Time Trial (race the clock and your ghost) */}
           <div className="grid grid-cols-2 gap-1 rounded-2xl border-2 border-[#8A5A33] bg-[#24170F]/90 p-1" role="tablist" aria-label={t('gameMode')}>
             {(
@@ -345,12 +365,6 @@ export function TitleScreen({
               {trial ? <Timer className="h-6 w-6" aria-hidden="true" /> : <Play className="h-6 w-6 fill-current" aria-hidden="true" />}
               {trial ? t('startTimeTrial') : t('startGame')}
             </button>
-            <a
-              href="/?3d"
-              className="mt-2 block text-center text-sm font-bold text-[#FDE047] underline underline-offset-2 hover:text-[#FFF6D8]"
-            >
-              {t('play3d')}
-            </a>
           </div>
 
           </div>

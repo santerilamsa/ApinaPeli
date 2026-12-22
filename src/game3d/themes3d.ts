@@ -26,7 +26,6 @@ export interface Theme3D {
   abyssGlow: number;
   /** Key for soundFX.setMusic. */
   music: string;
-  crab: [number, number];
   /** Base, spike and tip colours of the spike strips. */
   spike: [number, number, number];
   decor: DecorKind[];
@@ -62,7 +61,6 @@ export const THEMES: Record<ThemeId, Theme3D> = {
     trim: 0x3f9a3c,
     abyss: 0x1f4d2b,
     music: 'jungle',
-    crab: [0xd8372a, 0x9c2218],
     spike: [0x4a4036, 0xcfc8b8, 0xc0392b],
     decor: ['trees', 'bushes'],
   },
@@ -83,7 +81,6 @@ export const THEMES: Record<ThemeId, Theme3D> = {
     trim: 0x4f7a2f,
     abyss: 0x2b3d22,
     music: 'swamp',
-    crab: [0x6aa84f, 0x38761d],
     spike: [0x3d3a2a, 0x9a9a7a, 0x7a2a2a],
     decor: ['dead', 'bushes'],
   },
@@ -104,7 +101,6 @@ export const THEMES: Record<ThemeId, Theme3D> = {
     trim: 0x7a7468,
     abyss: 0x4a5560,
     music: 'mountains',
-    crab: [0x9c6b3a, 0x6a4522],
     spike: [0x4a4640, 0xb8b2a6, 0x8a8478],
     decor: ['rocks', 'pines'],
   },
@@ -125,7 +121,6 @@ export const THEMES: Record<ThemeId, Theme3D> = {
     trim: 0x2f8f5a,
     abyss: 0x1a0f0a,
     music: 'temple',
-    crab: [0x2a6fd8, 0x173f85],
     spike: [0x4a4036, 0xcfc8b8, 0xc0392b],
     decor: ['torches'],
     wallHeight: 7,
@@ -148,7 +143,6 @@ export const THEMES: Record<ThemeId, Theme3D> = {
     abyss: 0xb02a08,
     abyssGlow: 0xff4a0a,
     music: 'volcano',
-    crab: [0x333333, 0x111111],
     spike: [0x1a1010, 0x3a2a2a, 0xff6a1a],
     decor: ['rocks', 'crystals'],
     accent: 0xff5a1a,
@@ -170,7 +164,6 @@ export const THEMES: Record<ThemeId, Theme3D> = {
     trim: 0xffffff,
     abyss: 0x7aa8c8,
     music: 'ice',
-    crab: [0x7ac0e0, 0x3a7aa0],
     spike: [0x6aa8c8, 0xeaf8ff, 0x9ad8f0],
     decor: ['crystals', 'pines'],
     accent: 0x9ad8ff,
@@ -194,7 +187,6 @@ export const THEMES: Record<ThemeId, Theme3D> = {
     trim: 0xf2a0c0,
     abyss: 0xcfe8f4,
     music: 'garden',
-    crab: [0xf2c230, 0x9a7a10],
     spike: [0x6a4a2a, 0xd8c8a0, 0xe05a7a],
     decor: ['clouds', 'bushes'],
     accent: 0xf2a0c0,
@@ -216,7 +208,6 @@ export const THEMES: Record<ThemeId, Theme3D> = {
     trim: 0x6f86c8,
     abyss: 0x000000,
     music: 'dark',
-    crab: [0x7a4ab8, 0x452a70],
     spike: [0x20242e, 0x8890a8, 0x6f86c8],
     decor: ['torches'],
     wallHeight: 6,
@@ -238,7 +229,6 @@ export const THEMES: Record<ThemeId, Theme3D> = {
     trim: 0xff8fb0,
     abyss: 0x0d4a6a,
     music: 'water',
-    crab: [0xff8a3d, 0xc0561a],
     spike: [0x2a1a3a, 0x6a3a9a, 0xff5aa0],
     decor: ['coral'],
     accent: 0xff7aa8,
