@@ -35,9 +35,9 @@ export function bananasSpent(owned: readonly OutfitId[]): number {
   return owned.reduce((sum, id) => sum + (getOutfit(id).price ?? 0), 0);
 }
 
-/** Bananas left to spend (never below zero, e.g. after merging two devices' purchases). */
-export function walletBalance(progress: Progress, owned: readonly OutfitId[]): number {
-  return Math.max(0, bananasEarned(progress) - bananasSpent(owned));
+/** Bananas left to spend; `from3d` are the ones found in the 3D levels (never below zero, e.g. after merging two devices' purchases). */
+export function walletBalance(progress: Progress, owned: readonly OutfitId[], from3d = 0): number {
+  return Math.max(0, bananasEarned(progress) + from3d - bananasSpent(owned));
 }
 
 export type BuyResult =
@@ -45,11 +45,11 @@ export type BuyResult =
   | { ok: false; reason: 'notForSale' | 'owned' | 'tooPoor' };
 
 /** Pure: buys `id` if it is for sale, not owned yet and affordable. */
-export function buyItem(progress: Progress, owned: readonly OutfitId[], id: OutfitId): BuyResult {
+export function buyItem(progress: Progress, owned: readonly OutfitId[], id: OutfitId, from3d = 0): BuyResult {
   const item = getOutfit(id);
   if (item.id !== id || item.price === undefined) return { ok: false, reason: 'notForSale' };
   if (owned.includes(id)) return { ok: false, reason: 'owned' };
-  if (walletBalance(progress, owned) < item.price) return { ok: false, reason: 'tooPoor' };
+  if (walletBalance(progress, owned, from3d) < item.price) return { ok: false, reason: 'tooPoor' };
   return { ok: true, owned: [...owned, id] };
 }
 

@@ -50,7 +50,33 @@ export function saveResult(id: number, result: LevelRecord): { record: LevelReco
   return { record, newBest };
 }
 
-/** The first level of a world is always open; every other one opens when the one before it is cleared. */
-export function isLevelUnlocked(numberInWorld: number, previousId: number | undefined, records: Records): boolean {
-  return numberInWorld === 0 || (previousId !== undefined && records[previousId] !== undefined);
+/**
+ * The first level of a world is always open; every other one opens when the one before it is
+ * cleared. A level that is cleared itself (or has a later cleared one in its world) stays open.
+ */
+export function isLevelUnlocked(numberInWorld: number, previousId: number | undefined, records: Records, perWorld = 5): boolean {
+  if (numberInWorld === 0) return true;
+  if (previousId === undefined) return false;
+  for (let i = 0; i <= perWorld - numberInWorld; i++) if (records[previousId + i]) return true;
+  return false;
+}
+
+const LAST_KEY = 'apinarata_3d_last_level_v1';
+
+/** The level played last, so that the menu opens there. */
+export function loadLastLevel(): number | null {
+  try {
+    const n = Number(window.localStorage.getItem(LAST_KEY));
+    return Number.isInteger(n) && n > 0 ? n : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLastLevel(id: number): void {
+  try {
+    window.localStorage.setItem(LAST_KEY, String(id));
+  } catch {
+    // ignore
+  }
 }

@@ -197,3 +197,22 @@ describe('boss arenas', () => {
     }
   });
 });
+
+describe('replaying levels', () => {
+  const rec = { time: 50, bananas: 1, crates: 0 };
+
+  it('keeps every cleared level of a world open', () => {
+    const records = { 1: rec, 2: rec, 3: rec, 4: rec, 5: rec };
+    for (let n = 0; n < 5; n++) expect(isLevelUnlocked(n, n > 0 ? n : undefined, records)).toBe(true);
+    // The next world still starts from its first level
+    expect(isLevelUnlocked(1, 6, records)).toBe(false);
+  });
+
+  it('opens a cleared level even when the one before it is missing', () => {
+    expect(isLevelUnlocked(3, 3, { 4: rec })).toBe(true);
+    expect(isLevelUnlocked(2, 2, { 4: rec })).toBe(true);
+    expect(isLevelUnlocked(4, 4, { 4: rec })).toBe(true);
+    // A cleared level of the next world does not count
+    expect(isLevelUnlocked(4, 4, { 6: rec })).toBe(false);
+  });
+});

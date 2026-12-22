@@ -3,6 +3,8 @@
  * the same way the 2D game draws its graphics. Models face -z and stand on y = 0.
  */
 import * as THREE from 'three';
+import { getOutfit, Outfit } from '../game/outfits';
+import { dress } from './outfitmodels';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { bake } from './bake';
 import { blade as leafBlade } from './nature';
@@ -48,13 +50,21 @@ export interface MonkeyRig {
   tail: THREE.Mesh;
 }
 
-export function makeMonkey(fluffy = true): MonkeyRig {
+export function makeMonkey(fluffy = true, outfit: Outfit = getOutfit('classic')): MonkeyRig {
+  // The ordinary brown is a little brighter in 3D; the special furs keep their own colour
+  const base = new THREE.Color(outfit.fur === '#7C4425' ? 0x9a5a28 : outfit.fur);
+  const tint = (k: number, sat = 1) => {
+    const c = { h: 0, s: 0, l: 0 };
+    base.getHSL(c);
+    return new THREE.Color().setHSL(c.h, Math.min(1, c.s * sat), Math.min(0.92, c.l * k)).getHex();
+  };
+  const tips = tint(1.2, 1.1);
   // Sheen gives the fur a soft bright edge against the background
   const furry = (color: number, sheen: number) =>
     new THREE.MeshPhysicalMaterial({ color, roughness: 0.9, sheen: 1, sheenRoughness: 0.45, sheenColor: new THREE.Color(sheen) });
-  const fur = furry(0x9a5a28, 0xffb870);
-  const furDark = furry(0x6a3d1c, 0xd08a50);
-  const skin = std(0xf0c090, { roughness: 0.7 });
+  const fur = furry(base.getHex(), tint(1.9));
+  const furDark = furry(tint(0.7), tint(1.5));
+  const skin = std(outfit.furLight === '#F3C99F' ? 0xf0c090 : new THREE.Color(outfit.furLight).getHex(), { roughness: 0.7 });
   const white = std(0xffffff, { roughness: 0.4 });
   const black = std(0x1a1210, { roughness: 0.3 });
 
@@ -104,8 +114,9 @@ export function makeMonkey(fluffy = true): MonkeyRig {
     brow.rotation.z = Math.PI / 2 + s * 0.2;
     head.add(brow);
   }
+  const hat = dress(head, body, outfit);
   // Ruffled tuft on the crown, seen from behind most of the time
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 5 && !hat; i++) {
     const lock = mesh(new THREE.ConeGeometry(0.055, 0.24, 6), furDark, (i - 2) * 0.055, 0.33 - Math.abs(i - 2) * 0.02, -0.02 + (i % 2) * 0.05);
     lock.rotation.set(0.35, 0, (2 - i) * 0.28);
     head.add(lock);
@@ -118,7 +129,7 @@ export function makeMonkey(fluffy = true): MonkeyRig {
     g.position.set(x, y, 0);
     const bone = mesh(new THREE.CapsuleGeometry(r, len, 6, 14), fur, 0, -len / 2 - r * 0.5, 0);
     g.add(bone);
-    if (fluffy) addFur(bone, 0xb86a2c, 0.028, [60, 40]);
+    if (fluffy) addFur(bone, tips, 0.028, [60, 40]);
     if (hand) {
       // Palm, three fingers and a thumb
       const palm = mesh(new THREE.SphereGeometry(r * 1.35, 12, 10), skin, 0, -len - r * 1.3, 0);
@@ -163,9 +174,9 @@ export function makeMonkey(fluffy = true): MonkeyRig {
   body.add(tail);
 
   if (fluffy) {
-    addFur(torso, 0xb86a2c, 0.04, [130, 100]);
-    addFur(skull, 0xb86a2c, 0.042, [150, 90]);
-    addFur(tail, 0xb86a2c, 0.022, [130, 22]);
+    addFur(torso, tips, 0.04, [130, 100]);
+    addFur(skull, tips, 0.042, [150, 90]);
+    addFur(tail, tips, 0.022, [130, 22]);
   }
 
   return { root, body, armL, armR, legL, legR, tail };

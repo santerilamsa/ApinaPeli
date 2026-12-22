@@ -55,6 +55,32 @@ test('the title screen leads to the 3D game', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Apinarata 3D' })).toBeVisible({ timeout: 120_000 });
 });
 
+test('bananas from the 3D levels buy an outfit', async ({ page }) => {
+  test.slow();
+  const errors = watchErrors(page);
+  // Ten cleared levels with plenty of bananas
+  await page.addInitScript(() => {
+    if (localStorage.getItem('apinarata_3d_records_v1')) return;
+    const all = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [i + 1, { time: 60, bananas: 999, crates: 99 }]));
+    localStorage.setItem('apinarata_3d_records_v1', JSON.stringify(all));
+  });
+  await page.goto('/?3d');
+  await page.getByRole('button', { name: /Shop/ }).click({ timeout: 120_000 });
+  const balance = async () => Number((await page.getByTestId('shop-balance').innerText()).replace(/\D/g, ''));
+  const before = await balance();
+  expect(before).toBeGreaterThan(100);
+  await page.getByRole('button', { name: 'Buy', exact: true }).first().click();
+  await page.getByRole('button', { name: /Sure/ }).click();
+  await expect.poll(balance).toBe(before - 100);
+
+  // The purchase and the outfit are still there after a reload
+  await page.reload();
+  await page.getByRole('button', { name: /Shop/ }).click({ timeout: 120_000 });
+  expect(await balance()).toBe(before - 100);
+  expect(await page.evaluate(() => localStorage.getItem('canopy_dash_outfit_v1'))).toBe('party');
+  expect(errors).toEqual([]);
+});
+
 test('the app can be installed (PWA manifest)', async ({ request }) => {
   const res = await request.get('/manifest.webmanifest');
   expect(res.ok()).toBe(true);

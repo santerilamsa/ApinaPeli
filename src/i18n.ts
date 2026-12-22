@@ -236,7 +236,7 @@ const en = {
   popTreasure: 'TREASURE!',
   treasureFound: 'Hidden treasure found!',
   treasureCount: 'Treasures {n}/{max}',
-  outfitLockedWorld: 'All treasures: {world}',
+  outfitLockedWorld: 'All treasures or the 3D boss: {world}',
   outfit_explorer: 'Explorer',
   outfit_frog: 'Frog Hat',
   outfit_climber: 'Climber',
@@ -263,7 +263,7 @@ const en = {
 
   // Wardrobe
   wardrobeTitle: 'Wardrobe',
-  wardrobePitch: 'Earn stars, or find every hidden treasure of a world, to unlock new looks. Your outfit shows on the leaderboard too.',
+  wardrobePitch: 'Earn stars, find every hidden treasure of a world or beat its 3D boss to unlock new looks. Your outfit shows on the leaderboard too.',
   outfitLocked: 'Unlocks at {n} ★',
   outfitWearing: 'Wearing',
   outfitWear: 'Wear',
@@ -581,7 +581,7 @@ const fi: Record<TKey, string> = {
   popTreasure: 'AARRE!',
   treasureFound: 'Löysit piilotetun aarteen!',
   treasureCount: 'Aarteet {n}/{max}',
-  outfitLockedWorld: 'Kaikki aarteet: {world}',
+  outfitLockedWorld: 'Kaikki aarteet tai 3D-pomo: {world}',
   outfit_explorer: 'Tutkimusmatkailija',
   outfit_frog: 'Sammakkohattu',
   outfit_climber: 'Vuorikiipeilijä',
@@ -605,7 +605,7 @@ const fi: Record<TKey, string> = {
   achCount: '{n}/{max} avattu',
 
   wardrobeTitle: 'Vaatekaappi',
-  wardrobePitch: 'Kerää tähtiä tai löydä maailman kaikki piilotetut aarteet avataksesi uusia asuja. Asu näkyy myös tulostaulussa.',
+  wardrobePitch: 'Kerää tähtiä, löydä maailman kaikki aarteet tai voita sen 3D-pomo, niin saat uusia asuja. Asu näkyy myös tulostaulussa.',
   outfitLocked: 'Aukeaa {n} ★',
   outfitWearing: 'Päällä',
   outfitWear: 'Pue',
