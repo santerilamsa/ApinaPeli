@@ -3,6 +3,11 @@
  * the same way the 2D game draws its graphics. Models face -z and stand on y = 0.
  */
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { bake } from './bake';
+import { blade as leafBlade } from './nature';
+import { softDotTexture } from './fx';
+import { addFur, weathered } from './surface';
 
 const std = (color: number, opts: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...opts });
@@ -16,8 +21,11 @@ function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 
 
 function canvasTexture(size: number, draw: (g: CanvasRenderingContext2D, s: number) => void): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = c.height = size;
-  draw(c.getContext('2d')!, size);
+  // Drawn at double size so close-up surfaces stay sharp
+  c.width = c.height = size * 2;
+  const ctx = c.getContext('2d')!;
+  ctx.scale(2, 2);
+  draw(ctx, size);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
@@ -37,10 +45,13 @@ export interface MonkeyRig {
   tail: THREE.Mesh;
 }
 
-export function makeMonkey(): MonkeyRig {
-  const fur = std(0x8a5428);
-  const furDark = std(0x6a3d1c);
-  const skin = std(0xe8b98a);
+export function makeMonkey(fluffy = true): MonkeyRig {
+  // Sheen gives the fur a soft bright edge against the background
+  const furry = (color: number, sheen: number) =>
+    new THREE.MeshPhysicalMaterial({ color, roughness: 0.9, sheen: 1, sheenRoughness: 0.45, sheenColor: new THREE.Color(sheen) });
+  const fur = furry(0x9a5a28, 0xffb870);
+  const furDark = furry(0x6a3d1c, 0xd08a50);
+  const skin = std(0xf0c090, { roughness: 0.7 });
   const white = std(0xffffff, { roughness: 0.4 });
   const black = std(0x1a1210, { roughness: 0.3 });
 
@@ -48,7 +59,13 @@ export function makeMonkey(): MonkeyRig {
   const body = new THREE.Group();
   root.add(body);
 
-  body.add(mesh(new THREE.CapsuleGeometry(0.27, 0.3, 6, 14), fur, 0, 0.66, 0));
+  const torso = mesh(new THREE.CapsuleGeometry(0.25, 0.3, 8, 20), fur, 0, 0.68, 0);
+  body.add(torso);
+  // Blue shorts with a belt
+  const denim = std(0x2a5fc0, { roughness: 0.8 });
+  const shorts = mesh(new THREE.CylinderGeometry(0.315, 0.295, 0.26, 20), denim, 0, 0.47, 0);
+  body.add(shorts);
+  body.add(mesh(new THREE.TorusGeometry(0.312, 0.028, 8, 24), std(0x5a3216, { roughness: 0.6 }), 0, 0.585, 0)).children.at(-1)!.rotation.x = Math.PI / 2;
   const belly = mesh(new THREE.SphereGeometry(0.23, 14, 10), skin, 0, 0.64, -0.12);
   belly.scale.set(0.9, 1.15, 0.6);
   body.add(belly);
@@ -56,7 +73,8 @@ export function makeMonkey(): MonkeyRig {
   // Head
   const head = new THREE.Group();
   head.position.set(0, 1.06, 0);
-  head.add(mesh(new THREE.SphereGeometry(0.3, 20, 16), fur));
+  const skull = mesh(new THREE.SphereGeometry(0.3, 24, 18), fur);
+  head.add(skull);
   const muzzle = mesh(new THREE.SphereGeometry(0.17, 14, 10), skin, 0, -0.06, -0.21);
   muzzle.scale.set(1.1, 0.85, 0.8);
   head.add(muzzle);
@@ -71,20 +89,56 @@ export function makeMonkey(): MonkeyRig {
     head.add(mesh(new THREE.SphereGeometry(0.075, 12, 10), white, s * 0.1, 0.1, -0.24));
     head.add(mesh(new THREE.SphereGeometry(0.038, 10, 8), black, s * 0.1, 0.1, -0.3));
   }
-  // Brow tuft of fur
-  const tuft = mesh(new THREE.SphereGeometry(0.12, 10, 8), furDark, 0, 0.27, -0.05);
-  tuft.scale.set(1.1, 0.6, 1);
-  head.add(tuft);
+  // Light face patch, brows and a smile
+  const face = mesh(new THREE.SphereGeometry(0.2, 16, 12), skin, 0, 0.07, -0.14);
+  face.scale.set(1.15, 0.9, 0.75);
+  head.add(face);
+  const smile = mesh(new THREE.TorusGeometry(0.075, 0.012, 6, 14, Math.PI), black, 0, -0.08, -0.345);
+  smile.rotation.z = Math.PI;
+  head.add(smile);
+  for (const s of [-1, 1]) {
+    const brow = mesh(new THREE.CapsuleGeometry(0.018, 0.08, 3, 6), furDark, s * 0.1, 0.2, -0.27);
+    brow.rotation.z = Math.PI / 2 + s * 0.2;
+    head.add(brow);
+  }
+  // Ruffled tuft on the crown, seen from behind most of the time
+  for (let i = 0; i < 5; i++) {
+    const lock = mesh(new THREE.ConeGeometry(0.055, 0.24, 6), furDark, (i - 2) * 0.055, 0.33 - Math.abs(i - 2) * 0.02, -0.02 + (i % 2) * 0.05);
+    lock.rotation.set(0.35, 0, (2 - i) * 0.28);
+    head.add(lock);
+  }
   body.add(head);
 
   // Arms and legs swing around their joints
   const limb = (x: number, y: number, len: number, r: number, hand: boolean) => {
     const g = new THREE.Group();
     g.position.set(x, y, 0);
-    g.add(mesh(new THREE.CapsuleGeometry(r, len, 4, 10), fur, 0, -len / 2 - r * 0.5, 0));
-    const end = mesh(new THREE.SphereGeometry(r * 1.35, 10, 8), hand ? skin : skin, 0, -len - r * 1.2, hand ? 0 : -0.05);
-    if (!hand) end.scale.set(1, 0.7, 1.4);
-    g.add(end);
+    const bone = mesh(new THREE.CapsuleGeometry(r, len, 6, 14), fur, 0, -len / 2 - r * 0.5, 0);
+    g.add(bone);
+    if (fluffy) addFur(bone, 0xb86a2c, 0.028, [60, 40]);
+    if (hand) {
+      // Palm, three fingers and a thumb
+      const palm = mesh(new THREE.SphereGeometry(r * 1.35, 12, 10), skin, 0, -len - r * 1.3, 0);
+      palm.scale.set(0.8, 1, 1.1);
+      g.add(palm);
+      for (let i = -1; i <= 1; i++) {
+        const f = mesh(new THREE.CapsuleGeometry(0.03, 0.07, 4, 8), skin, 0, -len - r * 2.6, i * 0.06);
+        f.rotation.x = -i * 0.3;
+        g.add(f);
+      }
+      const thumb = mesh(new THREE.CapsuleGeometry(0.03, 0.05, 4, 8), skin, 0, -len - r * 1.4, -0.13);
+      thumb.rotation.x = 0.9;
+      g.add(thumb);
+    } else {
+      // Shorts leg, red shoe, white sole
+      g.add(mesh(new THREE.CylinderGeometry(r * 1.35, r * 1.5, 0.14, 14), denim, 0, -0.06, 0));
+      const shoe = mesh(new THREE.SphereGeometry(r * 1.45, 14, 10), std(0xc8281e, { roughness: 0.5 }), 0, -len - r * 1.05, -0.06);
+      shoe.scale.set(0.95, 0.75, 1.6);
+      g.add(shoe);
+      const sole = mesh(new THREE.SphereGeometry(r * 1.5, 14, 8), std(0xf4f0e6, { roughness: 0.6 }), 0, -len - r * 1.65, -0.06);
+      sole.scale.set(1, 0.32, 1.62);
+      g.add(sole);
+    }
     body.add(g);
     return g;
   };
@@ -101,8 +155,15 @@ export function makeMonkey(): MonkeyRig {
     new THREE.Vector3(0, 0.85, 0.68),
     new THREE.Vector3(0, 0.95, 0.5),
   ]);
-  const tail = mesh(new THREE.TubeGeometry(curve, 20, 0.055, 8), fur);
+  const tail = mesh(new THREE.TubeGeometry(curve, 28, 0.06, 10), fur);
+  tail.add(mesh(new THREE.SphereGeometry(0.085, 12, 10), furDark, 0, 0.95, 0.5));
   body.add(tail);
+
+  if (fluffy) {
+    addFur(torso, 0xb86a2c, 0.04, [130, 100]);
+    addFur(skull, 0xb86a2c, 0.042, [150, 90]);
+    addFur(tail, 0xb86a2c, 0.022, [130, 22]);
+  }
 
   return { root, body, armL, armR, legL, legR, tail };
 }
@@ -136,73 +197,139 @@ function crateTexture(kind: 'wood' | 'banana'): THREE.CanvasTexture {
   const cached = crateTextures.get(kind);
   if (cached) return cached;
   const tex = canvasTexture(128, (g, s) => {
-    const base = kind === 'wood' ? '#c9953f' : '#d9862a';
-    const dark = kind === 'wood' ? '#7c4f17' : '#7a3f10';
-    g.fillStyle = base;
-    g.fillRect(0, 0, s, s);
-    // planks
-    g.strokeStyle = 'rgba(80,45,10,0.35)';
-    g.lineWidth = 2;
-    for (let y = 16; y < s; y += 16) {
-      g.beginPath();
-      g.moveTo(0, y);
-      g.lineTo(s, y);
-      g.stroke();
+    const base = kind === 'wood' ? [122, 78, 34] : [138, 52, 20];
+    for (let i = 0; i < 6; i++) {
+      const v = 0.8 + Math.random() * 0.45;
+      g.fillStyle = `rgb(${base[0] * v},${base[1] * v},${base[2] * v})`;
+      g.fillRect((i * s) / 6, 0, s / 6, s);
+      // grain
+      for (let k = 0; k < 14; k++) {
+        g.strokeStyle = `rgba(30,14,4,${Math.random() * 0.35})`;
+        g.lineWidth = 0.8;
+        const x = (i * s) / 6 + Math.random() * (s / 6);
+        g.beginPath();
+        g.moveTo(x, Math.random() * s * 0.5);
+        g.lineTo(x + Math.random() * 2 - 1, s * (0.5 + Math.random() * 0.5));
+        g.stroke();
+      }
+      g.fillStyle = 'rgba(15,6,0,0.85)';
+      g.fillRect((i * s) / 6, 0, 2, s);
     }
-    // frame
-    g.strokeStyle = dark;
-    g.lineWidth = 12;
-    g.strokeRect(6, 6, s - 12, s - 12);
-    if (kind === 'wood') {
-      g.lineWidth = 9;
-      g.beginPath();
-      g.moveTo(10, 10);
-      g.lineTo(s - 10, s - 10);
-      g.moveTo(s - 10, 10);
-      g.lineTo(10, s - 10);
-      g.stroke();
-    } else {
-      g.fillStyle = '#fff3c4';
-      g.font = 'bold 84px sans-serif';
+    if (kind === 'banana') {
+      g.font = 'bold 86px sans-serif';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
+      g.lineWidth = 12;
+      g.strokeStyle = '#5a1a08';
+      g.strokeText('?', s / 2, s / 2 + 6);
+      g.fillStyle = '#ffd84a';
       g.fillText('?', s / 2, s / 2 + 6);
-    }
-    // nails
-    g.fillStyle = '#d8d2c4';
-    for (const [x, y] of [[12, 12], [s - 12, 12], [12, s - 12], [s - 12, s - 12]]) {
-      g.beginPath();
-      g.arc(x, y, 4, 0, Math.PI * 2);
-      g.fill();
     }
   });
   crateTextures.set(kind, tex);
   return tex;
 }
 
+const crateCore = new THREE.BoxGeometry(0.9, 0.9, 0.9);
+let crateFrame: { wood: THREE.BufferGeometry; banana: THREE.BufferGeometry } | null = null;
+const crateWood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
+
+/** Twelve bevelled beams, and planks across the sides of the plain crate. Shared by all crates. */
+function crateBeams(kind: 'wood' | 'banana'): THREE.BufferGeometry {
+  const build = (k: 'wood' | 'banana') => {
+    const g = new THREE.Group();
+    const tones = k === 'wood' ? [0xd9a650, 0xc9943f, 0xe2b464] : [0xd0682a, 0xb8541e, 0xdc7a38];
+    let n = 0;
+    const beam = (x: number, y: number, z: number, lx: number, ly: number, lz: number, rot?: [number, number, number]) => {
+      const m = mesh(new RoundedBoxGeometry(lx, ly, lz, 1, 0.018), std(tones[n++ % 3]), x, y, z);
+      if (rot) m.rotation.set(...rot);
+      g.add(m);
+    };
+    const T = 0.15;
+    const e = 0.5 - T / 2;
+    for (const a of [-1, 1])
+      for (const b of [-1, 1]) {
+        beam(0, a * e, b * e, 1, T, T);
+        beam(a * e, 0, b * e, T, 1 - T * 1.6, T);
+        beam(a * e, b * e, 0, T, T, 1 - T * 1.6);
+      }
+    if (k === 'wood') {
+      for (const a of [-1, 1]) {
+        beam(0, 0, a * 0.465, 1.02, 0.13, 0.05, [0, 0, Math.PI / 4]);
+        beam(a * 0.465, 0, 0, 0.05, 0.13, 1.02, [Math.PI / 4, 0, 0]);
+      }
+      beam(0, 0.465, 0, 1.02, 0.05, 0.13, [0, Math.PI / 4, 0]);
+    }
+    // Iron bolts in the corners
+    const iron = std(0x4a4038);
+    for (const x of [-1, 1])
+      for (const y of [-1, 1])
+        for (const z of [-1, 1]) g.add(mesh(new THREE.SphereGeometry(0.03, 6, 4), iron, x * e, y * e, z * 0.5), mesh(new THREE.SphereGeometry(0.03, 6, 4), iron, x * 0.5, y * e, z * e));
+    return bake(g).geometry;
+  };
+  crateFrame ??= { wood: build('wood'), banana: build('banana') };
+  return crateFrame[kind];
+}
+
 export function makeCrate(kind: 'wood' | 'banana'): THREE.Mesh {
+  const tex = crateTexture(kind);
   const m = new THREE.Mesh(
-    new THREE.BoxGeometry(1, 1, 1),
-    new THREE.MeshStandardMaterial({ map: crateTexture(kind), roughness: 0.8 })
+    crateCore,
+    new THREE.MeshStandardMaterial({
+      map: tex,
+      bumpMap: tex,
+      bumpScale: 2,
+      roughness: 0.8,
+      emissive: kind === 'banana' ? 0xffffff : 0x000000,
+      emissiveMap: kind === 'banana' ? tex : null,
+      emissiveIntensity: 0.25,
+    })
   );
-  m.castShadow = true;
   m.receiveShadow = true;
+  const frame = new THREE.Mesh(crateBeams(kind), crateWood);
+  frame.castShadow = true;
+  frame.receiveShadow = true;
+  m.add(frame);
   return m;
 }
 
 // --- Banana ---
 
-const bananaGeo = new THREE.TorusGeometry(0.26, 0.075, 8, 18, Math.PI * 0.85);
-const bananaMat = std(0xffd83a, { roughness: 0.45, emissive: 0x6a4a00, emissiveIntensity: 0.35 });
+/** One banana: thick in the middle, thin at both ends, brown tips. A single mesh. */
+function bananaGeometry(): THREE.BufferGeometry {
+  const RINGS = 16;
+  const SIDES = 10;
+  const geo = new THREE.TorusGeometry(0.27, 0.105, SIDES, RINGS, Math.PI * 0.85);
+  const pos = geo.getAttribute('position');
+  const colors = new Float32Array(pos.count * 3);
+  const yellow = new THREE.Color(0xffd21f);
+  const green = new THREE.Color(0xc8c832);
+  const brown = new THREE.Color(0x5b3a14);
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const t = (i % (RINGS + 1)) / RINGS;
+    const a = t * Math.PI * 0.85;
+    const cx = Math.cos(a) * 0.27;
+    const cy = Math.sin(a) * 0.27;
+    const k = 0.22 + 0.78 * Math.pow(Math.sin(Math.PI * Math.min(0.97, Math.max(0.03, t))), 0.6);
+    pos.setXYZ(i, cx + (pos.getX(i) - cx) * k, cy + (pos.getY(i) - cy) * k, pos.getZ(i) * k);
+    c.copy(yellow).lerp(green, Math.max(0, 0.25 - t) * 2);
+    if (t < 0.08 || t > 0.95) c.copy(brown);
+    colors.set([c.r, c.g, c.b], i * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+const bananaGeo = bananaGeometry();
+const bananaMat = std(0xffffff, { vertexColors: true, roughness: 0.4, emissive: 0x8a5a00, emissiveIntensity: 0.4 });
 
 export function makeBanana(): THREE.Group {
   const g = new THREE.Group();
   const m = mesh(bananaGeo, bananaMat);
   m.rotation.z = Math.PI * 0.575;
   g.add(m);
-  const tip = mesh(new THREE.SphereGeometry(0.05, 6, 6), std(0x5b3a14), 0.0, 0.26, 0);
-  tip.position.set(Math.sin(Math.PI * 0.075) * -0.26, Math.cos(Math.PI * 0.075) * 0.26, 0);
-  g.add(tip);
   return g;
 }
 
@@ -214,6 +341,8 @@ export interface CrabRig {
   clawR: THREE.Group;
 }
 
+const crabMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 });
+
 export function makeCrab(color = 0xd8372a, darkColor = 0x9c2218): CrabRig {
   const shell = std(color, { roughness: 0.5 });
   const dark = std(darkColor);
@@ -221,26 +350,45 @@ export function makeCrab(color = 0xd8372a, darkColor = 0x9c2218): CrabRig {
   const black = std(0x111111, { roughness: 0.3 });
   const root = new THREE.Group();
 
-  const body = mesh(new THREE.SphereGeometry(0.42, 18, 12), shell, 0, 0.32, 0);
-  body.scale.set(1.2, 0.62, 0.9);
+  // Low, wide shell with bumps along the rim and a paler belly
+  const body = mesh(new THREE.SphereGeometry(0.45, 24, 14), shell, 0, 0.36, 0);
+  body.scale.set(1.35, 0.55, 0.95);
   root.add(body);
-
+  const belly = mesh(new THREE.SphereGeometry(0.42, 20, 10), std(0xf0c8a0), 0, 0.29, -0.03);
+  belly.scale.set(1.3, 0.42, 0.95);
+  root.add(belly);
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 8) * Math.PI;
+    root.add(mesh(new THREE.ConeGeometry(0.05, 0.13, 6), dark, Math.cos(a) * 0.56, 0.44, Math.sin(a) * 0.36)).children.at(-1)!.rotation.z = -Math.cos(a) * 1.1;
+  }
+  for (const [x, z, r2] of [[-0.2, 0.08, 0.08], [0.22, 0.12, 0.07], [0, 0.22, 0.06]]) root.add(mesh(new THREE.SphereGeometry(r2, 8, 6), dark, x, 0.57, z));
+  // Grumpy mouth and eyes on stalks
+  const mouth = mesh(new THREE.TorusGeometry(0.12, 0.022, 6, 12, Math.PI), black, 0, 0.3, -0.42);
+  root.add(mouth);
   for (const s of [-1, 1]) {
-    const stalk = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 6), dark, s * 0.17, 0.6, -0.25);
-    root.add(stalk);
-    root.add(mesh(new THREE.SphereGeometry(0.075, 10, 8), white, s * 0.17, 0.72, -0.26));
-    root.add(mesh(new THREE.SphereGeometry(0.04, 8, 6), black, s * 0.17, 0.72, -0.32));
+    root.add(mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.24, 8), shell, s * 0.17, 0.62, -0.25));
+    root.add(mesh(new THREE.SphereGeometry(0.105, 14, 10), white, s * 0.17, 0.78, -0.26));
+    root.add(mesh(new THREE.SphereGeometry(0.05, 10, 8), black, s * 0.16, 0.78, -0.345));
+    const lid = mesh(new THREE.SphereGeometry(0.112, 14, 6, 0, Math.PI * 2, 0, Math.PI * 0.42), shell, s * 0.17, 0.785, -0.26);
+    lid.rotation.set(-0.35, 0, s * 0.35);
+    root.add(lid);
   }
 
   const claw = (s: number) => {
     const g = new THREE.Group();
-    g.position.set(s * 0.52, 0.45, -0.28);
-    g.add(mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.3, 6), dark, 0, -0.04, 0.0));
-    const pincer = mesh(new THREE.SphereGeometry(0.2, 12, 10), shell, s * 0.12, 0.17, -0.06);
-    pincer.scale.set(1, 0.8, 0.8);
-    g.add(pincer);
-    const notch = mesh(new THREE.ConeGeometry(0.08, 0.2, 6), dark, s * 0.12, 0.34, -0.06);
-    g.add(notch);
+    g.position.set(s * 0.6, 0.36, -0.22);
+    const arm = mesh(new THREE.CapsuleGeometry(0.07, 0.2, 4, 8), dark, s * 0.08, 0.04, -0.06);
+    arm.rotation.z = -s * 0.9;
+    g.add(arm);
+    // Fat pincer: palm, upper and lower finger with a gap between
+    const palm = mesh(new THREE.SphereGeometry(0.2, 16, 12), shell, s * 0.24, 0.12, -0.14);
+    palm.scale.set(1, 0.85, 1.1);
+    g.add(palm);
+    for (const u of [-1, 1]) {
+      const finger = mesh(new THREE.ConeGeometry(0.1, 0.34, 8), u > 0 ? shell : dark, s * 0.24, 0.12 + u * 0.1, -0.38);
+      finger.rotation.x = -Math.PI / 2 - u * 0.28;
+      g.add(finger);
+    }
     root.add(g);
     return g;
   };
@@ -249,57 +397,99 @@ export function makeCrab(color = 0xd8372a, darkColor = 0x9c2218): CrabRig {
 
   for (const s of [-1, 1]) {
     for (let i = 0; i < 3; i++) {
-      const leg = mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.4, 5), dark, s * 0.5, 0.14, -0.12 + i * 0.17);
-      leg.rotation.z = s * 1.0;
-      root.add(leg);
+      const upper = mesh(new THREE.CapsuleGeometry(0.04, 0.24, 3, 6), shell, s * 0.62, 0.32, -0.05 + i * 0.17);
+      upper.rotation.z = s * 1.1;
+      const lower = mesh(new THREE.ConeGeometry(0.04, 0.32, 6), dark, s * 0.78, 0.15, -0.05 + i * 0.17);
+      lower.rotation.z = Math.PI + s * 0.2;
+      root.add(upper, lower);
     }
   }
-  return { root, clawL, clawR };
+  // The body becomes one mesh; the claws stay separate because they move
+  root.remove(clawL, clawR);
+  const shellMesh = bake(root, { material: crabMat });
+  const rig = new THREE.Group();
+  rig.add(shellMesh);
+  for (const c of [clawL, clawR]) {
+    const at = c.position.clone();
+    c.position.set(0, 0, 0);
+    const one = bake(c, { material: crabMat });
+    c.clear();
+    c.add(one);
+    c.position.copy(at);
+    rig.add(c);
+  }
+  return { root: rig, clawL, clawR };
 }
 
 // --- Level decoration ---
 
-export function makeTree(rand: () => number): THREE.Group {
+export function makeTree(rand: () => number): THREE.Object3D {
   const g = new THREE.Group();
-  const trunkH = 4 + rand() * 3;
-  const trunkMat = std(0x7a5532);
-  const trunk = mesh(new THREE.CylinderGeometry(0.28, 0.4, trunkH, 8), trunkMat, 0, trunkH / 2, 0);
-  trunk.rotation.z = (rand() - 0.5) * 0.18;
-  g.add(trunk);
-  // rings on the trunk
-  for (let y = 0.6; y < trunkH; y += 0.7) {
-    const ring = mesh(new THREE.TorusGeometry(0.34 - (y / trunkH) * 0.08, 0.04, 5, 10), std(0x5d3f22), 0, y, 0);
-    ring.rotation.x = Math.PI / 2;
-    ring.castShadow = false;
+  const trunkH = 4.5 + rand() * 3;
+  const lean = (rand() - 0.5) * 0.9;
+  // The trunk is a stack of flared rings that curves a little
+  const RINGS = 13;
+  const at = (t: number) => new THREE.Vector3(lean * t * t, trunkH * t, 0);
+  const bark = [std(0x8a6238), std(0x745029), std(0x9a7044)];
+  for (let i = 0; i < RINGS; i++) {
+    const r = 0.42 - (i / RINGS) * 0.18 + (i === 0 ? 0.12 : 0);
+    const p = at((i + 0.5) / RINGS);
+    const ring = mesh(new THREE.CylinderGeometry(r * 1.18, r * 0.86, (trunkH / RINGS) * 1.12, 10), bark[i % 3], p.x, p.y, 0);
+    ring.rotation.set((rand() - 0.5) * 0.12, rand() * 6, -lean * 0.12);
     g.add(ring);
   }
-  const leafMat = std(0x2f9a3f, { side: THREE.DoubleSide });
-  const leafMat2 = std(0x42b24d, { side: THREE.DoubleSide });
-  const fronds = 7;
-  for (let i = 0; i < fronds; i++) {
-    const a = (i / fronds) * Math.PI * 2 + rand();
-    const leaf = mesh(new THREE.SphereGeometry(1, 10, 6), i % 2 ? leafMat : leafMat2);
-    leaf.scale.set(1.9, 0.07, 0.5);
-    const pivot = new THREE.Group();
-    pivot.position.set(0, trunkH, 0);
-    leaf.position.set(1.7, 0, 0);
-    pivot.add(leaf);
-    pivot.rotation.y = a;
-    pivot.rotation.z = -0.35 - rand() * 0.25;
-    g.add(pivot);
+  const top = at(1);
+  const nut = std(0x5a3a1c);
+  for (let i = 0; i < 4; i++) g.add(mesh(new THREE.SphereGeometry(0.21, 10, 8), nut, top.x + Math.cos(i * 1.6) * 0.33, trunkH - 0.22, Math.sin(i * 1.6) * 0.33));
+  // Fronds: a curved stem with narrow leaflets hanging from both sides
+  const greens = [std(0x3f8f34), std(0x5fae3c), std(0x2f7a34)];
+  const FRONDS = 10;
+  for (let i = 0; i < FRONDS; i++) {
+    const frond = new THREE.Group();
+    const L = 3 + rand() * 0.9;
+    const up = i % 2 ? 1.5 : 0.7;
+    const stem = (t: number) => new THREE.Vector3(L * t, up * t - (up + 1.5) * t * t, 0);
+    const mat = greens[i % 3];
+    for (let k = 1; k <= 13; k++) {
+      const t = k / 13;
+      const p = stem(t);
+      const len = 1.05 * Math.sin(Math.PI * Math.min(1, 0.18 + t * 0.78));
+      for (const s of [-1, 1]) {
+        const blade = mesh(leafBlade(len, 0.1, 0.1, 0.6, 2, 0xffffff, 0xffffff), mat, p.x, p.y, 0);
+        blade.rotation.y = -s * 1.05;
+        frond.add(blade);
+      }
+      if (k % 3 !== 1) continue;
+      const q = stem(Math.max(0, k - 3) / 13);
+      const piece = mesh(new THREE.CylinderGeometry(0.03, 0.04, p.distanceTo(q) * 1.05, 3, 1, true), greens[1], (p.x + q.x) / 2, (p.y + q.y) / 2, 0);
+      piece.rotation.z = Math.atan2(p.y - q.y, p.x - q.x) - Math.PI / 2;
+      frond.add(piece);
+    }
+    frond.position.set(top.x, trunkH, 0);
+    frond.rotation.y = (i / FRONDS) * Math.PI * 2 + rand() * 0.4;
+    g.add(frond);
   }
-  return g;
+  return bake(g, { material: palmMat });
 }
 
-export function makeBush(rand: () => number): THREE.Group {
+const palmMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+
+export function makeBush(rand: () => number, flower = 0): THREE.Object3D {
   const g = new THREE.Group();
   const mat = std(0x2c8a3a);
   const mat2 = std(0x3fa84a);
-  for (let i = 0; i < 4; i++) {
-    const r = 0.5 + rand() * 0.5;
-    g.add(mesh(new THREE.SphereGeometry(r, 10, 8), i % 2 ? mat : mat2, (rand() - 0.5) * 1.2, r * 0.7, (rand() - 0.5) * 1.2));
+  const petal = flower ? std(flower) : null;
+  for (let i = 0; i < 6; i++) {
+    const r = 0.4 + rand() * 0.5;
+    const x = (rand() - 0.5) * 1.6;
+    const z = (rand() - 0.5) * 1.6;
+    g.add(mesh(new THREE.IcosahedronGeometry(r, 1), i % 2 ? mat : mat2, x, r * 0.7, z));
+    if (petal) {
+      const a = rand() * 6.28;
+      g.add(mesh(new THREE.IcosahedronGeometry(0.12, 0), petal, x + Math.cos(a) * r * 0.7, r * 1.35, z + Math.sin(a) * r * 0.7));
+    }
   }
-  return g;
+  return bake(g, { flat: true });
 }
 
 export type WallStyle = 'jungle' | 'temple' | 'swamp' | 'rock' | 'lava' | 'ice' | 'garden' | 'dark' | 'reef';
@@ -437,96 +627,156 @@ function wallTex(style: WallStyle): THREE.CanvasTexture {
       ? plainWallTexture(style)
       : style === 'jungle'
       ? canvasTexture(256, (g, s) => {
-          g.fillStyle = '#b98a4e';
+          // Weathered grey-green stone with carved relief, moss creeping down
+          g.fillStyle = '#7d8a7a';
           g.fillRect(0, 0, s, s);
-          g.strokeStyle = '#6d4a22';
-          g.lineWidth = 6;
-          g.strokeRect(3, 3, s - 6, s - 6);
-          // carved glyphs: a spiral, steps and an eye
-          g.lineWidth = 8;
-          g.beginPath();
-          g.moveTo(s / 2, s / 2);
-          for (let i = 1; i < 18; i++) {
-            const a = i * 0.9;
-            const r = i * 5.5;
-            g.lineTo(s / 2 + Math.cos(a) * r, s / 2 + Math.sin(a) * r);
+          for (let i = 0; i < 900; i++) {
+            const v = Math.random() < 0.5 ? '20,30,25' : '210,220,190';
+            g.fillStyle = `rgba(${v},${Math.random() * 0.14})`;
+            g.fillRect(Math.random() * s, Math.random() * s, 1 + Math.random() * 5, 1 + Math.random() * 4);
           }
-          g.stroke();
-          g.fillStyle = '#6d4a22';
-          for (let i = 0; i < 5; i++) g.fillRect(24 + i * 14, s - 30 - i * 10, 14, 10 + i * 10);
-          g.beginPath();
-          g.arc(s - 50, 50, 14, 0, Math.PI * 2);
-          g.fill();
+          // Each line twice: a light lip next to a dark groove reads as depth
+          const carve = (draw: () => void, width: number) => {
+            for (const [dx, dy, style2] of [[2, 2, 'rgba(220,230,200,0.75)'], [0, 0, '#313c36']] as const) {
+              g.save();
+              g.translate(dx, dy);
+              g.strokeStyle = style2;
+              g.lineWidth = width;
+              g.beginPath();
+              draw();
+              g.stroke();
+              g.restore();
+            }
+          };
+          carve(() => g.rect(4, 4, s - 8, s - 8), 7);
+          carve(() => g.rect(22, 22, s - 44, s - 44), 5);
+          carve(() => {
+            // square spiral
+            let x = 128;
+            let y = 128;
+            g.moveTo(x, y);
+            for (let i = 1; i < 10; i++) {
+              const l = i * 15;
+              if (i % 4 === 1) x += l;
+              else if (i % 4 === 2) y += l;
+              else if (i % 4 === 3) x -= l;
+              else y -= l;
+              g.lineTo(Math.max(36, Math.min(s - 36, x)), Math.max(36, Math.min(s - 36, y)));
+            }
+          }, 9);
+          for (let i = 0; i < 40; i++) {
+            const x = Math.random() * s;
+            const h = 10 + Math.random() * Math.random() * 90;
+            const grad = g.createLinearGradient(0, 0, 0, h);
+            grad.addColorStop(0, 'rgba(70,110,40,0.55)');
+            grad.addColorStop(1, 'rgba(70,110,40,0)');
+            g.fillStyle = grad;
+            g.fillRect(x, 0, 6 + Math.random() * 14, h);
+          }
         })
-      : canvasTexture(256, (g, s) => {
-          // Sandstone with a painted band and hieroglyphs, like an Egyptian-style hall
-          g.fillStyle = '#d2a35c';
+      : canvasTexture(512, (g, s) => {
+          // One tile covers about 8 x 8 units: big slabs of red sandstone with carved panels
+          g.fillStyle = '#b87840';
           g.fillRect(0, 0, s, s);
-          for (let i = 0; i < 400; i++) {
-            g.fillStyle = `rgba(120,80,30,${Math.random() * 0.12})`;
-            g.fillRect(Math.random() * s, Math.random() * s, 3, 3);
+          for (let i = 0; i < 60; i++) {
+            const x = Math.random() * s;
+            const y = Math.random() * s;
+            const r = 30 + Math.random() * 80;
+            const grad = g.createRadialGradient(x, y, 0, x, y, r);
+            grad.addColorStop(0, Math.random() < 0.5 ? 'rgba(225,165,95,0.25)' : 'rgba(110,50,20,0.22)');
+            grad.addColorStop(1, 'rgba(0,0,0,0)');
+            g.fillStyle = grad;
+            g.fillRect(x - r, y - r, r * 2, r * 2);
           }
-          g.fillStyle = '#2f8f5a';
-          g.fillRect(0, 0, s, 14);
-          g.fillStyle = '#c0392b';
-          g.fillRect(0, 14, s, 8);
-          g.fillStyle = '#e8c03a';
-          g.fillRect(0, 22, s, 5);
-          g.strokeStyle = '#6a4318';
-          g.fillStyle = '#6a4318';
-          g.lineWidth = 6;
-          // eye of the god
-          g.beginPath();
-          g.ellipse(70, 90, 32, 16, 0, 0, Math.PI * 2);
-          g.stroke();
-          g.beginPath();
-          g.arc(70, 90, 8, 0, Math.PI * 2);
-          g.fill();
-          g.beginPath();
-          g.moveTo(70, 106);
-          g.lineTo(60, 140);
-          g.stroke();
-          // ankh
-          g.beginPath();
-          g.ellipse(180, 80, 14, 20, 0, 0, Math.PI * 2);
-          g.stroke();
-          g.beginPath();
-          g.moveTo(180, 100);
-          g.lineTo(180, 170);
-          g.moveTo(155, 124);
-          g.lineTo(205, 124);
-          g.stroke();
-          // wavy water and bird
-          g.beginPath();
-          for (let x = 20; x < 120; x += 10) g.lineTo(x, 190 + ((x / 10) % 2) * 10);
-          g.stroke();
-          g.beginPath();
-          g.moveTo(150, 215);
-          g.lineTo(175, 195);
-          g.lineTo(205, 215);
-          g.lineTo(175, 225);
-          g.closePath();
-          g.stroke();
-          g.strokeStyle = 'rgba(90,55,20,0.5)';
-          g.lineWidth = 3;
-          g.strokeRect(2, 2, s - 4, s - 4);
+          for (let i = 0; i < 5000; i++) {
+            g.fillStyle = Math.random() < 0.5 ? `rgba(80,36,12,${Math.random() * 0.22})` : `rgba(255,214,150,${Math.random() * 0.16})`;
+            g.fillRect(Math.random() * s, Math.random() * s, 1 + Math.random() * 2, 1 + Math.random() * 2);
+          }
+          // A groove with a lit lower lip looks chiselled, and the bump map follows it
+          const carve = (width: number, draw: () => void, fill?: string) => {
+            g.lineJoin = g.lineCap = 'round';
+            g.save();
+            g.translate(1.5, 2);
+            g.strokeStyle = 'rgba(255,212,150,0.7)';
+            g.lineWidth = width;
+            g.beginPath();
+            draw();
+            g.stroke();
+            g.restore();
+            g.strokeStyle = '#4e2610';
+            g.beginPath();
+            draw();
+            if (fill) {
+              g.fillStyle = fill;
+              g.fill();
+            }
+            g.stroke();
+          };
+          // Joints between the slabs: one glyph column, one tall figure slab, two plain blocks
+          for (const x of [2, 150, 180, 372]) carve(5, () => (g.moveTo(x, 0), g.lineTo(x, s)));
+          for (const y of [170, 340]) carve(5, () => (g.moveTo(372, y), g.lineTo(s, y)));
+          carve(5, () => (g.moveTo(180, 400), g.lineTo(372, 400)));
+          const paint = ['#5a8f86', '#b8452a', '#d8a83a', undefined, undefined];
+          const glyphs: ((x: number, y: number) => void)[] = [
+            (x, y) => (g.ellipse(x, y - 20, 13, 17, 0, 0, 7), g.moveTo(x, y - 3), g.lineTo(x, y + 34), g.moveTo(x - 22, y + 8), g.lineTo(x + 22, y + 8)),
+            (x, y) => (g.ellipse(x, y - 4, 28, 13, 0, 0, 7), g.moveTo(x + 8, y - 4), g.arc(x, y - 4, 8, 0, 7), g.moveTo(x - 4, y + 9), g.lineTo(x - 12, y + 30), g.moveTo(x + 8, y + 9), g.quadraticCurveTo(x + 14, y + 26, x + 26, y + 22)),
+            (x, y) => { g.moveTo(x - 30, y); for (let k = 0; k <= 6; k++) g.lineTo(x - 30 + k * 10, y + (k % 2 ? -9 : 9)); },
+            (x, y) => (g.moveTo(x - 24, y + 24), g.lineTo(x, y - 22), g.lineTo(x + 24, y + 24), g.closePath()),
+            (x, y) => (g.moveTo(x - 26, y + 14), g.quadraticCurveTo(x - 10, y - 26, x + 12, y - 18), g.lineTo(x + 26, y - 12), g.lineTo(x + 12, y - 6), g.quadraticCurveTo(x + 12, y + 14, x - 26, y + 14), g.moveTo(x - 2, y + 14), g.lineTo(x - 2, y + 28), g.moveTo(x + 6, y + 13), g.lineTo(x + 6, y + 28)),
+            (x, y) => (g.rect(x - 22, y - 20, 44, 40), g.moveTo(x - 22, y), g.lineTo(x + 22, y)),
+            (x, y) => (g.arc(x, y, 20, 0, 7), g.moveTo(x + 8, y), g.arc(x, y, 8, 0, 7)),
+          ];
+          for (let i = 0; i < 7; i++) carve(6, () => glyphs[i](76, 42 + i * 72), paint[i % 5]);
+          for (let i = 0; i < 2; i++) for (let k = 0; k < 2; k++) carve(5, () => glyphs[(i * 3 + k * 2 + 1) % 7](410 + k * 62, 86 + i * 340), paint[(i + k + 1) % 5]);
+          // The big slab: a standing figure with a staff, seen from the side like in Egyptian reliefs
+          carve(6, () => g.ellipse(276, 112, 24, 28, 0, 0, 7), '#8a4a26');
+          carve(6, () => (g.moveTo(248, 96), g.lineTo(262, 52), g.lineTo(300, 60), g.lineTo(304, 100)), '#5a8f86');
+          carve(6, () => (g.moveTo(234, 150), g.lineTo(318, 150), g.lineTo(298, 246), g.lineTo(254, 246), g.closePath()), '#8a4a26');
+          carve(6, () => (g.moveTo(250, 246), g.lineTo(302, 246), g.lineTo(326, 312), g.lineTo(236, 312), g.closePath()), '#d8a83a');
+          carve(8, () => (g.moveTo(256, 312), g.lineTo(250, 380), g.lineTo(230, 382), g.moveTo(304, 312), g.lineTo(316, 380), g.lineTo(294, 382)));
+          carve(8, () => (g.moveTo(236, 154), g.lineTo(214, 206), g.lineTo(206, 170), g.moveTo(318, 154), g.lineTo(334, 220)));
+          carve(6, () => (g.moveTo(206, 96), g.lineTo(206, 384)));
+          for (let y = 420; y < s; y += 26) carve(4, () => (g.moveTo(196, y), g.lineTo(356, y)));
+          // Soot and shade gathered at the foot of the wall
+          const grad = g.createLinearGradient(0, 0, 0, s);
+          grad.addColorStop(0, 'rgba(60,20,10,0.35)');
+          grad.addColorStop(0.3, 'rgba(60,20,10,0)');
+          grad.addColorStop(0.75, 'rgba(50,16,6,0)');
+          grad.addColorStop(1, 'rgba(50,16,6,0.4)');
+          g.fillStyle = grad;
+          g.fillRect(0, 0, s, s);
         });
   wallTexCache.set(style, tex);
   return tex;
 }
 
 export function makeWallBlock(w: number, h: number, d: number, style: WallStyle = 'jungle'): THREE.Mesh {
-  const tex = wallTex(style).clone();
-  tex.needsUpdate = true;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(Math.max(1, Math.round(d / 2.5)), Math.max(1, Math.round(h / 2.5)));
-  const face = () => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 });
+  // Each pair of sides gets its own tiling, so the pattern is never stretched
+  const glows = style === 'lava' || style === 'dark';
+  const face = (length: number) => {
+    const tex = wallTex(style).clone();
+    tex.needsUpdate = true;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    const tile = style === 'temple' ? Math.max(8, Math.min(h, 11)) : 2.5;
+    tex.repeat.set(Math.max(1, Math.round(length / tile)), Math.max(1, Math.round(h / tile)));
+    if (style === 'ice') return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35 });
+    return new THREE.MeshLambertMaterial({
+      map: tex,
+      bumpMap: tex,
+      bumpScale: 3,
+      emissive: glows ? 0xffffff : 0x000000,
+      emissiveMap: glows ? tex : null,
+      emissiveIntensity: style === 'lava' ? 0.35 : 0.12,
+    });
+  };
+  const sideX = face(d);
+  const sideZ = face(w);
   const cap = () =>
     new THREE.MeshStandardMaterial({
-      color: style === 'jungle' ? 0x9a7240 : style === 'temple' ? 0xb98a4a : WALL_PALETTES[style].line,
+      color: style === 'jungle' ? 0x5f7058 : style === 'temple' ? 0xb98a4a : WALL_PALETTES[style].line,
       roughness: 0.9,
     });
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [face(), face(), cap(), cap(), face(), face()]);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [sideX, sideX, cap(), cap(), sideZ, sideZ]);
   m.castShadow = true;
   m.receiveShadow = true;
   return m;
@@ -546,7 +796,7 @@ const GROUND_PALETTES: Record<Exclude<GroundStyle, 'sand' | 'tile'>, { base: str
 
 const groundTexCache = new Map<GroundStyle, THREE.CanvasTexture>();
 
-function groundTex(style: GroundStyle): THREE.CanvasTexture {
+export function groundTex(style: GroundStyle): THREE.CanvasTexture {
   const hit = groundTexCache.get(style);
   if (hit) return hit;
   const tex = canvasTexture(256, (g, s) => {
@@ -567,19 +817,47 @@ function groundTex(style: GroundStyle): THREE.CanvasTexture {
         g.strokeRect(2, s / 2 + 2, s / 2 - 4, s / 2 - 4);
       }
     } else if (style === 'sand') {
-      g.fillStyle = '#d9b46c';
+      g.fillStyle = '#c79a5c';
       g.fillRect(0, 0, s, s);
-      for (let i = 0; i < 900; i++) {
-        const v = 170 + Math.random() * 60;
-        g.fillStyle = `rgba(${v},${v - 30},${v - 90},0.35)`;
-        g.fillRect(Math.random() * s, Math.random() * s, 2 + Math.random() * 3, 2 + Math.random() * 3);
+      // Soft patches of lighter and darker earth, wrapped so the tile has no seam
+      const wrapped = (x: number, y: number, r: number, draw: (x: number, y: number) => void) => {
+        for (const ox of [0, s, -s]) for (const oy of [0, s, -s]) if (x + ox > -r && x + ox < s + r && y + oy > -r && y + oy < s + r) draw(x + ox, y + oy);
+      };
+      for (let i = 0; i < 46; i++) {
+        const r = 14 + Math.random() * 34;
+        const tone = Math.random() < 0.5 ? '232,190,120' : '140,96,48';
+        wrapped(Math.random() * s, Math.random() * s, r, (x, y) => {
+          const grad = g.createRadialGradient(x, y, 0, x, y, r);
+          grad.addColorStop(0, `rgba(${tone},0.28)`);
+          grad.addColorStop(1, `rgba(${tone},0)`);
+          g.fillStyle = grad;
+          g.fillRect(x - r, y - r, r * 2, r * 2);
+        });
       }
-      g.strokeStyle = 'rgba(120,85,40,0.25)';
-      g.lineWidth = 2;
-      for (let i = 0; i < 14; i++) {
-        g.beginPath();
-        g.arc(Math.random() * s, Math.random() * s, 6 + Math.random() * 10, 0, Math.PI * 2);
-        g.stroke();
+      for (let i = 0; i < 2600; i++) {
+        const v = Math.random();
+        g.fillStyle = v < 0.5 ? `rgba(90,58,26,${Math.random() * 0.3})` : `rgba(250,220,160,${Math.random() * 0.25})`;
+        g.fillRect(Math.random() * s, Math.random() * s, 0.6 + Math.random() * 1.6, 0.6 + Math.random() * 1.6);
+      }
+      // Half-buried pebbles: shadow, stone, highlight
+      for (let i = 0; i < 26; i++) {
+        const r = 1.6 + Math.random() * Math.random() * 6;
+        const v = 120 + Math.random() * 70;
+        const turn = Math.random() * 3;
+        wrapped(Math.random() * s, Math.random() * s, r * 2, (x, y) => {
+          g.fillStyle = 'rgba(60,34,12,0.5)';
+          g.beginPath();
+          g.ellipse(x + r * 0.2, y + r * 0.35, r * 1.3, r, turn, 0, Math.PI * 2);
+          g.fill();
+          g.fillStyle = `rgb(${v},${v * 0.84},${v * 0.62})`;
+          g.beginPath();
+          g.ellipse(x, y, r * 1.2, r * 0.85, turn, 0, Math.PI * 2);
+          g.fill();
+          g.fillStyle = 'rgba(255,240,200,0.35)';
+          g.beginPath();
+          g.ellipse(x - r * 0.3, y - r * 0.3, r * 0.55, r * 0.35, turn, 0, Math.PI * 2);
+          g.fill();
+        });
       }
     } else {
       g.fillStyle = '#e6cc92';
@@ -600,6 +878,48 @@ function groundTex(style: GroundStyle): THREE.CanvasTexture {
   return tex;
 }
 
+let cliffTex: THREE.CanvasTexture | null = null;
+
+/** Grey layered rock, tinted by the material: the sides of the path seen across a pit. */
+function cliffTexture(): THREE.CanvasTexture {
+  if (cliffTex) return cliffTex;
+  cliffTex = canvasTexture(256, (g, s) => {
+    g.fillStyle = '#b0b0b0';
+    g.fillRect(0, 0, s, s);
+    let y = 0;
+    while (y < s) {
+      const h = 18 + Math.random() * 30;
+      const v = 130 + Math.random() * 90;
+      g.fillStyle = `rgb(${v},${v},${v})`;
+      g.fillRect(0, y, s, h);
+      // cracks between the stones of a layer
+      g.strokeStyle = 'rgba(40,40,40,0.6)';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(0, y);
+      g.lineTo(s, y);
+      for (let x = Math.random() * 40; x < s; x += 30 + Math.random() * 50) {
+        g.moveTo(x, y);
+        g.lineTo(x + Math.random() * 8 - 4, y + h);
+      }
+      g.stroke();
+      y += h;
+    }
+    for (let i = 0; i < 700; i++) {
+      const v = Math.random() < 0.5 ? 0 : 255;
+      g.fillStyle = `rgba(${v},${v},${v},${Math.random() * 0.12})`;
+      g.fillRect(Math.random() * s, Math.random() * s, 2 + Math.random() * 4, 2 + Math.random() * 3);
+    }
+    // darker towards the bottom
+    const grad = g.createLinearGradient(0, 0, 0, s);
+    grad.addColorStop(0, 'rgba(0,0,0,0)');
+    grad.addColorStop(1, 'rgba(0,0,0,0.6)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, s, s);
+  });
+  return cliffTex;
+}
+
 /** A slab of path: textured top, earth or stone sides, a coloured trim along its long edges. */
 export function makeSlab(
   x0: number,
@@ -609,7 +929,8 @@ export function makeSlab(
   top: number,
   thick = 3,
   ground: GroundStyle = 'sand',
-  trimColor = 0x3f9a3c
+  trimColor = 0x3f9a3c,
+  trimmed = true
 ): THREE.Group {
   const w = x1 - x0;
   const d = z1 - z0;
@@ -618,21 +939,55 @@ export function makeSlab(
   tex.needsUpdate = true;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(Math.max(1, w / 4), Math.max(1, d / 4));
-  const side = new THREE.MeshStandardMaterial({
-    color: ground === 'sand' ? 0x7b5a34 : ground === 'tile' ? 0x9a7a48 : GROUND_PALETTES[ground].side,
-    roughness: 1,
+  const sideColor = ground === 'sand' ? 0x7b5a34 : ground === 'tile' ? 0x9a7a48 : GROUND_PALETTES[ground].side;
+  const cliff = (length: number) => {
+    const ct = cliffTexture().clone();
+    ct.needsUpdate = true;
+    ct.wrapS = ct.wrapT = THREE.RepeatWrapping;
+    ct.repeat.set(Math.max(1, Math.round(length / 4)), 1);
+    return new THREE.MeshLambertMaterial({ color: new THREE.Color(sideColor).multiplyScalar(1.5), map: ct });
+  };
+  const sideX = cliff(d);
+  const sideZ = cliff(w);
+  const under = std(sideColor);
+  // Only polished floors pay for reflections
+  const topMat =
+    ground === 'ice' || ground === 'tile'
+      ? new THREE.MeshStandardMaterial({ map: tex, roughness: ground === 'ice' ? 0.18 : 0.42 })
+      : new THREE.MeshLambertMaterial({ map: tex });
+  const edges: Record<GroundStyle, number> = {
+    sand: 0x4a4a1e, tile: 0x8a5a26, mud: 0x2c3014, rock: 0x4a4640, lava: 0x1a0c08, ice: 0x8ac0e0, grass: 0x3f7a2a, dark: 0x151a28, coral: 0x9a6a58,
+  };
+  weathered(topMat, {
+    cx: (x0 + x1) / 2,
+    half: w / 2,
+    edge: edges[ground],
+    shade: ground === 'sand' ? 0.75 : ground === 'mud' ? 0.55 : ground === 'coral' ? 0.35 : 0,
+    blotch: ground === 'ice' || ground === 'dark' ? 0.12 : 0.28,
   });
-  const topMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 });
-  const block = new THREE.Mesh(new THREE.BoxGeometry(w, thick, d), [side, side, topMat, side, side, side]);
+  const block = new THREE.Mesh(new THREE.BoxGeometry(w, thick, d), [sideX, sideX, topMat, under, sideZ, sideZ]);
   block.position.set((x0 + x1) / 2, top - thick / 2, (z0 + z1) / 2);
   block.receiveShadow = true;
   block.castShadow = true;
   g.add(block);
-  const trim = std(trimColor);
+  const trim = std(trimColor, ground === 'lava' ? { emissive: trimColor, emissiveIntensity: 0.9 } : {});
+  if (!trimmed) return g;
+  if (ground === 'tile') {
+    // Painted mouldings stepping up the foot of the wall
+    [[0.62, 0.12, 0x2f7a4c], [0.42, 0.26, 0xd8a83a], [0.22, 0.42, 0x8a2f1c]].forEach(([wide, high, color]) => {
+      for (const [edge, s] of [[x0, 1], [x1, -1]]) {
+        const band = mesh(new RoundedBoxGeometry(wide, high, d, 2, 0.04), std(color, { roughness: 0.55 }), edge + (s * wide) / 2, top + high / 2 - 0.02, (z0 + z1) / 2);
+        band.receiveShadow = true;
+        g.add(band);
+      }
+    });
+    return g;
+  }
   for (const gx of [x0 + 0.2, x1 - 0.2]) {
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.14, d), trim);
-    strip.position.set(gx, top + 0.01, (z0 + z1) / 2);
+    const strip = new THREE.Mesh(new RoundedBoxGeometry(0.5, 0.3, d, 2, 0.12), trim);
+    strip.position.set(gx, top - 0.06, (z0 + z1) / 2);
     strip.receiveShadow = true;
+    strip.castShadow = true;
     g.add(strip);
   }
   return g;
@@ -679,17 +1034,6 @@ export function makeGoal(): THREE.Group {
   return g;
 }
 
-export function skyTexture(top: string, mid: string, bottom: string): THREE.CanvasTexture {
-  return canvasTexture(256, (g, s) => {
-    const grad = g.createLinearGradient(0, 0, 0, s);
-    grad.addColorStop(0, top);
-    grad.addColorStop(0.55, mid);
-    grad.addColorStop(1, bottom);
-    g.fillStyle = grad;
-    g.fillRect(0, 0, s, s);
-  });
-}
-
 /** A stone block that sweeps across the corridor; jump over it or time it. Origin at its base centre. */
 export function makeCrusher(w: number, h: number, d: number, style: WallStyle = 'temple'): THREE.Group {
   const g = new THREE.Group();
@@ -716,20 +1060,22 @@ export function makeCrusher(w: number, h: number, d: number, style: WallStyle = 
 export function makeTorch(): THREE.Group {
   const g = new THREE.Group();
   g.add(mesh(new THREE.CylinderGeometry(0.07, 0.1, 0.8, 6), std(0x5a3a1c), 0, 0, 0));
-  const flame = new THREE.Mesh(
-    new THREE.SphereGeometry(0.2, 10, 8),
-    new THREE.MeshBasicMaterial({ color: 0xffb347 })
-  );
-  flame.position.y = 0.55;
-  flame.scale.y = 1.4;
+  const cup = mesh(new THREE.CylinderGeometry(0.17, 0.1, 0.2, 10), std(0x4a3a30, { roughness: 0.5, metalness: 0.4 }), 0, 0.42, 0);
+  g.add(cup);
+  // Soft sprites: a white-hot core inside an orange flame inside a wide glow
+  const puff = (color: number, boost: number, w: number, h: number, y: number, opacity: number) => {
+    const sp = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: softDotTexture(), color: new THREE.Color(color).multiplyScalar(boost), transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    sp.scale.set(w, h, 1);
+    sp.position.y = y;
+    return sp;
+  };
+  const flame = new THREE.Group();
+  flame.position.y = 0.5;
   flame.name = 'flame';
-  g.add(flame);
-  const glow = new THREE.Mesh(
-    new THREE.SphereGeometry(0.42, 10, 8),
-    new THREE.MeshBasicMaterial({ color: 0xff8c1a, transparent: true, opacity: 0.25 })
-  );
-  glow.position.y = 0.55;
-  g.add(glow);
+  flame.add(puff(0xff6a10, 1.6, 0.55, 0.95, 0.28, 0.9), puff(0xffd070, 1.8, 0.28, 0.5, 0.16, 1));
+  g.add(flame, puff(0xff7a20, 0.8, 1.5, 1.7, 0.75, 0.4));
   return g;
 }
 
@@ -739,17 +1085,19 @@ export function makeSpikes(w: number, d: number, palette: [number, number, numbe
   g.add(mesh(new THREE.BoxGeometry(w, 0.12, d), std(palette[0]), 0, 0.06, 0));
   const spike = new THREE.ConeGeometry(0.17, 0.75, 6);
   const mat = std(palette[1], { roughness: 0.5 });
-  const tip = std(palette[2], { roughness: 0.5, emissive: palette[2], emissiveIntensity: 0.15 });
+  const tip = std(palette[2]);
   const cols = Math.max(1, Math.floor(w / 0.55));
   const rows = Math.max(1, Math.floor(d / 0.55));
   for (let i = 0; i < cols; i++) {
     for (let j = 0; j < rows; j++) {
       const x = -w / 2 + ((i + 0.5) * w) / cols;
       const z = -d / 2 + ((j + 0.5) * d) / rows;
-      g.add(mesh(spike, (i + j) % 5 === 0 ? tip : mat, x, 0.12 + 0.375, z));
+      g.add(mesh(spike.clone(), (i + j) % 5 === 0 ? tip : mat, x, 0.12 + 0.375, z));
     }
   }
-  return g;
+  const strip = new THREE.Group();
+  strip.add(bake(g));
+  return strip;
 }
 
 /** A floating stone block that slides. Origin at the centre of its top face. */

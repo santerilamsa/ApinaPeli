@@ -3,11 +3,20 @@
  * the HUD (see Game3D.tsx); everything that happens in the world lives here.
  */
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { BANKS, BankShape, buildBanks } from './nature';
+import { windTime } from './surface';
+import { Air, makeBlobShadow, makeLiquid, makeSky, Puffs } from './fx';
 import { crateBox, crusherBox, LEVELS, LevelDef, MOVER_THICK, moverBox, slabBox } from './level';
 import { LevelRecord, loadRecords, saveResult } from './records';
 import { makeDecor } from './decor';
+import { BOSS_SPECS, BossEvents, BossState, bodyHurts, canSpinHit, hitBoss, isStomp, newBoss, stepBoss, touchesBoss, BossSpecies } from './boss';
+import { BossRig, makeBoss, poseBoss } from './bossmodel';
 import { NO_MODS } from './player';
-import { Theme3D, THEMES } from './themes3d';
+import { Theme3D, THEMES, ThemeId } from './themes3d';
 import { soundFX } from '../game/audio';
 import {
   CrabRig,
@@ -27,11 +36,48 @@ import {
   makeWallBlock,
   MonkeyRig,
   poseMonkey,
-  skyTexture,
 } from './models';
 import { Box, newPlayer, PLAYER, PlayerInput, PlayerState, stepPlayer } from './player';
 
 export type Phase = 'ready' | 'playing' | 'won' | 'dead';
+
+interface BossRt {
+  state: BossState;
+  rig: BossRig;
+  top: number;
+  arena: { x0: number; x1: number; z0: number; z1: number };
+  active: boolean;
+  flash: number;
+}
+
+interface ShotRt {
+  mesh: THREE.Mesh;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vz: number;
+  life: number;
+}
+
+interface WaveRt {
+  mesh: THREE.Mesh;
+  x: number;
+  z: number;
+  r: number;
+  speed: number;
+  max: number;
+}
+
+interface RockRt {
+  warn: THREE.Mesh;
+  mesh: THREE.Mesh;
+  x: number;
+  z: number;
+  delay: number;
+  t: number;
+  landed: boolean;
+}
 
 export interface HudState {
   phase: Phase;
@@ -48,6 +94,10 @@ export interface HudState {
   best: LevelRecord | null;
   /** True when the clear just now was the fastest so far. */
   newBest: boolean;
+  /** Boss fight: hit points left and in total, 0 when there is no boss. */
+  bossHp: number;
+  bossMax: number;
+  bossSpecies: BossSpecies | null;
 }
 
 const MAX_HEARTS = 3;
@@ -135,6 +185,11 @@ export class Engine3D {
   private solids: Box[] = [];
   private crates: CrateRt[] = [];
   private crabs: CrabRt[] = [];
+  private boss: BossRt | null = null;
+  private shots: ShotRt[] = [];
+  private waves: WaveRt[] = [];
+  private rocks: RockRt[] = [];
+  private bossRand = mulberry32(7);
   private bananas: BananaRt[] = [];
   private movers: MoverRt[] = [];
   private crushers: CrusherRt[] = [];
@@ -147,6 +202,26 @@ export class Engine3D {
   private best: LevelRecord | null = null;
   private newBest = false;
   private torches: THREE.Object3D[] = [];
+  private sky: ReturnType<typeof makeSky> | null = null;
+  private liquid: ReturnType<typeof makeLiquid> | null = null;
+  private air: Air | null = null;
+  private puffs = new Puffs();
+  private blob = makeBlobShadow();
+  private pmrem: THREE.PMREMGenerator;
+  private envMap: THREE.WebGLRenderTarget | null = null;
+  /** Bloom; null on phones and on computers that turned out too slow for it. */
+  private composer: EffectComposer | null = null;
+  private slowFrames = { time: 0, count: 0 };
+  private frameNo = 0;
+  /** While above zero the monkey flies off a stomped boss in this direction. */
+  private throwTime = 0;
+  private throwX = 0;
+  private throwZ = 0;
+  private stepDust = 0;
+  /** 1 right after a landing, fades to 0: the monkey squashes. */
+  private squash = 0;
+  private dustColor = new THREE.Color(0xe8dcc0);
+  private sparkColor = new THREE.Color(0xffd84a).multiplyScalar(1.8);
   private standingOn: Box | null = null;
   private checkpoints: CheckpointRt[] = [];
   private goal!: THREE.Group;
@@ -194,7 +269,11 @@ export class Engine3D {
     this.renderer = new THREE.WebGLRenderer({ antialias: !this.coarse, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.coarse ? 1.5 : 2));
     this.renderer.shadowMap.enabled = !this.coarse;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    // Neutral keeps the bright cartoon colours and only rolls off the highlights
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.pmrem = new THREE.PMREMGenerator(this.renderer);
     const canvas = this.renderer.domElement;
     canvas.style.cssText = 'display:block;width:100%;height:100%;touch-action:none;';
     container.appendChild(canvas);
@@ -207,7 +286,7 @@ export class Engine3D {
     this.sun = new THREE.DirectionalLight(0xfff0d0, 2.3);
     this.sun.castShadow = !this.coarse;
     const sh = this.sun.shadow;
-    sh.mapSize.set(2048, 2048);
+    sh.mapSize.set(1536, 1536);
     sh.camera.left = -22;
     sh.camera.right = 22;
     sh.camera.top = 22;
@@ -217,15 +296,16 @@ export class Engine3D {
     sh.bias = -0.0005;
     this.scene.add(this.sun, this.sun.target);
 
-    this.monkey = makeMonkey();
+    this.monkey = makeMonkey(!this.coarse);
     this.scene.add(this.monkey.root);
     this.spinRing = new THREE.Mesh(
       new THREE.TorusGeometry(0.9, 0.05, 6, 28),
-      new THREE.MeshBasicMaterial({ color: 0xfff2b0, transparent: true, opacity: 0.6 })
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffe070).multiplyScalar(2), transparent: true, opacity: 0.7 })
     );
     this.spinRing.rotation.x = Math.PI / 2;
     this.spinRing.visible = false;
     this.scene.add(this.spinRing);
+    this.scene.add(this.puffs.points, this.blob);
 
     this.scene.add(this.world);
     this.buildWorld();
@@ -236,22 +316,109 @@ export class Engine3D {
     this.resizeObs = new ResizeObserver(() => this.resize());
     this.resizeObs.observe(container);
     this.resize();
+    if (!this.coarse) this.chooseQuality();
     this.lastT = performance.now();
     this.raf = requestAnimationFrame(this.frame);
   }
 
   private resizeObs: ResizeObserver;
 
+  private setupBloom(): void {
+    const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+    this.composer = new EffectComposer(this.renderer, target);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    // Only things brighter than plain white glow: lava, flames, fireflies, the sun
+    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.45, 0.6, 1));
+    this.composer.addPass(new OutputPass());
+  }
+
+  /** Average milliseconds to draw one frame, waiting for the graphics card each time. */
+  private timeFrames(n: number): number {
+    const gl = this.renderer.getContext();
+    const px = new Uint8Array(4);
+    const draw = () => {
+      this.draw(0.016);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    };
+    draw(); // the first one also compiles shaders
+    const t = performance.now();
+    for (let i = 0; i < n; i++) draw();
+    return (performance.now() - t) / n;
+  }
+
+  /** Bloom only where there is time to spare; sharp pixels only where they are affordable. */
+  private chooseQuality(): void {
+    if (this.timeFrames(3) > 14) {
+      this.renderer.setPixelRatio(1);
+      this.resize();
+      return;
+    }
+    this.setupBloom();
+    this.resize();
+    if (this.timeFrames(3) > 10) this.dropBloom();
+  }
+
+  private dropBloom(): void {
+    this.composer?.dispose();
+    this.composer = null;
+  }
+
+  private draw(dt: number): void {
+    // Shadows every other frame: half the cost, no visible difference
+    this.renderer.shadowMap.needsUpdate = this.frameNo++ % 2 === 0;
+    if (this.composer) this.composer.render(dt);
+    else this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Turns effects off one at a time if this computer cannot keep up. */
+  private watchSpeed(ms: number): void {
+    if (this.phase !== 'playing' || ms > 400) return;
+    const s = this.slowFrames;
+    s.time += ms;
+    s.count += 1;
+    if (s.count < 60) return;
+    const avg = s.time / s.count;
+    s.time = s.count = 0;
+    if (avg < 26) return;
+    if (this.composer) {
+      this.dropBloom();
+    } else if (this.renderer.getPixelRatio() > 1) {
+      this.renderer.setPixelRatio(1);
+      this.resize();
+    } else if (avg > 34) {
+      this.sun.castShadow = false;
+    }
+  }
+
+  /** Frees the GPU memory of the previous level. */
+  private disposeWorld(): void {
+    this.world.traverse((o) => {
+      if (!(o instanceof THREE.Mesh || o instanceof THREE.Points)) return;
+      o.geometry.dispose();
+      const mats: THREE.Material[] = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        (m as THREE.MeshStandardMaterial).map?.dispose();
+        m.dispose();
+      }
+      if (o instanceof THREE.InstancedMesh) o.dispose();
+    });
+  }
+
   // ---------------------------------------------------------------- world
 
   private buildWorld(): void {
     // Remove a previous world (restart)
     this.scene.remove(this.world);
+    this.disposeWorld();
     this.world = new THREE.Group();
     this.scene.add(this.world);
     this.solids = [];
     this.crates = [];
     this.crabs = [];
+    this.boss = null;
+    this.shots = [];
+    this.waves = [];
+    this.rocks = [];
     this.bananas = [];
     this.movers = [];
     this.crushers = [];
@@ -266,7 +433,7 @@ export class Engine3D {
     const w = this.world;
 
     for (const s of level.slabs) {
-      w.add(makeSlab(s.x0, s.x1, s.z0, s.z1, s.top, 3, theme.ground, theme.trim));
+      w.add(makeSlab(s.x0, s.x1, s.z0, s.z1, s.top, 3, theme.ground, theme.trim, !BANKS[theme.id]));
       this.solids.push(slabBox(s));
     }
     for (const b of level.walls) {
@@ -330,10 +497,21 @@ export class Engine3D {
     this.goal.position.set(level.goal.x, level.goal.y, level.goal.z);
     w.add(this.goal);
 
+    if (level.boss) {
+      const b = level.boss;
+      const rig = makeBoss(b.species, !this.coarse);
+      w.add(rig.root);
+      const state = newBoss(BOSS_SPECS[b.species], b.x, b.z);
+      this.boss = { state, rig, top: b.top, arena: b.arena, active: false, flash: 0 };
+      this.bossRand = mulberry32(level.id * 31 + 5);
+      this.goal.visible = false; // opens when the boss is beaten
+    }
+
     this.decorate(w);
     this.best = loadBest(level.id);
     this.newBest = false;
 
+    this.frameNo = 0; // fresh shadows on the very first frame
     this.respawn = { ...level.start };
     this.player = newPlayer(level.start.x, level.start.y, level.start.z);
     if (import.meta.env.DEV) {
@@ -351,6 +529,7 @@ export class Engine3D {
     this.time = 0;
     this.invuln = 0;
     this.spinTimer = 0;
+    this.throwTime = 0;
     this.spinCooldown = 0;
     this.focusY = 0;
     this.camX = 0;
@@ -364,18 +543,32 @@ export class Engine3D {
   }
 
   private applyTheme(t: Theme3D): void {
-    const old = this.scene.background;
-    this.scene.background = skyTexture(...t.sky);
-    if (old instanceof THREE.Texture) old.dispose();
+    if (this.sky) {
+      this.scene.remove(this.sky);
+      this.sky.geometry.dispose();
+      this.sky.material.dispose();
+    }
+    this.sky = makeSky(t);
+    // Light from every direction of the sky, so nothing is flat and shiny things reflect
+    const env = new THREE.Scene();
+    env.add(this.sky);
+    this.envMap?.dispose();
+    this.envMap = this.pmrem.fromScene(env, 0.03);
+    this.scene.environment = this.envMap.texture;
+    this.scene.environmentIntensity = 0.45;
+    this.scene.add(this.sky);
+    // Nothing is visible beyond the fog, so do not draw it
+    this.camera.far = t.fogFar + 14;
+    this.camera.updateProjectionMatrix();
     this.fog.color.set(t.fog);
     this.fog.near = t.fogNear;
     this.fog.far = t.fogFar;
     this.hemi.color.set(t.hemiSky);
     this.hemi.groundColor.set(t.hemiGround);
-    this.hemi.intensity = t.hemiIntensity;
+    this.hemi.intensity = t.hemiIntensity * 0.8;
     this.sun.color.set(t.sun);
-    this.sun.intensity = t.sunIntensity;
-    this.lantern.intensity = t.id === 'dark' ? 30 : 0;
+    this.sun.intensity = t.sunIntensity * 1.15;
+    this.lantern.intensity = t.id === 'dark' ? 26 : 0;
   }
 
   /** Scenery for the current world: trees, rocks, torches, clouds..., plus the pit floor. */
@@ -385,6 +578,7 @@ export class Engine3D {
     const rand = mulberry32(7 + level.id * 31);
     const endZ = Math.min(...level.slabs.map((s) => s.z0), ...level.movers.map((m) => m.z - m.d / 2));
     const walled = t.wallHeight > 0;
+    const arena = level.boss?.arena;
 
     // Torches on the inner faces of the walls
     if (t.decor.includes('torches') && walled) {
@@ -392,26 +586,40 @@ export class Engine3D {
       for (let z = 4; z > endZ; z -= 11) {
         for (const side of [-1, 1]) {
           const torch = makeTorch();
-          torch.position.set(side * 3.88, wallY, z);
+          const inArena = arena && z < arena.z1 + 1.5;
+          if (inArena) torch.position.set(side * (arena.x1 - 0.3), level.boss!.top + 1.6, z);
+          else torch.position.set(side * 3.7, wallY, z);
           w.add(torch);
           this.torches.push(torch);
         }
       }
     }
 
+    // Jungle, swamp and reef: planted banks on both sides, solid so nobody walks into the bushes
+    let bank: BankShape | null = null;
+    const look = BANKS[t.id];
+    if (look) {
+      bank = buildBanks(w, level, look, rand, this.coarse ? 0.4 : 1);
+      const zEnd = arena ? arena.z1 + 1.5 : endZ - 2;
+      for (const side of [-1, 1]) {
+        const x = side * 5.2;
+        this.solids.push({ x0: x - 1, x1: x + 1, y0: -20, y1: 60, z0: zEnd, z1: 24 });
+      }
+    }
+
     // Open worlds: scenery on both sides of the path
     if (!walled) {
-      const kinds = t.decor.filter((k) => k !== 'torches');
+      const kinds = t.decor.filter((k) => k !== 'torches' && !(k === 'bushes' && BANKS[t.id]));
       for (let z = 16; z > endZ - 8; z -= 4 + rand() * 3) {
         for (const side of [-1, 1]) {
+          if (bank && rand() < 0.35) continue;
           const kind = kinds[Math.floor(rand() * kinds.length)];
           let obj: THREE.Object3D | null = null;
           let x = side * (7.5 + rand() * 9);
           if (kind === 'trees') {
-            obj = rand() < 0.65 ? makeTree(rand) : makeBush(rand);
-            if (!(obj.children.length > 6)) x = side * (6.4 + rand() * 4);
+            obj = makeTree(rand);
           } else if (kind === 'bushes') {
-            obj = makeBush(rand);
+            obj = makeBush(rand, t.id === 'garden' || t.id === 'jungle' ? (rand() < 0.5 ? 0xff7ab0 : 0xffd84a) : 0);
             x = side * (6 + rand() * 6);
           } else if (kind) {
             obj = makeDecor(kind, rand, t.accent, side);
@@ -419,38 +627,28 @@ export class Engine3D {
             if (kind === 'coral' || kind === 'crystals' || kind === 'rocks') x = side * (5.6 + rand() * 7);
           }
           if (!obj) continue;
+          // Keep the boss arena clear
+          if (arena && z < arena.z1 + 4) x = side * (Math.abs(x) + 8);
           obj.position.x = x;
           obj.position.z = z;
           if (kind !== 'clouds') obj.position.y = -0.2;
+          if (bank) {
+            const d = 3 + rand() * 9;
+            obj.position.x = side * (bank.inner(z) + d);
+            obj.position.y = bank.height(side, d, z) - 0.3;
+          }
           obj.rotation.y = rand() * 6;
           w.add(obj);
         }
       }
     }
 
-    // Jungle grass tufts
-    if (t.id === 'jungle') {
-      const tuft = new THREE.InstancedMesh(
-        new THREE.ConeGeometry(0.12, 0.7, 4),
-        new THREE.MeshStandardMaterial({ color: 0x3f9a3c, roughness: 1 }),
-        500
-      );
-      const m = new THREE.Matrix4();
-      for (let i = 0; i < 500; i++) {
-        const side = rand() < 0.5 ? -1 : 1;
-        m.compose(
-          new THREE.Vector3(side * (4.6 + rand() * 9), 0.25, 14 - rand() * (14 - endZ)),
-          new THREE.Quaternion().setFromEuler(new THREE.Euler((rand() - 0.5) * 0.4, rand() * 3, (rand() - 0.5) * 0.4)),
-          new THREE.Vector3(1, 0.7 + rand(), 1)
-        );
-        tuft.setMatrixAt(i, m);
-      }
-      w.add(tuft);
-    }
+    if (!bank) this.dressEdges(w, rand);
+    if (t.id === 'jungle') this.addTotems(w, bank!, rand);
 
     // A stone gate behind the goal
     const g = level.goal;
-    if (walled) {
+    if (walled && !arena) {
       for (const side of [-1, 1]) {
         const p = makeWallBlock(2.2, 10, 2.2, t.wall);
         p.position.set(side * 3.2, g.y + 5, g.z - 3);
@@ -469,19 +667,71 @@ export class Engine3D {
       }
     }
 
-    // The floor far below, so pits do not show the sky (lava glows)
-    const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(400, 400),
-      new THREE.MeshStandardMaterial({
-        color: t.abyss,
-        roughness: 1,
-        emissive: t.abyssGlow,
-        emissiveIntensity: t.abyssGlow ? 0.9 : 0,
-      })
-    );
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.set(0, -7, endZ / 2);
-    w.add(floor);
+    // Water, lava or mist far below, so pits have a bottom
+    this.liquid = makeLiquid(t);
+    this.liquid.position.set(0, -5.5, endZ / 2);
+    w.add(this.liquid);
+
+    this.air = new Air(t.id, this.coarse ? 0.5 : 1);
+    w.add(this.air.points);
+  }
+
+  /** Carved stone pillars among the plants. */
+  private addTotems(w: THREE.Group, bank: BankShape, rand: () => number): void {
+    for (let z = -6; z > bank.zMin + 30; z -= 17 + rand() * 10) {
+      const side = rand() < 0.5 ? -1 : 1;
+      const d = 1.3 + rand() * 0.8;
+      let y = bank.height(side, d, z) - 0.6;
+      const n = 2 + Math.floor(rand() * 3);
+      for (let i = 0; i < n; i++) {
+        const size = 1.5 - i * 0.12;
+        const block = makeWallBlock(size, 1.3, size, 'jungle');
+        block.position.set(side * (bank.inner(z) + d), y + 0.65, z);
+        block.rotation.y = (rand() - 0.5) * 0.5;
+        w.add(block);
+        y += 1.28;
+      }
+    }
+  }
+
+  /** Grass, pebbles, snow or rubble along both edges of the path. Only decoration, no collision. */
+  private dressEdges(w: THREE.Group, rand: () => number): void {
+    const kinds: Record<ThemeId, { geo: THREE.BufferGeometry; colors: number[]; per: number; h: number }> = {
+      jungle: { geo: new THREE.ConeGeometry(0.07, 0.5, 4), colors: [0x3f9a3c, 0x5cba48, 0x2f7f36], per: 7, h: 0.2 },
+      swamp: { geo: new THREE.ConeGeometry(0.06, 0.6, 4), colors: [0x5a7a30, 0x7a9040, 0x46602a], per: 5, h: 0.24 },
+      garden: { geo: new THREE.ConeGeometry(0.07, 0.42, 4), colors: [0x6ac04a, 0x8fd860, 0xff9ac8], per: 7, h: 0.17 },
+      mountain: { geo: new THREE.DodecahedronGeometry(0.17, 0), colors: [0x8a8478, 0xa8a294, 0x6a655c], per: 1.6, h: 0.06 },
+      temple: { geo: new THREE.DodecahedronGeometry(0.13, 0), colors: [0xcaa468, 0xb08a50], per: 0.8, h: 0.05 },
+      volcano: { geo: new THREE.DodecahedronGeometry(0.17, 0), colors: [0x2a1e1e, 0x4a3030], per: 1.6, h: 0.06 },
+      ice: { geo: new THREE.IcosahedronGeometry(0.24, 1), colors: [0xffffff, 0xe4f4ff], per: 1.8, h: 0 },
+      dark: { geo: new THREE.OctahedronGeometry(0.13, 0), colors: [0x4a5a9a, 0x343a50], per: 1, h: 0.08 },
+      reef: { geo: new THREE.ConeGeometry(0.07, 0.8, 5), colors: [0x2fae8a, 0x58d0a0, 0xe86a9a], per: 3, h: 0.35 },
+    };
+    const k = kinds[this.theme.id];
+    const per = k.per * (this.coarse ? 0.4 : 1);
+    const spots: { x: number; y: number; z: number }[] = [];
+    for (const s of this.level.slabs) {
+      const n = Math.round((s.z1 - s.z0) * per);
+      for (const side of [-1, 1]) {
+        const edge = side < 0 ? s.x0 : s.x1;
+        for (let i = 0; i < n; i++) spots.push({ x: edge - side * (0.05 + rand() * 0.45), y: s.top + 0.06, z: s.z0 + rand() * (s.z1 - s.z0) });
+      }
+    }
+    const inst = new THREE.InstancedMesh(k.geo, new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), spots.length);
+    const m = new THREE.Matrix4();
+    const c = new THREE.Color();
+    spots.forEach((p, i) => {
+      const size = 0.6 + rand() * 0.8;
+      m.compose(
+        new THREE.Vector3(p.x, p.y + k.h * size, p.z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler((rand() - 0.5) * 0.7, rand() * 6, (rand() - 0.5) * 0.7)),
+        new THREE.Vector3(size, size, size)
+      );
+      inst.setMatrixAt(i, m);
+      inst.setColorAt(i, c.set(k.colors[Math.floor(rand() * k.colors.length)]));
+    });
+    inst.receiveShadow = true;
+    w.add(inst);
   }
 
   // ---------------------------------------------------------------- input
@@ -629,6 +879,7 @@ export class Engine3D {
     const r = this.respawn;
     this.player = newPlayer(r.x, r.y, r.z);
     this.invuln = 1.5;
+    this.clearBossShots();
     this.focusY = r.y;
     this.camZ = r.z + 7.5;
     this.camX = r.x * 0.7;
@@ -652,11 +903,12 @@ export class Engine3D {
 
   private frame = (now: number): void => {
     if (this.disposed) return;
+    this.watchSpeed(now - this.lastT);
     const dt = Math.min(0.05, (now - this.lastT) / 1000);
     this.lastT = now;
     this.clock += dt;
     this.update(dt);
-    this.renderer.render(this.scene, this.camera);
+    this.draw(dt);
     this.raf = requestAnimationFrame(this.frame);
   };
 
@@ -665,7 +917,6 @@ export class Engine3D {
     if (this.phase === 'playing') {
       this.time += dt;
       this.updateMovers();
-      this.updateCrushers();
       this.updateCrushers();
       const n = Math.max(1, Math.ceil(dt / (1 / 90)));
       const h = dt / n;
@@ -681,6 +932,7 @@ export class Engine3D {
         this.spinAttack();
       }
       this.updateCrabs(dt);
+      this.updateBoss(dt);
       this.collect();
       this.checkpointsAndGoal();
     } else {
@@ -701,7 +953,7 @@ export class Engine3D {
     }
     for (const t of this.torches) {
       const f = t.getObjectByName('flame');
-      if (f) f.scale.set(1, 1.4 + Math.sin(this.clock * 11 + t.position.z) * 0.2, 1);
+      if (f) f.scale.set(1, 1 + Math.sin(this.clock * 11 + t.position.z) * 0.12 + Math.sin(this.clock * 23 + t.position.x) * 0.06, 1);
     }
   }
 
@@ -724,11 +976,21 @@ export class Engine3D {
     const p = this.player;
     const wasGround = p.onGround;
     const fallSpeed = p.vy;
+    if (this.throwTime > 0) {
+      this.throwTime -= dt;
+      p.vx = this.throwX * 9;
+      p.vz = this.throwZ * 9;
+    }
     const r = stepPlayer(p, input, this.solids, dt, this.theme.mods ?? NO_MODS);
     this.standingOn = p.onGround ? r.landedOn : null;
     if (r.jumped) soundFX.playJump(false);
     if (r.doubleJumped) soundFX.playJump(true);
-    if (!wasGround && p.onGround && fallSpeed < -6) soundFX.playLand();
+    if (!wasGround && p.onGround && fallSpeed < -6) {
+      soundFX.playLand();
+      this.squash = 1;
+      this.puffs.emit('dust', p.x, p.y, p.z, this.dustColor, 9);
+    }
+    if (r.doubleJumped) this.puffs.emit('dust', p.x, p.y, p.z, this.dustColor, 6, 0.7);
 
     if (r.landedOn) {
       const crate = this.crates.find((c) => c.alive && c.box === r.landedOn);
@@ -864,6 +1126,195 @@ export class Engine3D {
     }
   }
 
+  // ---------------------------------------------------------------- boss
+
+  private clearBossShots(): void {
+    for (const s of this.shots) this.world.remove(s.mesh);
+    for (const w of this.waves) this.world.remove(w.mesh);
+    for (const r of this.rocks) {
+      this.world.remove(r.mesh);
+      this.world.remove(r.warn);
+    }
+    this.shots = [];
+    this.waves = [];
+    this.rocks = [];
+  }
+
+  private spawnBossEvents(ev: BossEvents, b: BossRt): void {
+    for (const pr of ev.projectiles) {
+      const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.35, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xe8701a, emissive: 0xff5010, emissiveIntensity: 2, roughness: 0.6 })
+      );
+      mesh.castShadow = true;
+      this.world.add(mesh);
+      this.shots.push({ mesh, x: pr.x, y: b.top + pr.y, z: pr.z, vx: pr.vx, vz: pr.vz, life: 4 });
+    }
+    for (const sw of ev.shockwaves) {
+      const mesh = new THREE.Mesh(
+        new THREE.RingGeometry(0.9, 1.0, 40),
+        new THREE.MeshBasicMaterial({ color: 0xfff2b0, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+      );
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(sw.x, b.top + 0.08, sw.z);
+      this.world.add(mesh);
+      this.waves.push({ mesh, x: sw.x, z: sw.z, r: 0.5, speed: sw.speed, max: sw.maxRadius });
+    }
+    for (const rk of ev.rocks) {
+      const warn = new THREE.Mesh(
+        new THREE.CircleGeometry(1.1, 20),
+        new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0.35, side: THREE.DoubleSide })
+      );
+      warn.rotation.x = -Math.PI / 2;
+      const x = Math.max(b.arena.x0 + 1.2, Math.min(b.arena.x1 - 1.2, rk.x));
+      const z = Math.max(b.arena.z0 + 1.2, Math.min(b.arena.z1 - 1.2, rk.z));
+      warn.position.set(x, b.top + 0.07, z);
+      warn.visible = false;
+      const mesh = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.9, 0),
+        new THREE.MeshStandardMaterial({ color: 0x77706a, roughness: 0.95, flatShading: true })
+      );
+      mesh.castShadow = true;
+      mesh.visible = false;
+      this.world.add(warn, mesh);
+      this.rocks.push({ warn, mesh, x, z, delay: rk.delay, t: 0, landed: false });
+    }
+    for (const cue of ev.cues) {
+      if (cue === 'roar') soundFX.playBounce();
+      else if (cue === 'slam') soundFX.playLand();
+      else soundFX.playBananaThrow();
+    }
+  }
+
+  private updateBoss(dt: number): void {
+    const b = this.boss;
+    if (!b) return;
+    const p = this.player;
+    const st = b.state;
+    if (!b.active && p.z < b.arena.z1 - 3) b.active = true;
+
+    if (b.active && st.phase !== 'dead') {
+      const target = { x: p.x, z: p.z };
+      const ev = stepBoss(st, target, dt, b.arena, this.bossRand);
+      this.spawnBossEvents(ev, b);
+    }
+    b.flash = Math.max(0, b.flash - dt * 3);
+
+    // Pose and place the model; it turns to face the player
+    const dx = p.x - st.x;
+    const dz = p.z - st.z;
+    const want = Math.atan2(-dx, -dz);
+    let diff = want - b.rig.root.rotation.y;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    const lock = st.phase === 'attack' && st.attack === 'charge';
+    if (!lock) b.rig.root.rotation.y += diff * Math.min(1, dt * 6);
+    b.rig.root.position.set(st.x, b.top + st.y, st.z);
+    poseBoss(b.rig, this.clock, st.phase, st.attack, st.spec.hover, b.flash);
+    if ((st.phase as string) === 'dead') {
+      b.rig.root.scale.multiplyScalar(Math.max(0, 1 - dt * 1.6));
+      if (b.rig.root.scale.x < 0.05) b.rig.root.visible = false;
+    }
+
+    // Shots
+    for (let i = this.shots.length - 1; i >= 0; i--) {
+      const s = this.shots[i];
+      s.life -= dt;
+      s.x += s.vx * dt;
+      s.z += s.vz * dt;
+      s.mesh.position.set(s.x, s.y, s.z);
+      let gone = s.life <= 0 || s.x < b.arena.x0 || s.x > b.arena.x1 || s.z < b.arena.z0 || s.z > b.arena.z1;
+      if (!gone && Math.hypot(s.x - p.x, s.z - p.z) < 0.75 && s.y > p.y - 0.4 && s.y < p.y + PLAYER.height + 0.2) {
+        this.hurt();
+        gone = true;
+      }
+      if (gone) {
+        this.world.remove(s.mesh);
+        this.shots.splice(i, 1);
+      }
+    }
+
+    // Shockwaves: jump over the ring
+    for (let i = this.waves.length - 1; i >= 0; i--) {
+      const w = this.waves[i];
+      w.r += w.speed * dt;
+      w.mesh.scale.setScalar(w.r);
+      (w.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.85 * (1 - w.r / w.max));
+      const d = Math.hypot(p.x - w.x, p.z - w.z);
+      if (Math.abs(d - w.r) < 0.55 && p.y < b.top + 0.6) this.hurt();
+      if (w.r >= w.max) {
+        this.world.remove(w.mesh);
+        this.waves.splice(i, 1);
+      }
+    }
+
+    // Falling rocks: a red mark shows where, then the rock drops
+    for (let i = this.rocks.length - 1; i >= 0; i--) {
+      const r = this.rocks[i];
+      r.t += dt;
+      const fall = r.t - r.delay;
+      if (fall < 0) continue;
+      const FALL_TIME = 0.9;
+      r.warn.visible = !r.landed;
+      if (!r.landed) {
+        const k = Math.min(1, fall / FALL_TIME);
+        r.mesh.visible = true;
+        r.mesh.position.set(r.x, b.top + 0.9 + (1 - k * k) * 11, r.z);
+        r.mesh.rotation.x += dt * 4;
+        (r.warn.material as THREE.MeshBasicMaterial).opacity = 0.25 + 0.4 * k;
+        if (k >= 1) {
+          r.landed = true;
+          r.warn.visible = false;
+          soundFX.playCrumble();
+          this.burst(new THREE.Vector3(r.x, b.top + 0.5, r.z), 8, 0x77706a);
+          if (Math.hypot(p.x - r.x, p.z - r.z) < 1.4 && p.y < b.top + 1.6) this.hurt();
+        }
+      } else if (fall > FALL_TIME + 1.2) {
+        this.world.remove(r.mesh, r.warn);
+        this.rocks.splice(i, 1);
+      }
+    }
+
+    // The boss body
+    if (b.active && st.phase !== 'dead' && this.phase === 'playing') {
+      const py = p.y - b.top;
+      if (touchesBoss(st, p.x, py, p.z, PLAYER.radius)) {
+        if (isStomp(st, py, p.vy)) {
+          if (hitBoss(st)) {
+            b.flash = 1;
+            soundFX.playStomp();
+            this.burst(new THREE.Vector3(st.x, b.top + st.spec.height, st.z), 10, 0xfff2b0);
+            if ((st.phase as string) === 'dead') this.bossDefeated(b);
+          }
+          // Thrown clear of the boss, so it cannot be bounced on until it drops
+          const ax = p.x - st.x;
+          const az = p.z - st.z;
+          const len = Math.hypot(ax, az);
+          this.throwX = len > 0.2 ? ax / len : 0;
+          this.throwZ = len > 0.2 ? az / len : 1;
+          this.throwTime = 0.55;
+          p.vy = 11;
+          p.jumpsLeft = PLAYER.maxJumps;
+        } else if (this.spinTimer > 0 && canSpinHit(st)) {
+          if (hitBoss(st)) {
+            b.flash = 1;
+            soundFX.playStomp();
+            if ((st.phase as string) === 'dead') this.bossDefeated(b);
+          }
+        } else if (bodyHurts(st)) {
+          this.hurt();
+        }
+      }
+    }
+  }
+
+  private bossDefeated(b: BossRt): void {
+    this.clearBossShots();
+    this.goal.visible = true;
+    this.bananaCount += 10;
+    soundFX.playStageClear();
+    for (let i = 0; i < 4; i++) this.burst(new THREE.Vector3(b.state.x + (i - 1.5) * 0.8, b.top + 1.5, b.state.z), 10, 0xfff2b0);
+  }
+
   private updateCrabs(dt: number): void {
     for (const c of this.crabs) {
       if (!c.alive) continue;
@@ -871,7 +1322,8 @@ export class Engine3D {
       c.dir = nx >= c.x ? 1 : -1;
       c.x = nx;
       c.rig.root.position.set(c.x, c.def.y, c.def.z);
-      c.rig.root.rotation.y = c.dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+      // Crabs watch the player and scuttle sideways
+      c.rig.root.rotation.y = Math.PI + c.dir * 0.2;
       const snap = Math.sin(this.clock * 7 + c.def.phase) * 0.35;
       c.rig.clawL.rotation.z = snap;
       c.rig.clawR.rotation.z = -snap;
@@ -887,6 +1339,7 @@ export class Engine3D {
       if (Math.hypot(b.x - p.x, b.z - p.z) < 0.85 && b.y > p.y - 0.4 && b.y < p.y + PLAYER.height + 0.4) {
         b.taken = true;
         b.mesh.visible = false;
+        this.puffs.emit('spark', b.x, b.y, b.z, this.sparkColor, 7, 0.7);
         this.bananaCount += 1;
         soundFX.playBanana(false);
       }
@@ -905,7 +1358,8 @@ export class Engine3D {
     }
     const g = this.level.goal;
     // The goal is a finish line across the whole path, so it cannot be missed on the side
-    if (p.z < g.z + 1.5 && p.z > g.z - 8 && Math.abs(p.x) < 4.5 && Math.abs(g.y - p.y) < 3) {
+    const bossDone = !this.boss || this.boss.state.phase === 'dead';
+    if (bossDone && p.z < g.z + 1.5 && p.z > g.z - 8 && Math.abs(p.x) < 4.5 && Math.abs(g.y - p.y) < 3) {
       this.phase = 'won';
       const saved = saveResult(this.level.id, {
         time: Math.round(this.time * 10) / 10,
@@ -946,6 +1400,37 @@ export class Engine3D {
       this.monkey.body.rotation.y = 0;
       this.spinRing.visible = false;
     }
+    // Squash on landing, stretch while rising
+    this.squash = Math.max(0, this.squash - dt * 6);
+    const stretch = p.onGround ? -0.22 * this.squash : Math.max(-0.05, Math.min(0.1, p.vy * 0.008));
+    this.monkey.root.scale.set(1 - stretch * 0.6, 1 + stretch, 1 - stretch * 0.6);
+
+    // Little dust clouds under the running feet
+    if (p.onGround && run > 0.6 && this.phase === 'playing') {
+      this.stepDust += dt * hs;
+      if (this.stepDust > 1.7) {
+        this.stepDust = 0;
+        this.puffs.emit('dust', p.x, p.y, p.z + 0.2, this.dustColor, 1, 0.4);
+      }
+    }
+    this.puffs.update(dt, this.renderer.domElement.height / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
+
+    // Shadow on whatever is straight below
+    let floor = -Infinity;
+    for (const s of this.solids) {
+      if (p.x > s.x0 - 0.2 && p.x < s.x1 + 0.2 && p.z > s.z0 - 0.2 && p.z < s.z1 + 0.2 && s.y1 <= p.y + 0.15 && s.y1 > floor) floor = s.y1;
+    }
+    const drop = p.y - floor;
+    this.blob.visible = drop < 12;
+    if (this.blob.visible) {
+      this.blob.position.set(p.x, floor + 0.04, p.z);
+      this.blob.scale.setScalar(Math.max(0.5, 1 - drop * 0.06));
+      this.blob.material.opacity = Math.max(0.2, 0.55 - drop * 0.04);
+    }
+
+    windTime.value = this.clock;
+    if (this.sky) this.sky.material.uniforms.uTime.value = this.clock;
+    if (this.liquid) this.liquid.material.uniforms.uTime.value = this.clock;
     this.monkey.root.visible = this.invuln <= 0 || Math.floor(this.clock * 16) % 2 === 0;
 
     for (const b of this.bananas) {
@@ -974,7 +1459,14 @@ export class Engine3D {
     this.camera.position.set(this.camX, this.focusY + 4.3, this.camZ);
     this.camera.lookAt(this.camX * 0.9 + p.x * 0.1, this.focusY + 1.3, p.z - 5);
 
-    this.lantern.position.set(p.x, p.y + 2.2, p.z + 0.5);
+    this.sky?.position.copy(this.camera.position);
+    this.air?.update(this.clock, this.camX, this.focusY, this.camZ);
+    this.lantern.position.set(p.x, p.y + 3.2, p.z - 1);
+    // A boss fight needs a view of the whole arena, also in the dark
+    if (this.theme.id === 'dark') {
+      this.lantern.intensity = this.boss?.active ? 90 : 26;
+      this.lantern.distance = this.boss?.active ? 34 : 18;
+    }
     this.sun.position.set(p.x + 9, p.y + 18, p.z + 7);
     this.sun.target.position.set(p.x, p.y, p.z - 3);
   }
@@ -983,6 +1475,8 @@ export class Engine3D {
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
     this.renderer.setSize(w, h, false);
+    this.composer?.setPixelRatio(this.renderer.getPixelRatio());
+    this.composer?.setSize(w, h);
     this.camera.aspect = w / h;
     // Keep the path in view on tall phone screens
     this.camera.fov = w / h < 1 ? 74 : 62;
@@ -1005,6 +1499,9 @@ export class Engine3D {
       levelIndex: this.levelIndex,
       best: this.best,
       newBest: this.newBest,
+      bossHp: this.boss && this.boss.active ? this.boss.state.hp : 0,
+      bossMax: this.boss && this.boss.active ? this.boss.state.maxHp : 0,
+      bossSpecies: this.boss ? this.boss.state.spec.species : null,
     };
     const key = JSON.stringify(hud);
     if (force || key !== this.lastHudKey) {
@@ -1021,6 +1518,10 @@ export class Engine3D {
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
     this.resizeObs.disconnect();
+    this.disposeWorld();
+    this.composer?.dispose();
+    this.envMap?.dispose();
+    this.pmrem.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

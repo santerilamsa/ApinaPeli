@@ -147,3 +147,22 @@ describe('level list and records', () => {
     }
   });
 });
+
+describe('boss arenas', () => {
+  it('the last level of every world has a boss in an arena with solid floor, the others none', () => {
+    for (const l of LEVELS) {
+      const d = l.build();
+      if (l.number !== 4) {
+        expect(d.boss, l.name.en).toBeUndefined();
+        continue;
+      }
+      expect(d.boss, l.name.en).toBeDefined();
+      const a = d.boss!.arena;
+      const floor = d.slabs.find((s) => s.x0 <= a.x0 && s.x1 >= a.x1 && s.z0 <= a.z0 && s.z1 >= a.z1);
+      expect(floor, `${l.name.en} arena floor`).toBeDefined();
+      expect(d.boss!.z).toBeGreaterThan(a.z0);
+      expect(d.boss!.z).toBeLessThan(a.z1);
+      expect(d.goal.z).toBeGreaterThan(a.z0 - 1);
+    }
+  });
+});

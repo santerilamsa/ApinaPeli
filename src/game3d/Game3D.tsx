@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Engine3D, HudState } from './engine3d';
 import { getLang } from '../i18n';
 import { soundFX } from '../game/audio';
+import { BOSS_NAMES } from './boss';
 import { LEVELS, LEVELS_PER_WORLD } from './level';
 import { WORLD_NAMES, WORLD_ORDER } from './themes3d';
 import { isLevelUnlocked, loadRecords } from './records';
@@ -60,6 +61,9 @@ const INITIAL: HudState = {
   progress: 0,
   levelIndex: 0,
   best: null,
+  bossHp: 0,
+  bossMax: 0,
+  bossSpecies: null,
   newBest: false,
 };
 
@@ -138,6 +142,19 @@ export default function Game3D() {
       <div className="pointer-events-none absolute inset-x-6 top-2 mx-auto h-1.5 max-w-xs overflow-hidden rounded-full bg-black/30">
         <div className="h-full rounded-full bg-[#FDE047]" style={{ width: `${hud.progress * 100}%` }} />
       </div>
+
+      {hud.bossMax > 0 && hud.phase === 'playing' && hud.bossSpecies && (
+        <div className="pointer-events-none absolute inset-x-6 top-8 mx-auto max-w-sm text-center">
+          <div className="mb-1 text-sm font-bold text-[#FDE047] drop-shadow">{BOSS_NAMES[hud.bossSpecies][lang]}</div>
+          <div className="flex justify-center gap-1.5">
+            {Array.from({ length: hud.bossMax }, (_, i) => (
+              <span key={i} className={i < hud.bossHp ? 'text-xl' : 'text-xl opacity-25 grayscale'}>
+                ❤️
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {touch && hud.phase === 'playing' && <TouchControls engine={engine} />}
 
