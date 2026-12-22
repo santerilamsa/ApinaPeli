@@ -10,15 +10,6 @@ function watchErrors(page: Page): string[] {
   return errors;
 }
 
-/** A cheap fingerprint of what the game canvas shows right now. */
-const canvasFingerprint = (page: Page) =>
-  page.locator('main > div > canvas').evaluate((c: HTMLCanvasElement) => {
-    const url = c.toDataURL('image/png');
-    let h = 0;
-    for (let i = 0; i < url.length; i += 7) h = (h * 31 + url.charCodeAt(i)) | 0;
-    return `${url.length}:${h}`;
-  });
-
 test('the title screen loads without errors', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('/');
@@ -27,32 +18,36 @@ test('the title screen loads without errors', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('the first stage starts, runs and pauses', async ({ page }) => {
+test('the front page starts the chosen 3D level, which pauses and leads back', async ({ page }) => {
+  test.slow();
   const errors = watchErrors(page);
+  await page.addInitScript(() => {
+    localStorage.setItem('apinarata_3d_records_v1', JSON.stringify({ 1: { time: 60, bananas: 9, crates: 1 }, 2: { time: 60, bananas: 9, crates: 1 } }));
+  });
   await page.goto('/');
+  // Cleared levels can be chosen again, later ones are locked, and nothing of the 2D game is left
+  await expect(page.getByRole('button', { name: 'Jungle 3', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: /^Jungle 4/ })).toBeDisabled();
+  await expect(page.getByText('2D')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Jungle 1', exact: true }).click();
   await page.locator('.btn-play').click();
 
-  // In the game: the HUD is up and the canvas is shown
-  const pause = page.getByRole('button', { name: 'Pause game' });
-  await expect(pause).toBeVisible();
-  await expect(page.locator('main > div > canvas')).toBeVisible();
-
-  // The game loop is running: the picture changes from one moment to the next
-  const before = await canvasFingerprint(page);
-  await page.waitForTimeout(800);
-  expect(await canvasFingerprint(page)).not.toBe(before);
-
-  await pause.click();
-  await expect(page.getByRole('heading', { name: 'Game Paused' })).toBeVisible();
+  // Without a graphics card the first 3D picture takes a while
+  await page.getByRole('button', { name: 'Pause' }).click({ timeout: 120_000 });
+  await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
+  await expect(page.getByText('Jungle 1')).toBeVisible();
+  await page.getByRole('link', { name: 'Front page' }).click();
+  await expect(page.locator('.btn-play')).toBeEnabled();
   expect(errors).toEqual([]);
 });
 
-test('the title screen leads to the 3D game', async ({ page }) => {
+test('the daily challenge starts in 3D', async ({ page }) => {
   test.slow();
   await page.goto('/');
-  await page.locator('a[href="/?3d"]').click();
-  // Without a graphics card the first 3D picture takes a while
-  await expect(page.getByRole('heading', { level: 1, name: 'Apinarata 3D' })).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByRole('button', { name: /Boss Rush/ })).toBeDisabled();
+  await page.getByRole('button', { name: /Daily Challenge/ }).click();
+  await page.getByRole('button', { name: 'Pause' }).click({ timeout: 120_000 });
+  await expect(page.getByText(/Daily challenge:/)).toBeVisible();
 });
 
 test('bananas from the 3D levels buy an outfit', async ({ page }) => {

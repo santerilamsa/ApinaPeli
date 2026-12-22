@@ -198,6 +198,12 @@ describe('boss arenas', () => {
   });
 });
 
+describe('crate star', () => {
+  it('has crates to break in every level', () => {
+    for (const l of LEVELS) expect(l.build().crates.length, `level ${l.id}`).toBeGreaterThanOrEqual(4);
+  });
+});
+
 describe('replaying levels', () => {
   const rec = { time: 50, bananas: 1, crates: 0 };
 

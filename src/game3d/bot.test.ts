@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { bounce, canGrab, crumbleBox, crumbleSolid, hangOn, letGo, onPad, stepCrumble, vineAngle, VineDef, vineGrip } from './gadgets';
+import { getDaily3d } from './challenges';
 import { crateBox, LEVELS, LevelDef, moverBox, slabBox } from './level';
 import { Box, NO_MODS, newPlayer, PLAYER, PlayerState, stepPlayer } from './player';
 import { THEMES } from './themes3d';
@@ -196,7 +197,7 @@ function play(level: LevelDef, mods = NO_MODS): { reached: boolean; deaths: numb
     }
 
     const moveZ = wait ? (p.vz < -0.3 ? -1 : 0) : p.onGround || nextVine ? 1 : airForward(p, boxes.filter((b) => b !== lastPad), mods);
-    const r = stepPlayer(p, { moveX, moveZ, jumpPressed: jump, jumpHeld: true }, solids, DT, mods);
+    const r = stepPlayer(p, { moveX, moveZ, jumpPressed: jump, jumpHeld: !p.boosted }, solids, DT, mods);
     standing = p.onGround ? r.landedOn : null;
     if (p.onGround) lastPad = null;
     const pad = pads.find((d) => onPad(d, p));
@@ -223,6 +224,17 @@ function play(level: LevelDef, mods = NO_MODS): { reached: boolean; deaths: numb
   TRACE.push(`timeout at z=${p.z.toFixed(1)} x=${p.x.toFixed(1)} y=${p.y.toFixed(1)} onGround=${p.onGround}`);
   return { reached: false, deaths, time: t };
 }
+
+describe('daily challenge', () => {
+  // The levels of the next weeks are made by the same generator but have not been looked at by anyone
+  const days = Array.from({ length: 45 }, (_, i) => new Date(Date.UTC(2026, 11, 22 + i, 12)));
+  it.each(days.map((d) => [d.toISOString().slice(0, 10), d] as const))('can be finished on %s', (_name, d) => {
+    const level = getDaily3d(d).entry.build();
+    TRACE.length = 0;
+    const result = play(level, THEMES[level.theme].mods);
+    expect(result.reached, `${level.theme}, deaths: ${result.deaths} ${TRACE.join(' | ')}`).toBe(true);
+  });
+});
 
 describe('autopilot', () => {
   it.each(LEVELS.map((l) => [l.id, l.name.en, l] as const))('reaches the goal of level %i (%s)', (_id, _name, entry) => {

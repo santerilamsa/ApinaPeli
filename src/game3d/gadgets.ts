@@ -60,6 +60,7 @@ export function hangOn(v: VineDef, t: number, p: PlayerState): void {
 /** Jumps off, forwards unless the player pulls back. One double jump is left. */
 export function letGo(p: PlayerState, back: boolean): void {
   p.vy = 11;
+  p.boosted = true;
   p.vz = back ? PLAYER.speed : -PLAYER.speed;
   p.jumpsLeft = 1;
   p.sinceGround = 99;
@@ -82,6 +83,7 @@ export function onPad(d: PadDef, p: PlayerState): boolean {
 
 export function bounce(d: PadDef, p: PlayerState, mods: Mods = NO_MODS): void {
   p.vy = d.power * mods.jump;
+  p.boosted = true;
   p.onGround = false;
   p.jumpsLeft = 1;
   p.sinceGround = 99;

@@ -6,10 +6,15 @@ import './index.css';
 
 registerSW({immediate: true});
 
-// The 3D game lives at /?3d and is loaded only when asked for,
-// so the 2D game's first load stays as small as before.
+// The front page is App; the 3D game lives at /?3d and is loaded only when asked for,
+// so the front page opens fast.
 const Game3D = lazy(() => import('./game3d/Game3D.tsx'));
 const want3d = new URLSearchParams(window.location.search).has('3d');
+
+// The browser's back button may bring back an old copy of the page: read the results again
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted) window.location.reload();
+});
 
 createRoot(document.getElementById('root')!).render(
   want3d ? (

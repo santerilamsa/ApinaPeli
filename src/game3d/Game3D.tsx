@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Engine3D, HudState } from './engine3d';
+import { Engine3D, HudState, Mode } from './engine3d';
+import { isRushOpen, RUSH_LEVELS } from './challenges';
 import { getLang } from '../i18n';
 import { soundFX } from '../game/audio';
 import { BOSS_NAMES } from './boss';
@@ -33,7 +34,12 @@ const TEXT = {
     retry: 'Yritä uudelleen',
     won: 'Kenttä läpi!',
     again: 'Pelaa uudelleen',
-    back: 'Takaisin 2D-peliin',
+    back: 'Etusivulle',
+    dailyWon: 'Päivän haaste läpäisty!',
+    rushWon: 'Pomokisa voitettu!',
+    rushAgain: 'Aloita pomokisa alusta',
+    deadRush: 'Voitit {n}/{total} pomoa. Yritä uudelleen ensimmäisestä alkaen!',
+    fight: 'Pomo {n}/{total}',
     bananas: 'Banaanit',
     crates: 'Laatikot',
     time: 'Aika',
@@ -63,7 +69,12 @@ const TEXT = {
     retry: 'Try again',
     won: 'Stage clear!',
     again: 'Play again',
-    back: 'Back to the 2D game',
+    back: 'Front page',
+    dailyWon: 'Daily challenge done!',
+    rushWon: 'Boss rush cleared!',
+    rushAgain: 'Restart boss rush',
+    deadRush: 'You beat {n} of {total} bosses. Try again from the first one!',
+    fight: 'Boss {n}/{total}',
     bananas: 'Bananas',
     crates: 'Crates',
     time: 'Time',
@@ -84,6 +95,9 @@ const INITIAL: HudState = {
   time: 0,
   progress: 0,
   levelIndex: 0,
+  mode: 'level',
+  name: LEVELS[0].name,
+  fight: 0,
   best: null,
   bossHp: 0,
   bossMax: 0,
@@ -91,6 +105,21 @@ const INITIAL: HudState = {
   bossHint: false,
   newBest: false,
 };
+
+/**
+ * What the front page asked for: /?3d&level=7, /?3d&daily or /?3d&rush start at once,
+ * /?3d alone opens the level menu.
+ */
+function launch(): { mode?: Mode; levelId?: number; go: boolean } {
+  const q = new URLSearchParams(window.location.search);
+  if (q.has('daily')) return { mode: 'daily', go: true };
+  if (q.has('rush')) return { mode: 'rush', go: isRushOpen(loadRecords()) };
+  const i = LEVELS.findIndex((l) => l.id === Number(q.get('level')));
+  if (i < 0 || !isLevelUnlocked(LEVELS[i].number, LEVELS[i - 1]?.id, loadRecords())) return { go: false };
+  return { levelId: LEVELS[i].id, go: true };
+}
+
+const fill = (text: string, n: number) => text.replace('{n}', String(n)).replace('{total}', String(RUSH_LEVELS.length));
 
 const isTouch = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
@@ -106,16 +135,19 @@ export default function Game3D() {
   const closet = useCloset(records);
   const [panel, setPanel] = useState<'wardrobe' | 'shop' | null>(null);
   const firstOutfit = useRef(closet.outfit);
+  const { mode } = hud;
   const world = LEVELS[hud.levelIndex].world;
   const worldLevels = LEVELS.filter((l) => l.world === world);
-  const nextIndex = hud.levelIndex + 1 < LEVELS.length ? hud.levelIndex + 1 : null;
+  const nextIndex = mode === 'level' && hud.levelIndex + 1 < LEVELS.length ? hud.levelIndex + 1 : null;
   const touch = isTouch();
 
   useEffect(() => {
     const el = host.current;
     if (!el) return;
     try {
-      engine.current = new Engine3D(el, setHud, firstOutfit.current);
+      const { go, ...start } = launch();
+      engine.current = new Engine3D(el, setHud, firstOutfit.current, go ? start : {});
+      if (go) engine.current.begin();
     } catch {
       setFailed(true);
       return;
@@ -161,7 +193,7 @@ export default function Game3D() {
       <div ref={host} className="absolute inset-0" />
 
       {/* HUD */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between p-3 text-lg font-extrabold drop-shadow-[0_2px_2px_rgba(0,0,0,0.6)]">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-[7] flex items-start justify-between p-3 text-lg font-extrabold drop-shadow-[0_2px_2px_rgba(0,0,0,0.6)]">
         <div className="flex flex-col gap-1">
           <div className="text-2xl tracking-wider">
             {Array.from({ length: 3 }, (_, i) => (
@@ -204,7 +236,10 @@ export default function Game3D() {
 
       {hud.bossMax > 0 && hud.phase === 'playing' && hud.bossSpecies && (
         <div className="pointer-events-none absolute inset-x-6 top-8 mx-auto max-w-sm text-center">
-          <div className="mb-1 text-sm font-bold text-[#FDE047] drop-shadow">{BOSS_NAMES[hud.bossSpecies][lang]}</div>
+          <div className="mb-1 text-sm font-bold text-[#FDE047] drop-shadow">
+            {mode === 'rush' && `${fill(s.fight, hud.fight + 1)} · `}
+            {BOSS_NAMES[hud.bossSpecies][lang]}
+          </div>
           <div className="flex justify-center gap-1.5">
             {Array.from({ length: hud.bossMax }, (_, i) => (
               <span key={i} className={i < hud.bossHp ? 'text-xl' : 'text-xl opacity-25 grayscale'}>
@@ -219,12 +254,12 @@ export default function Game3D() {
       {hud.phase === 'paused' && (
         <Overlay>
           <h2 className="font-['Lilita_One'] text-5xl">{s.paused}</h2>
-          <div className="mb-2 text-lg text-[#C4AD8B]">{LEVELS[hud.levelIndex].name[lang]}</div>
+          <div className="mb-2 text-lg text-[#C4AD8B]">{mode === 'rush' ? fill(s.fight, hud.fight + 1) : hud.name[lang]}</div>
           <button className="btn" autoFocus onClick={() => engine.current?.togglePause()}>
             {s.resume}
           </button>
           <button className="btn btn2" onClick={() => engine.current?.restart()}>
-            {s.restart}
+            {mode === 'rush' ? s.rushAgain : s.restart}
           </button>
           <button className="btn btn2" onClick={() => engine.current?.toMenu()}>
             {s.menu}
@@ -307,7 +342,7 @@ export default function Game3D() {
       {hud.phase === 'dead' && (
         <Overlay>
           <h2 className="font-['Lilita_One'] text-4xl">{s.dead}</h2>
-          <p className="max-w-sm text-[#E9D9B8]">{hud.bossMax > 0 ? s.deadBoss : s.deadInfo}</p>
+          <p className="max-w-sm text-[#E9D9B8]">{mode === 'rush' ? fill(s.deadRush, hud.fight) : hud.bossMax > 0 ? s.deadBoss : s.deadInfo}</p>
           <button className="btn" onClick={() => engine.current?.retry()}>
             {s.retry}
           </button>
@@ -319,16 +354,20 @@ export default function Game3D() {
 
       {hud.phase === 'won' && (
         <Overlay>
-          <h2 className="font-['Lilita_One'] text-4xl">{s.won}</h2>
-          <Stars n={levelStars({ time: hud.time, bananas: hud.bananas, crates: hud.crates }, levelTotals(LEVELS[hud.levelIndex].id))} />
+          <h2 className="font-['Lilita_One'] text-4xl">{mode === 'rush' ? s.rushWon : mode === 'daily' ? s.dailyWon : s.won}</h2>
+          {mode === 'level' && <Stars n={levelStars({ time: hud.time, bananas: hud.bananas, crates: hud.crates }, levelTotals(LEVELS[hud.levelIndex].id))} />}
           {hud.newBest && <div className="font-bold text-[#FDE047]">{s.newBest}</div>}
           <div className="my-2 space-y-1 text-lg">
-            <div>
-              🍌 {s.bananas}: {hud.bananas}/{hud.totalBananas}
-            </div>
-            <div>
-              📦 {s.crates}: {hud.crates}/{hud.totalCrates}
-            </div>
+            {mode !== 'rush' && (
+              <>
+                <div>
+                  🍌 {s.bananas}: {hud.bananas}/{hud.totalBananas}
+                </div>
+                <div>
+                  📦 {s.crates}: {hud.crates}/{hud.totalCrates}
+                </div>
+              </>
+            )}
             <div>
               ⏱ {s.time}: {timeText}
             </div>

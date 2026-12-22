@@ -10,7 +10,8 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { BANKS, BankShape, buildBanks } from './nature';
 import { windTime } from './surface';
 import { Air, makeBlobShadow, makeLiquid, makeSky, Puffs } from './fx';
-import { crateBox, crusherBox, LEVELS, LevelDef, MOVER_THICK, moverBox, slabBox } from './level';
+import { getDaily3d, RUSH_LEVELS, RUSH_PAUSE, saveDailyTime, saveRushWin } from './challenges';
+import { crateBox, crusherBox, LEVELS, LevelDef, LevelEntry, MOVER_THICK, moverBox, slabBox } from './level';
 import { LevelRecord, loadLastLevel, loadRecords, saveLastLevel, saveResult } from './records';
 import { makeDecor } from './decor';
 import { makeAnimal, poseAnimal, AnimalRig } from './animalmodels';
@@ -51,6 +52,8 @@ import {
 } from './models';
 import { Box, newPlayer, PLAYER, PlayerInput, PlayerState, stepPlayer } from './player';
 
+/** 'daily' is the level of the day, 'rush' all the bosses in a row. */
+export type Mode = 'level' | 'daily' | 'rush';
 export type Phase = 'ready' | 'playing' | 'paused' | 'won' | 'dead';
 
 interface BossRt {
@@ -102,6 +105,10 @@ export interface HudState {
   /** 0..1 along the level. */
   progress: number;
   levelIndex: number;
+  mode: Mode;
+  name: { fi: string; en: string };
+  /** Boss rush: the fight going on, from 0. */
+  fight: number;
   /** Result saved for this level, if it was cleared before. */
   best: LevelRecord | null;
   /** True when the clear just now was the fastest so far. */
@@ -242,6 +249,10 @@ export class Engine3D {
   private lantern = new THREE.PointLight(0xffd9a0, 0, 18, 1.4);
   private fog = new THREE.Fog(0xa6dccb, 28, 85);
   private levelIndex = 0;
+  private mode: Mode = 'level';
+  private daily = getDaily3d();
+  private fight = 0;
+  private rushWait = 0;
   private best: LevelRecord | null = null;
   private newBest = false;
   private torches: THREE.Object3D[] = [];
@@ -319,10 +330,13 @@ export class Engine3D {
   constructor(
     private container: HTMLElement,
     private onHud: (h: HudState) => void,
-    outfit: OutfitId = 'classic'
+    outfit: OutfitId = 'classic',
+    start: { mode?: Mode; levelId?: number } = {}
   ) {
     installBend();
-    this.levelIndex = Math.max(0, LEVELS.findIndex((l) => l.id === loadLastLevel()));
+    this.levelIndex = Math.max(0, LEVELS.findIndex((l) => l.id === (start.levelId ?? loadLastLevel())));
+    this.mode = start.mode ?? 'level';
+    if (this.mode === 'rush') this.levelIndex = RUSH_LEVELS[0];
     this.coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
     this.renderer = new THREE.WebGLRenderer({ antialias: !this.coarse, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.coarse ? 1.5 : 2));
@@ -502,8 +516,8 @@ export class Engine3D {
     this.checkpoints = [];
     this.debris = [];
 
-    const level = (this.level = LEVELS[this.levelIndex].build());
-    const mood = moodOf(LEVELS[this.levelIndex].number);
+    const level = (this.level = this.entry.build());
+    const mood = moodOf(this.entry.number);
     const theme = (this.theme = withMood(THEMES[level.theme], mood));
     this.applyTheme(theme);
     const w = this.world;
@@ -614,6 +628,13 @@ export class Engine3D {
         this.respawn = { x: 0, y: (ground?.top ?? 0) + 0.2, z };
       }
     }
+    this.rushWait = 0;
+    if (this.mode === 'rush') {
+      // Straight to the door of the arena
+      const at = level.checkpoints[level.checkpoints.length - 1];
+      this.respawn = { ...at };
+      this.player = newPlayer(at.x, at.y, at.z);
+    }
     this.hearts = MAX_HEARTS;
     this.bananaCount = 0;
     this.cratesBroken = 0;
@@ -625,7 +646,7 @@ export class Engine3D {
     this.spinCooldown = 0;
     this.orbit = 0;
     this.orbitHand = 0;
-    this.focusY = 0;
+    this.focusY = this.player.y;
     this.camX = 0;
     this.camZ = this.player.z + 7.5;
     this.facingShown = 0;
@@ -784,7 +805,7 @@ export class Engine3D {
     this.hemi.intensity = t.hemiIntensity * 0.8;
     this.sun.color.set(t.sun);
     this.sun.intensity = t.sunIntensity * 1.15;
-    this.lantern.intensity = t.id === 'dark' ? 26 : moodOf(LEVELS[this.levelIndex].number) === 'night' ? 9 : 0;
+    this.lantern.intensity = t.id === 'dark' ? 26 : moodOf(this.entry.number) === 'night' ? 9 : 0;
   }
 
   /** Scenery for the current world: trees, rocks, torches, clouds..., plus the pit floor. */
@@ -946,6 +967,7 @@ export class Engine3D {
 
   private onKeyDown = (e: KeyboardEvent): void => {
     if (e.repeat || this.menuOpen) return;
+    soundFX.unlock();
     const k = e.code;
     if (k === 'Escape' || k === 'KeyP') {
       e.preventDefault();
@@ -1135,7 +1157,7 @@ export class Engine3D {
     if (this.phase === 'ready') {
       soundFX.unlock();
       soundFX.setMusic(this.theme.music);
-      saveLastLevel(LEVELS[this.levelIndex].id);
+      if (this.mode === 'level') saveLastLevel(this.entry.id);
       this.phase = 'playing';
       this.emitHud(true);
     }
@@ -1143,6 +1165,10 @@ export class Engine3D {
 
   /** After running out of hearts: back to the last checkpoint with full hearts. */
   retry(): void {
+    if (this.mode === 'rush') {
+      this.restart();
+      return;
+    }
     this.hearts = MAX_HEARTS;
     this.respawnPlayer();
     this.phase = 'playing';
@@ -1152,6 +1178,7 @@ export class Engine3D {
   /** Switches to another level and waits on the start screen. */
   loadLevel(index: number): void {
     if (index < 0 || index >= LEVELS.length) return;
+    this.mode = 'level';
     this.levelIndex = index;
     this.phase = 'ready';
     this.buildWorld();
@@ -1161,8 +1188,36 @@ export class Engine3D {
     return LEVELS.length;
   }
 
-  /** Whole level again from the start. */
+  private get entry(): LevelEntry {
+    return this.mode === 'daily' ? this.daily.entry : LEVELS[this.levelIndex];
+  }
+
+  /** Boss rush: the next arena with the same clock and hearts, one heart back for the win. */
+  private nextFight(): void {
+    const [time, hearts] = [this.time, this.hearts];
+    this.fight += 1;
+    this.levelIndex = RUSH_LEVELS[this.fight];
+    this.buildWorld();
+    this.time = time;
+    this.hearts = Math.min(MAX_HEARTS, hearts + 1);
+    soundFX.setMusic(this.theme.music);
+    this.emitHud(true);
+  }
+
+  private rushStep(dt: number): void {
+    if (this.mode !== 'rush' || this.boss?.state.phase !== 'dead') return;
+    this.rushWait += dt;
+    if (this.rushWait < RUSH_PAUSE) return;
+    if (this.fight + 1 < RUSH_LEVELS.length) this.nextFight();
+    else this.win();
+  }
+
+  /** Whole level (or the whole boss rush) again from the start. */
   restart(): void {
+    if (this.mode === 'rush') {
+      this.fight = 0;
+      this.levelIndex = RUSH_LEVELS[0];
+    }
     this.buildWorld();
     this.phase = 'playing';
     this.emitHud(true);
@@ -1221,7 +1276,7 @@ export class Engine3D {
   private update(dt: number): void {
     const input = this.readInput();
     if (this.phase === 'playing') {
-      this.time += dt;
+      if (this.rushWait === 0) this.time += dt;
       this.updateMovers();
       this.updateCrushers();
       const n = Math.max(1, Math.ceil(dt / (1 / 90)));
@@ -1246,6 +1301,7 @@ export class Engine3D {
       this.updateBoss(dt);
       this.collect();
       this.checkpointsAndGoal();
+      this.rushStep(dt);
     } else {
       this.updateAnimals(dt);
       this.updateGadgets(dt);
@@ -1566,7 +1622,7 @@ export class Engine3D {
     const st = b.state;
     if (!b.active && p.z < b.arena.z1 - 3) {
       b.active = true;
-      this.hearts = MAX_HEARTS;
+      if (this.mode !== 'rush') this.hearts = MAX_HEARTS;
     }
     if (b.active) this.bossTime += dt;
     if (this.bossHeal === 0 && st.hp <= st.maxHp / 2 && st.phase !== 'dead') {
@@ -1731,18 +1787,23 @@ export class Engine3D {
     const g = this.level.goal;
     // The goal is a finish line across the whole path, so it cannot be missed on the side
     const bossDone = !this.boss || this.boss.state.phase === 'dead';
-    if (bossDone && p.z < g.z + 1.5 && p.z > g.z - 8 && Math.abs(p.x) < 4.5 && Math.abs(g.y - p.y) < 3) {
-      this.phase = 'won';
-      const saved = saveResult(this.level.id, {
-        time: Math.round(this.time * 10) / 10,
-        bananas: this.bananaCount,
-        crates: this.cratesBroken,
-      });
+    if (this.mode !== 'rush' && bossDone && p.z < g.z + 1.5 && p.z > g.z - 8 && Math.abs(p.x) < 4.5 && Math.abs(g.y - p.y) < 3) {
+      this.win();
+    }
+  }
+
+  private win(): void {
+    this.phase = 'won';
+    const result = { time: Math.round(this.time * 10) / 10, bananas: this.bananaCount, crates: this.cratesBroken };
+    if (this.mode === 'daily') this.newBest = saveDailyTime(this.daily.key, result.time);
+    else if (this.mode === 'rush') this.newBest = saveRushWin(this.time * 1000);
+    else {
+      const saved = saveResult(this.level.id, result);
       this.best = saved.record;
       this.newBest = saved.newBest;
-      soundFX.playStageClear();
-      this.emitHud(true);
     }
+    soundFX.playStageClear();
+    this.emitHud(true);
   }
 
   // ---------------------------------------------------------------- visuals
@@ -1915,6 +1976,9 @@ export class Engine3D {
       time: Math.round(this.time * 10) / 10,
       progress: Math.round(progress * 100) / 100,
       levelIndex: this.levelIndex,
+      mode: this.mode,
+      name: this.entry.name,
+      fight: this.fight,
       best: this.best,
       newBest: this.newBest,
       bossHp: this.boss && this.boss.active ? this.boss.state.hp : 0,
