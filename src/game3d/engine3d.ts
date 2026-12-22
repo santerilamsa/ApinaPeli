@@ -11,7 +11,7 @@ import { BANKS, BankShape, buildBanks } from './nature';
 import { windTime } from './surface';
 import { Air, makeBlobShadow, makeLiquid, makeSky, Puffs } from './fx';
 import { crateBox, crusherBox, LEVELS, LevelDef, MOVER_THICK, moverBox, slabBox } from './level';
-import { LevelRecord, loadRecords, saveResult } from './records';
+import { LevelRecord, loadLastLevel, loadRecords, saveLastLevel, saveResult } from './records';
 import { makeDecor } from './decor';
 import { makeAnimal, poseAnimal, AnimalRig } from './animalmodels';
 import { Animal, animalFor, contact, newAnimal, stepAnimal } from './animals';
@@ -22,6 +22,9 @@ import {
 } from './gadgets';
 import { makeBeam, makeBoulder, makeCrumble, makeIcicle, makeJet, makeMace, makeMark, makePad, makeVine, Rain } from './gadgetmodels';
 import { moodOf, RAINY, withMood } from './moods';
+import { getOutfit, OutfitId } from '../game/outfits';
+import { followBoss, HAND_TIME, straighten, turnInput, wrap } from './orbit';
+import { BANANA_CRATE_BANANAS, WOOD_BANANAS } from './rewards';
 import { PUNCH_HIT_UNTIL, PUNCH_TIME, punchReaches } from './punch';
 import { BOSS_SPECS, BossEvents, BossState, bodyHurts, canSpinHit, hitBoss, isStomp, newBoss, stepBoss, touchesBoss, BossSpecies } from './boss';
 import { BossRig, makeBoss, poseBoss } from './bossmodel';
@@ -114,8 +117,6 @@ export interface HudState {
 const MAX_HEARTS = 3;
 const SPIN_TIME = 0.45;
 const SPIN_COOLDOWN = 0.2;
-const WOOD_BANANAS = 1;
-const BANANA_CRATE_BANANAS = 5;
 
 interface CrateRt {
   box: Box;
@@ -289,6 +290,13 @@ export class Engine3D {
   private facingShown = 0;
   private camX = 0;
   private camZ = 0;
+  /** Camera angle around the monkey; turns only in boss fights. */
+  private orbit = 0;
+  private orbitHand = 0;
+  /** True while the last touch or right-button drag is turning the camera. */
+  private dragX: number | null = null;
+  /** A panel is open over the menu: the keys belong to it. */
+  menuOpen = false;
   private focusY = 0;
 
   // input
@@ -310,9 +318,11 @@ export class Engine3D {
 
   constructor(
     private container: HTMLElement,
-    private onHud: (h: HudState) => void
+    private onHud: (h: HudState) => void,
+    outfit: OutfitId = 'classic'
   ) {
     installBend();
+    this.levelIndex = Math.max(0, LEVELS.findIndex((l) => l.id === loadLastLevel()));
     this.coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
     this.renderer = new THREE.WebGLRenderer({ antialias: !this.coarse, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.coarse ? 1.5 : 2));
@@ -344,7 +354,7 @@ export class Engine3D {
     sh.bias = -0.0005;
     this.scene.add(this.sun, this.sun.target);
 
-    this.monkey = makeMonkey(!this.coarse);
+    this.monkey = makeMonkey(!this.coarse, getOutfit(outfit));
     this.scene.add(this.monkey.root);
     this.spinRing = new THREE.Mesh(
       new THREE.TorusGeometry(0.9, 0.05, 6, 28),
@@ -361,6 +371,8 @@ export class Engine3D {
 
     window.addEventListener('keydown', this.onKeyDown);
     this.renderer.domElement.addEventListener('pointerdown', this.onMouseDown);
+    this.renderer.domElement.addEventListener('contextmenu', this.onContextMenu);
+    window.addEventListener('pointermove', this.onDragMove);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
     document.addEventListener('visibilitychange', this.onHide);
@@ -611,6 +623,8 @@ export class Engine3D {
     this.punchTimer = 0;
     this.throwTime = 0;
     this.spinCooldown = 0;
+    this.orbit = 0;
+    this.orbitHand = 0;
     this.focusY = 0;
     this.camX = 0;
     this.camZ = this.player.z + 7.5;
@@ -931,7 +945,7 @@ export class Engine3D {
   // ---------------------------------------------------------------- input
 
   private onKeyDown = (e: KeyboardEvent): void => {
-    if (e.repeat) return;
+    if (e.repeat || this.menuOpen) return;
     const k = e.code;
     if (k === 'Escape' || k === 'KeyP') {
       e.preventDefault();
@@ -1009,7 +1023,46 @@ export class Engine3D {
     this.punchHand = -this.punchHand;
     soundFX.playBananaThrow();
   }
+  /** Puts another outfit on the monkey. */
+  setOutfit(id: OutfitId): void {
+    const old = this.monkey;
+    const parent = old.root.parent;
+    this.monkey = makeMonkey(!this.coarse, getOutfit(id));
+    this.monkey.root.position.copy(old.root.position);
+    old.root.removeFromParent();
+    old.root.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      o.geometry.dispose();
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) (m as THREE.Material).dispose();
+    });
+    parent?.add(this.monkey.root);
+  }
+
+  private get bossFight(): boolean {
+    return !!this.boss?.active && this.boss.state.phase !== 'dead' && this.player.z < this.boss.arena.z1 + 1;
+  }
+
+  /** Turns the camera by hand (radians); works only in a boss fight. */
+  turnCamera(by: number): void {
+    if (this.phase !== 'playing' || !this.bossFight || by === 0) return;
+    this.orbit = wrap(this.orbit + by);
+    this.orbitHand = HAND_TIME;
+  }
+
+  private onDragMove = (e: PointerEvent): void => {
+    if (this.dragX === null) return;
+    if (!(e.buttons & 2)) {
+      this.dragX = null;
+      return;
+    }
+    this.turnCamera((this.dragX - e.clientX) * 0.006);
+    this.dragX = e.clientX;
+  };
+
+  private onContextMenu = (e: Event): void => e.preventDefault();
+
   private onMouseDown = (e: PointerEvent): void => {
+    if (e.pointerType === 'mouse' && e.button === 2) this.dragX = e.clientX;
     if (e.pointerType === 'mouse' && e.button === 0) this.pressPunch();
   };
   pressSpin(): void {
@@ -1037,12 +1090,17 @@ export class Engine3D {
     if (k.has('ArrowUp') || k.has('KeyW')) mz += 1;
     if (k.has('ArrowDown') || k.has('KeyS')) mz -= 1;
 
+    if (k.has('KeyE')) this.turnCamera(0.045);
+    if (k.has('KeyQ')) this.turnCamera(-0.045);
+
     const pad = navigator.getGamepads?.()[0];
     if (pad) {
       const ax = Math.abs(pad.axes[0] ?? 0) > 0.2 ? pad.axes[0] : 0;
       const az = Math.abs(pad.axes[1] ?? 0) > 0.2 ? pad.axes[1] : 0;
       mx += ax;
       mz -= az;
+      const turn = pad.axes[2] ?? 0;
+      if (Math.abs(turn) > 0.25) this.turnCamera(turn * 0.045);
       const j = !!pad.buttons[0]?.pressed;
       const s = !!pad.buttons[1]?.pressed;
       const f = !!pad.buttons[2]?.pressed;
@@ -1052,7 +1110,7 @@ export class Engine3D {
       if (s && !this.padSpin) this.pressSpin();
       if (f && !this.padPunch) this.pressPunch();
       const start = !!pad.buttons[9]?.pressed;
-      if (start && !this.padStart) {
+      if (start && !this.padStart && !this.menuOpen) {
         if (this.phase === 'ready') this.begin();
         else this.togglePause();
       }
@@ -1068,7 +1126,7 @@ export class Engine3D {
       jumpHeld: this.jumpHeld,
     };
     this.jumpQueued = false;
-    return input;
+    return turnInput(input, this.orbit);
   }
 
   // ---------------------------------------------------------------- flow
@@ -1077,6 +1135,7 @@ export class Engine3D {
     if (this.phase === 'ready') {
       soundFX.unlock();
       soundFX.setMusic(this.theme.music);
+      saveLastLevel(LEVELS[this.levelIndex].id);
       this.phase = 'playing';
       this.emitHud(true);
     }
@@ -1120,6 +1179,8 @@ export class Engine3D {
     this.vine = null;
     this.invuln = 1.5;
     this.clearBossShots();
+    this.orbit = 0;
+    this.orbitHand = 0;
     this.focusY = r.y;
     this.camZ = r.z + 7.5;
     this.camX = r.x * 0.7;
@@ -1788,14 +1849,36 @@ export class Engine3D {
     this.camX += (p.x * 0.7 - this.camX) * Math.min(1, dt * 5);
     this.camZ += (p.z + 7.5 - this.camZ) * Math.min(1, dt * 12);
 
-    this.camera.position.set(this.camX, this.focusY + 4.3, this.camZ);
-    this.camera.lookAt(this.camX * 0.9 + p.x * 0.1, this.focusY + 1.3, p.z - 5);
+    this.orbitHand = Math.max(0, this.orbitHand - dt);
+    const fight = this.bossFight;
+    if (!fight) this.orbit = straighten(this.orbit, dt);
+    else if (this.orbitHand === 0) this.orbit = followBoss(this.orbit, p, this.boss!.state, dt);
+
+    // `turned` blends from the view down the path to the one that circles the monkey
+    const turned = 1 - Math.cos(this.orbit);
+    const away = this.camZ - p.z;
+    const [s, c] = [Math.sin(this.orbit), Math.cos(this.orbit)];
+    const side = this.camX - p.x;
+    let cx = p.x + side * c + away * s;
+    let cz = p.z - side * s + away * c;
+    let up = 4.3 + Math.min(1, turned) * 0.7;
+    if (fight && this.boss) {
+      // Stay inside the walls of the arena; look from higher up when there is no room
+      const a = this.boss.arena;
+      const kx = Math.max(a.x0 + 0.5, Math.min(a.x1 - 0.5, cx));
+      const kz = Math.max(a.z0 + 0.5, cz);
+      up += Math.min(3, Math.hypot(kx - cx, kz - cz) * 0.55);
+      [cx, cz] = [kx, kz];
+    }
+    this.camera.position.set(cx, this.focusY + up, cz);
+    const lookSide = side * 0.9;
+    this.camera.lookAt(p.x + lookSide * c - 5 * s, this.focusY + 1.3, p.z - lookSide * s - 5 * c);
 
     this.sky?.position.copy(this.camera.position);
-    this.rain?.update(this.clock, this.camX, this.focusY, this.camZ);
+    this.rain?.update(this.clock, cx, this.focusY, cz + turned * 11);
     const curve = bendAt(this.level.id, p.z, this.level.boss?.arena.z1 ?? null);
     setBend(curve.x, curve.y);
-    this.air?.update(this.clock, this.camX, this.focusY, this.camZ);
+    this.air?.update(this.clock, cx, this.focusY, cz + turned * 11);
     this.lantern.position.set(p.x, p.y + 3.2, p.z - 1);
     // A boss fight needs a view of the whole arena, also in the dark
     if (this.theme.id === 'dark') {
@@ -1852,6 +1935,7 @@ export class Engine3D {
     cancelAnimationFrame(this.raf);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('pointermove', this.onDragMove);
     window.removeEventListener('blur', this.onBlur);
     document.removeEventListener('visibilitychange', this.onHide);
     this.resizeObs.disconnect();

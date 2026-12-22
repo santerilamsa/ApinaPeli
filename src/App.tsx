@@ -14,7 +14,9 @@ import { AchievementsPanel } from './components/AchievementsPanel';
 import { WardrobePanel } from './components/WardrobePanel';
 import { ShopPanel } from './components/ShopPanel';
 import { bananasEarned, buyItem, loadOwned, MAX_BANANAS, mergeOwned, saveOwned, walletBalance } from './game/shop';
-import { isOutfitUnlocked, loadOutfit, OutfitId, saveOutfit } from './game/outfits';
+import { isOutfitUnlocked, loadOutfit, markOutfitChanged, outfitChanged, OutfitId, saveOutfit } from './game/outfits';
+import { loadRecords } from './game3d/records';
+import { bananas3d, bossWorlds, maxBananas3d, stars3d } from './game3d/rewards';
 import { AchievementToast } from './components/AchievementToast';
 import {
   AchievementId,
@@ -199,6 +201,11 @@ export default function App() {
 
   // Outfit: chosen look, only if its star requirement is met
   const [outfit, setOutfit] = useState<OutfitId>(() => loadOutfit());
+  // What the 3D levels have paid so far (they are played on another page)
+  const [found3d] = useState(() => {
+    const r = loadRecords();
+    return { stars: stars3d(r), bananas: bananas3d(r), worlds: bossWorlds(r) };
+  });
   // Shop outfits bought with bananas
   const [owned, setOwned] = useState<OutfitId[]>(() => loadOwned());
   const ownedRef = useRef<OutfitId[]>(owned);
@@ -289,11 +296,11 @@ export default function App() {
   onGameEventRef.current = onGameEvent;
 
   useEffect(() => {
-    const wearable = isOutfitUnlocked(outfit, totalStars(progress), treasureWorlds(progress), rushStats.clears > 0, owned)
+    const wearable = isOutfitUnlocked(outfit, totalStars(progress) + found3d.stars, [...treasureWorlds(progress), ...found3d.worlds], rushStats.clears > 0, owned)
       ? outfit
       : 'classic';
     engineRef.current?.setOutfit(wearable);
-  }, [outfit, progress, rushStats, owned]);
+  }, [outfit, progress, rushStats, owned, found3d]);
 
   // Progress made before achievements existed unlocks them quietly (no toast flood).
   useEffect(() => {
@@ -477,7 +484,7 @@ export default function App() {
       ownedRef.current = bought;
       saveOwned(bought);
       setOwned(bought);
-      const look = cloud?.outfit ?? outfitRef.current;
+      const look = outfitChanged() ? outfitRef.current : (cloud?.outfit ?? outfitRef.current);
       outfitRef.current = look;
       saveOutfit(look);
       setOutfit(look);
@@ -491,6 +498,7 @@ export default function App() {
         achievements: ach,
         shop: bought,
       });
+      markOutfitChanged(false);
       setSyncStatus('synced');
     } catch {
       setSyncStatus('error');
@@ -798,8 +806,8 @@ export default function App() {
       )}
       {panel?.kind === 'wardrobe' && (
         <WardrobePanel
-          stars={totalStars(progress)}
-          worlds={treasureWorlds(progress)}
+          stars={totalStars(progress) + found3d.stars}
+          worlds={[...treasureWorlds(progress), ...found3d.worlds]}
           rushWon={rushStats.clears > 0}
           current={outfit}
           owned={owned}
@@ -814,13 +822,13 @@ export default function App() {
       )}
       {panel?.kind === 'shop' && (
         <ShopPanel
-          balance={walletBalance(progress, owned)}
-          earned={bananasEarned(progress)}
-          maxBananas={MAX_BANANAS}
+          balance={walletBalance(progress, owned, found3d.bananas)}
+          earned={bananasEarned(progress) + found3d.bananas}
+          maxBananas={MAX_BANANAS + maxBananas3d()}
           owned={owned}
           current={outfit}
           onBuy={(id) => {
-            const r = buyItem(progressRef.current, ownedRef.current, id);
+            const r = buyItem(progressRef.current, ownedRef.current, id, found3d.bananas);
             if (!r.ok) return;
             ownedRef.current = r.owned;
             saveOwned(r.owned);

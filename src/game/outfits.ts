@@ -104,6 +104,25 @@ export function isOutfitUnlocked(
 }
 
 const OUTFIT_KEY = 'canopy_dash_outfit_v1';
+const CHANGED_KEY = 'canopy_dash_outfit_changed_v1';
+
+/** The 3D page has no cloud save of its own: it marks a new choice, and the next sync keeps it. */
+export function markOutfitChanged(changed: boolean): void {
+  try {
+    if (changed) window.localStorage.setItem(CHANGED_KEY, '1');
+    else window.localStorage.removeItem(CHANGED_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export function outfitChanged(): boolean {
+  try {
+    return window.localStorage.getItem(CHANGED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 export function loadOutfit(): OutfitId {
   try {
