@@ -2,6 +2,7 @@
  * Level 1 for the 3D game: "Jungle Path". Pure data, so it can be tested.
  * The path runs from z = +10 to the goal at about z = -125.
  */
+import type { BossSpecies } from './boss';
 import type { Box } from './player';
 import { generateLevel } from './generator';
 import { ThemeId, WORLD_NAMES, WORLD_ORDER } from './themes3d';
@@ -74,6 +75,16 @@ export interface Point3 {
   z: number;
 }
 
+export interface BossDef {
+  species: BossSpecies;
+  /** Where the boss starts. */
+  x: number;
+  z: number;
+  /** Floor height of the arena. */
+  top: number;
+  arena: { x0: number; x1: number; z0: number; z1: number };
+}
+
 export interface LevelDef {
   id: number;
   name: string;
@@ -94,6 +105,8 @@ export interface LevelDef {
   goal: Point3;
   /** Falling below this means the player fell off the path. */
   deathY: number;
+  /** Set on the last level of a world: the goal opens when the boss is beaten. */
+  boss?: BossDef;
 }
 
 export function slabBox(s: Slab, thick = 3): Box {

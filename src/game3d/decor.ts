@@ -1,5 +1,6 @@
 /** Scenery pieces for the 3D worlds, all made from simple shapes. They stand on y = 0. */
 import * as THREE from 'three';
+import { bake } from './bake';
 import type { DecorKind } from './themes3d';
 
 const mat = (color: number, opts: THREE.MeshStandardMaterialParameters = {}) =>
@@ -12,7 +13,7 @@ function part(geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0)
   return mesh;
 }
 
-export function makeDeadTree(rand: () => number): THREE.Group {
+export function makeDeadTree(rand: () => number): THREE.Object3D {
   const g = new THREE.Group();
   const bark = mat(0x4a3c2a);
   const h = 3.5 + rand() * 2.5;
@@ -34,32 +35,33 @@ export function makeDeadTree(rand: () => number): THREE.Group {
   const moss = part(new THREE.SphereGeometry(0.5, 8, 6), mat(0x6a8a3a), 0.3, h * 0.7, 0);
   moss.scale.set(1.2, 0.6, 1);
   g.add(moss);
-  return g;
+  return bake(g);
 }
 
 export function makeRock(rand: () => number, color = 0x8a8478): THREE.Mesh {
   const r = 0.8 + rand() * 1.8;
-  const m = part(new THREE.DodecahedronGeometry(r, 0), mat(color), 0, r * 0.55, 0);
+  const m = part(new THREE.DodecahedronGeometry(r, 0), mat(color, { flatShading: true }), 0, r * 0.55, 0);
   m.scale.set(1 + rand() * 0.5, 0.7 + rand() * 0.8, 1 + rand() * 0.5);
   m.rotation.set(rand() * 3, rand() * 3, rand() * 3);
   return m;
 }
 
-export function makePine(rand: () => number, snow = false): THREE.Group {
+export function makePine(rand: () => number, snow = false): THREE.Object3D {
   const g = new THREE.Group();
   const h = 4 + rand() * 3;
   g.add(part(new THREE.CylinderGeometry(0.15, 0.25, h * 0.35, 6), mat(0x5a3f26), 0, h * 0.17, 0));
   const leaf = mat(snow ? 0xe8f4fa : 0x2d6a3a);
+  const leaf2 = mat(snow ? 0x9cc4d8 : 0x3f8348);
   for (let i = 0; i < 4; i++) {
     const r = (1.5 - i * 0.28) * (0.8 + h / 14);
-    g.add(part(new THREE.ConeGeometry(r, h * 0.35, 8), leaf, 0, h * 0.3 + i * h * 0.19, 0));
+    g.add(part(new THREE.ConeGeometry(r, h * 0.35, 9), i % 2 ? leaf2 : leaf, 0, h * 0.3 + i * h * 0.19, 0));
   }
-  return g;
+  return bake(g, { flat: true });
 }
 
 export function makeCrystalCluster(rand: () => number, color: number): THREE.Group {
   const g = new THREE.Group();
-  const m = mat(color, { emissive: color, emissiveIntensity: 0.55, roughness: 0.3, metalness: 0.1 });
+  const m = mat(color, { emissive: color, emissiveIntensity: 0.6, roughness: 0.15, flatShading: true });
   const n = 3 + Math.floor(rand() * 3);
   for (let i = 0; i < n; i++) {
     const h = 1.2 + rand() * 2.6;
@@ -72,7 +74,7 @@ export function makeCrystalCluster(rand: () => number, color: number): THREE.Gro
   return g;
 }
 
-export function makeCoral(rand: () => number, color: number): THREE.Group {
+export function makeCoral(rand: () => number, color: number): THREE.Object3D {
   const g = new THREE.Group();
   const m = mat(color, { roughness: 0.6 });
   const tip = mat(0xffe0ea, { roughness: 0.5 });
@@ -85,7 +87,7 @@ export function makeCoral(rand: () => number, color: number): THREE.Group {
     pivot.add(part(new THREE.SphereGeometry(0.2, 8, 6), tip, 0, h, 0));
     g.add(pivot);
   }
-  return g;
+  return bake(g);
 }
 
 export function makeCloud(rand: () => number): THREE.Group {

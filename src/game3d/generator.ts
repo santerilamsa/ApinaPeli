@@ -7,7 +7,8 @@
  * Distances stay inside what the player physics can do: pits up to 5.2 wide,
  * stone gaps up to 3.4, steps up to 1.5, and a hazard-free landing after every jump.
  */
-import type { CrabDef, CrateDef, CrusherDef, LevelDef, MoverDef, Point3, Slab, SpikeDef } from './level';
+import { BOSS_OF_WORLD } from './boss';
+import type { BossDef, CrabDef, CrateDef, CrusherDef, LevelDef, MoverDef, Point3, Slab, SpikeDef } from './level';
 import { THEMES, ThemeId } from './themes3d';
 import type { Box } from './player';
 
@@ -223,7 +224,7 @@ function steps(c: Ctx, endMargin: number): void {
   run(c, 14, endMargin);
 }
 
-/** Level `n` (0-4) of a world. */
+/** Level `n` (0-4) of a world; the last one ends in a boss fight. */
 export function generateLevel(world: ThemeId, n: number, id: number): LevelDef {
   const theme = THEMES[world];
   const seed = (WORLD_SEED[world] * 7919 + n * 104729 + 12345) | 0;
@@ -279,18 +280,55 @@ export function generateLevel(world: ThemeId, n: number, id: number): LevelDef {
     }
   }
 
-  // Finish: a clear stretch with the goal at its end
-  const fin = slab(c, 20);
-  const goalZ = fin.zTo + 6;
-  for (let i = 0; i < 5; i++) c.bananas.push({ x: 0, y: c.top + 0.7, z: fin.zFrom - 3 - i * 2 });
+  // Finish: a clear stretch with the goal at its end; the last level of a world is a boss arena
+  const isBoss = n === LAST_LEVEL;
+  let fin: { zFrom: number; zTo: number };
+  let boss: BossDef | undefined;
+  let goalZ: number;
+  if (isBoss) {
+    // A short lead-in, then a wide arena
+    const lead = slab(c, 8);
+    c.checkpoints.push({ x: 0, y: c.top, z: lead.zFrom - 4 });
+    const zFrom = c.z;
+    const zTo = zFrom - ARENA_LEN;
+    c.slabs.push({ x0: -ARENA_HALF, x1: ARENA_HALF, z0: zTo, z1: zFrom, top: c.top });
+    c.z = zTo;
+    fin = { zFrom, zTo };
+    goalZ = zTo + 4;
+    boss = {
+      species: BOSS_OF_WORLD[world],
+      x: 0,
+      z: zTo + 8,
+      top: c.top,
+      arena: { x0: -ARENA_HALF, x1: ARENA_HALF, z0: zTo, z1: zFrom },
+    };
+    for (let i = 0; i < 4; i++) c.bananas.push({ x: 0, y: c.top + 0.7, z: lead.zFrom - 2 - i * 1.5 });
+  } else {
+    fin = slab(c, 20);
+    goalZ = fin.zTo + 6;
+    for (let i = 0; i < 5; i++) c.bananas.push({ x: 0, y: c.top + 0.7, z: fin.zFrom - 3 - i * 2 });
+  }
 
   // Walls along the whole level for the closed worlds
   const walls: Box[] = [];
   if (theme.wallHeight > 0) {
     const h = theme.wallHeight + c.top;
+    const zEnd = isBoss ? fin.zFrom : c.z;
     walls.push(
-      { x0: -HALF - 1.5, x1: -HALF, y0: -3, y1: h, z0: c.z, z1: 10 },
-      { x0: HALF, x1: HALF + 1.5, y0: -3, y1: h, z0: c.z, z1: 10 }
+      { x0: -HALF - 1.5, x1: -HALF, y0: -3, y1: h, z0: zEnd, z1: 10 },
+      { x0: HALF, x1: HALF + 1.5, y0: -3, y1: h, z0: zEnd, z1: 10 }
+    );
+  }
+  if (isBoss) {
+    // Low walls round the arena keep the fight (and the monkey) inside
+    const h = c.top + 3;
+    const A = ARENA_HALF;
+    walls.push(
+      { x0: -A - 1.5, x1: -A, y0: -3, y1: h, z0: fin.zTo - 1.5, z1: fin.zFrom },
+      { x0: A, x1: A + 1.5, y0: -3, y1: h, z0: fin.zTo - 1.5, z1: fin.zFrom },
+      { x0: -A, x1: A, y0: -3, y1: h + 4, z0: fin.zTo - 1.5, z1: fin.zTo },
+      { x0: -A, x1: -HALF, y0: -3, y1: h, z0: fin.zFrom, z1: fin.zFrom + 1.5 },
+      { x0: HALF, x1: A, y0: -3, y1: h, z0: fin.zFrom, z1: fin.zFrom + 1.5 }
     );
   }
 
@@ -310,9 +348,14 @@ export function generateLevel(world: ThemeId, n: number, id: number): LevelDef {
     checkpoints: c.checkpoints,
     start: { x: 0, y: 0, z: 6 },
     goal: { x: 0, y: c.top, z: goalZ },
-    deathY: -10 + Math.min(0, 0),
+    deathY: -10,
+    boss,
   };
 }
+
+const LAST_LEVEL = 4;
+const ARENA_HALF = 9;
+const ARENA_LEN = 26;
 
 const WORLD_SEED: Record<ThemeId, number> = {
   jungle: 1,
