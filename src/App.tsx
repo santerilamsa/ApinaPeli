@@ -15,7 +15,7 @@ import { WardrobePanel } from './components/WardrobePanel';
 import { ShopPanel } from './components/ShopPanel';
 import { bananasEarned, buyItem, loadOwned, MAX_BANANAS, mergeOwned, saveOwned, walletBalance } from './game/shop';
 import { isOutfitUnlocked, loadOutfit, markOutfitChanged, outfitChanged, OutfitId, saveOutfit } from './game/outfits';
-import { loadRecords } from './game3d/records';
+import { loadLastLevel, loadRecords } from './game3d/records';
 import { bananas3d, bossWorlds, maxBananas3d, stars3d } from './game3d/rewards';
 import { AchievementToast } from './components/AchievementToast';
 import {
@@ -29,7 +29,9 @@ import {
   Stats,
 } from './game/achievements';
 import type { GameEvent } from './game/engine';
-import { TitleScreen } from './components/TitleScreen';
+import { HomeScreen, nextInWorld } from './components/HomeScreen';
+import { LEVELS } from './game3d/level';
+import { WORLD_ORDER } from './game3d/themes3d';
 import { soundFX } from './game/audio';
 import { startGamepadSupport } from './game/gamepad';
 import { PlatformerEngine } from './game/engine';
@@ -204,8 +206,19 @@ export default function App() {
   // What the 3D levels have paid so far (they are played on another page)
   const [found3d] = useState(() => {
     const r = loadRecords();
-    return { stars: stars3d(r), bananas: bananas3d(r), worlds: bossWorlds(r) };
+    return { records: r, stars: stars3d(r), bananas: bananas3d(r), worlds: bossWorlds(r) };
   });
+  // The front page opens where the player was: the next level of that world
+  const [selected3d, setSelected3d] = useState(() => {
+    const last = LEVELS.find((l) => l.id === loadLastLevel());
+    return nextInWorld(last?.world ?? WORLD_ORDER[0], found3d.records);
+  });
+  const selected3dRef = useRef(selected3d);
+  selected3dRef.current = selected3d;
+  /** The 3D game is a page of its own. */
+  const open3d = useCallback((what: string) => {
+    window.location.href = `/?3d&${what}`;
+  }, []);
   // Shop outfits bought with bananas
   const [owned, setOwned] = useState<OutfitId[]>(() => loadOwned());
   const ownedRef = useRef<OutfitId[]>(owned);
@@ -535,39 +548,6 @@ export default function App() {
     setMuted(nowMuted);
   }, []);
 
-  const handleStart = useCallback((stageIdx: number) => {
-    if (!isStageUnlocked(progressRef.current, stageIdx)) return;
-    enterFullscreenOnTouch();
-    setSummary(null);
-    engineRef.current?.startNewGame(stageIdx);
-  }, []);
-
-  /** Time trials open per stage once it has been cleared in adventure mode. */
-  /** Today's generated stage, same for everyone. */
-  const handleStartDaily = useCallback(() => {
-    const daily = getDaily();
-    setDailyStage(daily.stage, daily.tier);
-    enterFullscreenOnTouch();
-    setSummary(null);
-    engineRef.current?.startNewGame(DAILY_INDEX);
-  }, []);
-
-  /** Every world's boss in a row; opens once a stage of every world is cleared. */
-  const handleStartRush = useCallback(() => {
-    if (!isBossRushUnlocked(progressRef.current)) return;
-    enterFullscreenOnTouch();
-    setSummary(null);
-    setRushRewardNew(false);
-    engineRef.current?.startBossRush();
-  }, []);
-
-  const handleStartTrial = useCallback((stageIdx: number) => {
-    if (!getStageRecord(progressRef.current, stageIdx).cleared) return;
-    enterFullscreenOnTouch();
-    setSummary(null);
-    engineRef.current?.startTimeTrial(stageIdx, trialBestsRef.current[stageIdx] ?? null);
-  }, []);
-
   const handlePause = useCallback(() => {
     engineRef.current?.pause();
   }, []);
@@ -639,8 +619,9 @@ export default function App() {
 
       if (current === 'TITLE_MENU') {
         if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
-          if (modeRef.current === 'trial') handleStartTrial(selectedStageRef.current);
-          else handleStart(selectedStageRef.current);
+          // A focused button keeps its own key
+          if (e.target instanceof HTMLButtonElement) return;
+          open3d(`level=${LEVELS[selected3dRef.current].id}`);
         }
         return;
       }
@@ -702,7 +683,7 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [handleNextStage, handlePlayAgain, handleRestartStage, handleStart, handleStartTrial, handleToggleMute]);
+  }, [handleNextStage, handlePlayAgain, handleRestartStage, handleToggleMute, open3d]);
 
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-[#24170F] select-none">
@@ -716,29 +697,17 @@ export default function App() {
 
       {/* Title Screen */}
       {gameState === 'TITLE_MENU' && (
-        <TitleScreen
-          bestScore={bestScore}
-          progress={progress}
-          selectedStage={selectedStage}
-          onSelectStage={setSelectedStage}
-          onStart={handleStart}
-          mode={mode}
-          onModeChange={setMode}
-          trialBests={trialBests}
-          onStartTrial={handleStartTrial}
-          onStartDaily={handleStartDaily}
-          dailyBest={dailyBest}
+        <HomeScreen
+          records={found3d.records}
+          selected={selected3d}
+          onSelect={setSelected3d}
+          onPlay={(i) => open3d(`level=${LEVELS[i].id}`)}
+          onStartDaily={() => open3d('daily')}
+          onStartRush={() => open3d('rush')}
           muted={muted}
           onToggleMute={handleToggleMute}
           onOpenLeaderboard={
-            leaderboardEnabled
-              ? () =>
-                  setPanel({
-                    kind: 'leaderboard',
-                    stage: selectedStage,
-                    board: mode === 'trial' ? 'time' : 'score',
-                  })
-              : undefined
+            leaderboardEnabled ? () => setPanel({ kind: 'leaderboard', stage: selectedStage, board: 'score' }) : undefined
           }
           account={accountsEnabled ? account : undefined}
           onOpenAccount={accountsEnabled ? () => setPanel({ kind: 'account' }) : undefined}
@@ -746,11 +715,9 @@ export default function App() {
           onOpenAchievements={() => setPanel({ kind: 'achievements' })}
           onOpenWardrobe={() => setPanel({ kind: 'wardrobe' })}
           onOpenShop={() => setPanel({ kind: 'shop' })}
-          bananas={walletBalance(progress, owned)}
+          bananas={walletBalance(progress, owned, found3d.bananas)}
           outfit={outfit}
           achievementCount={achievements.length}
-          onStartRush={handleStartRush}
-          rushBestMs={rushStats.bestMs}
         />
       )}
 

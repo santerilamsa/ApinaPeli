@@ -55,6 +55,29 @@ describe('pads and falling platforms', () => {
     expect(onPad(pad, p)).toBe(false);
   });
 
+  /** Bounces off a pad towards a cliff without ever holding jump. `press`: jump is tapped this many frames later. */
+  function climbs(power: number, height: number, gravity: number, jump: number, press: number | null): boolean {
+    const mods = { accel: 1, gravity, jump };
+    const wall = [{ x0: -4, x1: 4, y0: -3, y1: height, z0: -30, z1: 0 }, { x0: -4, x1: 4, y0: -2, y1: 0, z0: 0, z1: 20 }];
+    const p = newPlayer(0, 0, 3.2);
+    bounce({ x: 0, y: 0, z: 3.2, r: 1.1, power }, p, mods);
+    for (let i = 0; i < 200; i++) {
+      stepPlayer(p, { moveX: 0, moveZ: 1, jumpPressed: i === press, jumpHeld: i === press }, wall, DT, mods);
+      if (p.onGround) return p.y > height - 0.01;
+    }
+    return false;
+  }
+
+  it('lifts the monkey up the cliff without holding jump, and tapping jump does no harm', () => {
+    for (const l of LEVELS) {
+      const level = l.build();
+      const { gravity, jump } = THEMES[l.world].mods;
+      for (const pad of level.gadgets.pads.filter((d) => d.power === 21)) {
+        for (const press of [null, 0, 3, 8, 15, 25]) expect(climbs(pad.power, 4.6, gravity, jump, press), `level ${l.id}, press ${press}`).toBe(true);
+      }
+    }
+  });
+
   it('a platform falls a moment after a step and comes back', () => {
     let t = stepCrumble(-1, false, DT);
     expect(t).toBe(-1);

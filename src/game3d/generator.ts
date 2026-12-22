@@ -388,10 +388,20 @@ function fillAnimals(c: Ctx, seed: number): void {
   c.crabs.sort((a, b) => b.z - a.z);
 }
 
-/** Level `n` (0-4) of a world; the last one ends in a boss fight. */
-export function generateLevel(world: ThemeId, n: number, id: number): LevelDef {
+const MIN_CRATES = 4;
+
+/** Every level needs crates for its crate star; a level without them gets some beside the start. */
+function fillCrates(c: Ctx): void {
+  if (c.crates.length >= MIN_CRATES) return;
+  for (const z of [-1, -3]) {
+    for (const x of [-2.6, 2.6]) c.crates.push({ x, y: 0, z, kind: x > 0 && z === -3 ? 'banana' : 'wood' });
+  }
+}
+
+/** Level `n` (0-4) of a world; the last one ends in a boss fight. `day` gives the layouts of the daily challenge. */
+export function generateLevel(world: ThemeId, n: number, id: number, day = 0): LevelDef {
   const theme = THEMES[world];
-  const seed = (WORLD_SEED[world] * 7919 + n * 104729 + 12345) | 0;
+  const seed = (WORLD_SEED[world] * 7919 + n * 104729 + 12345 + day * 31) | 0;
   const rand = mulberry32(seed);
   const c: Ctx = {
     rand,
@@ -428,6 +438,7 @@ export function generateLevel(world: ThemeId, n: number, id: number): LevelDef {
   }
 
   fillAnimals(c, seed);
+  fillCrates(c);
 
   // Finish: a clear stretch with the goal at its end; the last level of a world is a boss arena
   const isBoss = n === LAST_LEVEL;

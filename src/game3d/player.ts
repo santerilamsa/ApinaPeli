@@ -29,6 +29,8 @@ export interface PlayerState {
   sinceGround: number;
   /** Seconds since jump was pressed (for early presses). */
   sinceJumpPress: number;
+  /** Thrown up by a bounce pad or a vine: rises all the way without holding jump. */
+  boosted: boolean;
   /** Direction the monkey faces, radians around y (0 = towards -z). */
   facing: number;
 }
@@ -94,6 +96,7 @@ export function newPlayer(x = 0, y = 0, z = 0): PlayerState {
     jumpsLeft: PLAYER.maxJumps,
     sinceGround: 0,
     sinceJumpPress: 99,
+    boosted: false,
     facing: 0,
   };
 }
@@ -148,9 +151,12 @@ export function stepPlayer(
       s.sinceGround = 99; // the coyote jump is used up
       s.jumpsLeft = PLAYER.maxJumps - 1;
       s.sinceJumpPress = 99;
+      s.boosted = false;
       result.jumped = true;
-    } else if (s.jumpsLeft > 0) {
+    } else if (s.jumpsLeft > 0 && s.vy < PLAYER.doubleJumpSpeed * mods.jump) {
+      // (never slows down a faster rise, such as a bounce)
       s.vy = PLAYER.doubleJumpSpeed * mods.jump;
+      s.boosted = false;
       // Walking off a ledge already costs the ground jump.
       s.jumpsLeft = Math.min(s.jumpsLeft, PLAYER.maxJumps - 1) - 1;
       s.sinceJumpPress = 99;
@@ -158,7 +164,7 @@ export function stepPlayer(
     }
   }
   // Letting go of jump early gives a shorter hop.
-  if (!input.jumpHeld && s.vy > 4) s.vy -= 90 * dt;
+  if (!input.jumpHeld && !s.boosted && s.vy > 4) s.vy -= 90 * dt;
 
   s.vy = Math.max(PLAYER.maxFall, s.vy + PLAYER.gravity * mods.gravity * dt);
 
@@ -195,6 +201,7 @@ export function stepPlayer(
   }
   if (s.onGround) {
     s.jumpsLeft = PLAYER.maxJumps;
+    s.boosted = false;
     if (!wasOnGround) s.sinceGround = 0;
   }
   return result;
