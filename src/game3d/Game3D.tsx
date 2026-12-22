@@ -1,0 +1,253 @@
+import { useEffect, useRef, useState } from 'react';
+import { Engine3D, HudState } from './engine3d';
+import { getLang } from '../i18n';
+import { soundFX } from '../game/audio';
+
+const TEXT = {
+  fi: {
+    title: 'Apinarata 3D',
+    subtitle: 'Viidakkopolku',
+    start: 'Aloita',
+    controls: 'Nuolet / WASD: liiku · Väli: hyppy (kaksoishyppy ilmassa) · X / Shift: pyörähdys',
+    touchControls: 'Vasen peukalo: liiku · A: hyppy · B: pyörähdys',
+    dead: 'Apina väsyi',
+    retry: 'Yritä uudelleen',
+    won: 'Kenttä läpi!',
+    again: 'Pelaa uudelleen',
+    back: 'Takaisin 2D-peliin',
+    bananas: 'Banaanit',
+    crates: 'Laatikot',
+    time: 'Aika',
+    prototype: 'Prototyyppi',
+  },
+  en: {
+    title: 'Apinarata 3D',
+    subtitle: 'Jungle Path',
+    start: 'Start',
+    controls: 'Arrows / WASD: move · Space: jump (double jump in the air) · X / Shift: spin',
+    touchControls: 'Left thumb: move · A: jump · B: spin',
+    dead: 'The monkey is out of hearts',
+    retry: 'Try again',
+    won: 'Stage clear!',
+    again: 'Play again',
+    back: 'Back to the 2D game',
+    bananas: 'Bananas',
+    crates: 'Crates',
+    time: 'Time',
+    prototype: 'Prototype',
+  },
+} as const;
+
+const INITIAL: HudState = {
+  phase: 'ready',
+  hearts: 3,
+  bananas: 0,
+  totalBananas: 0,
+  crates: 0,
+  totalCrates: 0,
+  time: 0,
+  progress: 0,
+};
+
+const isTouch = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+
+export default function Game3D() {
+  const host = useRef<HTMLDivElement>(null);
+  const engine = useRef<Engine3D | null>(null);
+  const [hud, setHud] = useState<HudState>(INITIAL);
+  const [failed, setFailed] = useState(false);
+  const [muted, setMuted] = useState(() => soundFX.isMuted());
+  const s = TEXT[getLang()];
+  const touch = isTouch();
+
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    try {
+      engine.current = new Engine3D(el, setHud);
+    } catch {
+      setFailed(true);
+      return;
+    }
+    return () => {
+      engine.current?.dispose();
+      engine.current = null;
+    };
+  }, []);
+
+  if (failed) {
+    return (
+      <div className="flex h-dvh items-center justify-center bg-[#24170F] p-8 text-center text-[#FFF6D8]">
+        WebGL is not available on this device.
+      </div>
+    );
+  }
+
+  const minutes = Math.floor(hud.time / 60);
+  const seconds = (hud.time % 60).toFixed(1).padStart(4, '0');
+  const timeText = `${minutes}:${seconds}`;
+
+  return (
+    <div className="relative h-dvh w-screen overflow-hidden bg-[#24170F] font-sans text-[#FFF6D8]">
+      <div ref={host} className="absolute inset-0" />
+
+      {/* HUD */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between p-3 text-lg font-extrabold drop-shadow-[0_2px_2px_rgba(0,0,0,0.6)]">
+        <div className="flex flex-col gap-1">
+          <div className="text-2xl tracking-wider">
+            {Array.from({ length: 3 }, (_, i) => (
+              <span key={i} className={i < hud.hearts ? '' : 'opacity-25 grayscale'}>
+                ❤️
+              </span>
+            ))}
+          </div>
+          <div>🍌 {hud.bananas}</div>
+        </div>
+        <div className="flex flex-col items-end gap-1">
+          <div>{timeText}</div>
+          <button
+            type="button"
+            aria-label={muted ? 'Unmute' : 'Mute'}
+            className="pointer-events-auto text-xl"
+            onClick={() => setMuted(soundFX.toggleMute())}
+          >
+            {muted ? '🔇' : '🔊'}
+          </button>
+          <div>📦 {hud.crates}/{hud.totalCrates}</div>
+        </div>
+      </div>
+      <div className="pointer-events-none absolute inset-x-6 top-2 mx-auto h-1.5 max-w-xs overflow-hidden rounded-full bg-black/30">
+        <div className="h-full rounded-full bg-[#FDE047]" style={{ width: `${hud.progress * 100}%` }} />
+      </div>
+
+      {touch && hud.phase === 'playing' && <TouchControls engine={engine} />}
+
+      {hud.phase === 'ready' && (
+        <Overlay>
+          <div className="text-xs font-bold uppercase tracking-widest text-[#FDE047]">{s.prototype}</div>
+          <h1 className="font-['Lilita_One'] text-5xl">{s.title}</h1>
+          <div className="mb-2 text-xl text-[#C4AD8B]">{s.subtitle}</div>
+          <button className="btn" onClick={() => engine.current?.begin()}>
+            {s.start}
+          </button>
+          <p className="mt-3 max-w-sm text-sm text-[#C4AD8B]">{touch ? s.touchControls : s.controls}</p>
+          <a href="/" className="mt-4 text-sm underline">
+            {s.back}
+          </a>
+        </Overlay>
+      )}
+
+      {hud.phase === 'dead' && (
+        <Overlay>
+          <h2 className="font-['Lilita_One'] text-4xl">{s.dead}</h2>
+          <button className="btn" onClick={() => engine.current?.retry()}>
+            {s.retry}
+          </button>
+        </Overlay>
+      )}
+
+      {hud.phase === 'won' && (
+        <Overlay>
+          <h2 className="font-['Lilita_One'] text-4xl">{s.won}</h2>
+          <div className="my-2 space-y-1 text-lg">
+            <div>
+              🍌 {s.bananas}: {hud.bananas}/{hud.totalBananas}
+            </div>
+            <div>
+              📦 {s.crates}: {hud.crates}/{hud.totalCrates}
+            </div>
+            <div>
+              ⏱ {s.time}: {timeText}
+            </div>
+          </div>
+          <button className="btn" onClick={() => engine.current?.restart()}>
+            {s.again}
+          </button>
+          <a href="/" className="mt-4 text-sm underline">
+            {s.back}
+          </a>
+        </Overlay>
+      )}
+
+      <style>{`
+        .btn { background:#FDE047; color:#3b2a10; font-weight:800; padding:.7rem 2rem; border-radius:999px;
+               font-size:1.15rem; box-shadow:0 4px 0 #b88f10; }
+        .btn:active { transform: translateY(2px); box-shadow:0 2px 0 #b88f10; }
+      `}</style>
+    </div>
+  );
+}
+
+function Overlay({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-black/55 p-6 text-center backdrop-blur-[2px]">
+      {children}
+    </div>
+  );
+}
+
+/** Thumb stick on the left half, jump and spin buttons on the right. */
+function TouchControls({ engine }: { engine: React.RefObject<Engine3D | null> }) {
+  const [knob, setKnob] = useState<{ ox: number; oy: number; x: number; y: number } | null>(null);
+  const RADIUS = 56;
+
+  const move = (e: React.PointerEvent) => {
+    setKnob((k) => {
+      if (!k) return k;
+      let dx = e.clientX - k.ox;
+      let dy = e.clientY - k.oy;
+      const len = Math.hypot(dx, dy);
+      if (len > RADIUS) {
+        dx = (dx / len) * RADIUS;
+        dy = (dy / len) * RADIUS;
+      }
+      engine.current?.setStick(dx / RADIUS, -dy / RADIUS);
+      return { ...k, x: k.ox + dx, y: k.oy + dy };
+    });
+  };
+  const end = () => {
+    setKnob(null);
+    engine.current?.setStick(0, 0);
+  };
+
+  return (
+    <>
+      <div
+        className="absolute inset-y-0 left-0 z-[5] w-1/2 touch-none"
+        onPointerDown={(e) => {
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          setKnob({ ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY });
+        }}
+        onPointerMove={move}
+        onPointerUp={end}
+        onPointerCancel={end}
+      />
+      {knob && (
+        <>
+          <div
+            className="pointer-events-none absolute z-[6] h-28 w-28 rounded-full border-2 border-white/40 bg-white/10"
+            style={{ left: knob.ox - 56, top: knob.oy - 56 }}
+          />
+          <div
+            className="pointer-events-none absolute z-[6] h-14 w-14 rounded-full bg-white/50"
+            style={{ left: knob.x - 28, top: knob.y - 28 }}
+          />
+        </>
+      )}
+      <button
+        className="absolute bottom-8 right-6 z-[6] h-20 w-20 touch-none select-none rounded-full bg-[#FDE047]/80 text-3xl font-black text-[#3b2a10]"
+        onPointerDown={() => engine.current?.pressJump()}
+        onPointerUp={() => engine.current?.releaseJump()}
+        onPointerCancel={() => engine.current?.releaseJump()}
+      >
+        A
+      </button>
+      <button
+        className="absolute bottom-32 right-20 z-[6] h-16 w-16 touch-none select-none rounded-full bg-[#F97316]/80 text-2xl font-black text-white"
+        onPointerDown={() => engine.current?.pressSpin()}
+      >
+        B
+      </button>
+    </>
+  );
+}
