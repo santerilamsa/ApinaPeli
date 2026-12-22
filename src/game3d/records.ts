@@ -50,7 +50,7 @@ export function saveResult(id: number, result: LevelRecord): { record: LevelReco
   return { record, newBest };
 }
 
-/** Level 1 is always open; every other level opens when the one before it is cleared. */
-export function isLevelUnlocked(index: number, ids: number[], records: Records): boolean {
-  return index === 0 || records[ids[index - 1]] !== undefined;
+/** The first level of a world is always open; every other one opens when the one before it is cleared. */
+export function isLevelUnlocked(numberInWorld: number, previousId: number | undefined, records: Records): boolean {
+  return numberInWorld === 0 || (previousId !== undefined && records[previousId] !== undefined);
 }

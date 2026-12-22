@@ -69,6 +69,17 @@ export const PLAYER = {
   maxJumps: 2,
 } as const;
 
+/** Per-level physics tweaks (slippery ice, floaty water). 1 = normal. */
+export interface Mods {
+  /** Ground acceleration: low means slippery. */
+  accel: number;
+  gravity: number;
+  /** Scales jump speed, so a floaty level can keep similar jump heights. */
+  jump: number;
+}
+
+export const NO_MODS: Mods = { accel: 1, gravity: 1, jump: 1 };
+
 const EPS = 1e-4;
 
 export function newPlayer(x = 0, y = 0, z = 0): PlayerState {
@@ -105,7 +116,13 @@ function approach(v: number, target: number, step: number): number {
 }
 
 /** Advances the player by `dt` seconds (keep dt small, e.g. 1/60). */
-export function stepPlayer(s: PlayerState, input: PlayerInput, solids: readonly Box[], dt: number): StepResult {
+export function stepPlayer(
+  s: PlayerState,
+  input: PlayerInput,
+  solids: readonly Box[],
+  dt: number,
+  mods: Mods = NO_MODS
+): StepResult {
   const result: StepResult = { landedOn: null, headHit: null, jumped: false, doubleJumped: false };
 
   // --- Horizontal control ---
@@ -116,7 +133,7 @@ export function stepPlayer(s: PlayerState, input: PlayerInput, solids: readonly 
     mx /= len;
     mz /= len;
   }
-  const accel = (s.onGround ? PLAYER.accel : PLAYER.airAccel) * dt;
+  const accel = (s.onGround ? PLAYER.accel * mods.accel : PLAYER.airAccel) * dt;
   s.vx = approach(s.vx, mx * PLAYER.speed, accel);
   s.vz = approach(s.vz, mz * PLAYER.speed, accel);
   if (len > 0.1) s.facing = Math.atan2(-mx, -mz);
@@ -126,14 +143,14 @@ export function stepPlayer(s: PlayerState, input: PlayerInput, solids: readonly 
   s.sinceGround = s.onGround ? 0 : s.sinceGround + dt;
   if (s.sinceJumpPress <= PLAYER.jumpBuffer) {
     if (s.onGround || s.sinceGround <= PLAYER.coyote) {
-      s.vy = PLAYER.jumpSpeed;
+      s.vy = PLAYER.jumpSpeed * mods.jump;
       s.onGround = false;
       s.sinceGround = 99; // the coyote jump is used up
       s.jumpsLeft = PLAYER.maxJumps - 1;
       s.sinceJumpPress = 99;
       result.jumped = true;
     } else if (s.jumpsLeft > 0) {
-      s.vy = PLAYER.doubleJumpSpeed;
+      s.vy = PLAYER.doubleJumpSpeed * mods.jump;
       // Walking off a ledge already costs the ground jump.
       s.jumpsLeft = Math.min(s.jumpsLeft, PLAYER.maxJumps - 1) - 1;
       s.sinceJumpPress = 99;
@@ -143,7 +160,7 @@ export function stepPlayer(s: PlayerState, input: PlayerInput, solids: readonly 
   // Letting go of jump early gives a shorter hop.
   if (!input.jumpHeld && s.vy > 4) s.vy -= 90 * dt;
 
-  s.vy = Math.max(PLAYER.maxFall, s.vy + PLAYER.gravity * dt);
+  s.vy = Math.max(PLAYER.maxFall, s.vy + PLAYER.gravity * mods.gravity * dt);
 
   // --- Move and resolve one axis at a time ---
   s.x += s.vx * dt;
